@@ -1,19 +1,27 @@
-import json
+"""BSA 2023 Section 63-style JSON certificate generator."""
+from __future__ import annotations
+
 import hashlib
+import json
 from datetime import datetime, timezone
 from pathlib import Path
+
+from app.config.constants import ACTION_FIRMWARE_SANITIZE, ACTION_POST_ERASE_VERIFICATION
 from app.core.audit.ledger import AuditLedger
 from app.core.audit.signing import CertificateSigner
 
-_BASE_LIMITATIONS = [
+_BASE_LIMITATIONS_COMMON = [
     "Structure is modelled on the BSA 2023 Section 63 certificate (custodian + "
     "audit trail); it has not been reviewed by a legal professional and is not "
     "by itself admissible evidence.",
-    "Erasure is software overwrite (NIST SP 800-88 Clear level at most). No "
-    "Purge-level or firmware sanitize command (ATA/NVMe, IEEE 2883) was executed.",
     "On SSDs and copy-on-write filesystems, overwrite does not guarantee the "
     "original physical blocks were destroyed.",
 ]
+
+_NO_PURGE_LIMITATION = (
+    "Erasure is software overwrite (NIST SP 800-88 Clear level at most). No "
+    "Purge-level or firmware sanitize command (ATA/NVMe, IEEE 2883) was executed."
+)
 
 _UNSIGNED_LIMITATION = (
     "integrity_digest is an unkeyed SHA-384 digest: it detects accidental or "
@@ -25,7 +33,8 @@ _SIGNED_NO_KEYSTORE_LIMITATION = (
     "integrity_digest is signed with Ed25519 (signature_ed25519), verifiable "
     "with the embedded public_key_ed25519 and no access to this machine. The "
     "private key came from a private key file, not the OS keystore, on the "
-    "machine that generated this certificate — see keystore.py."
+    "machine that generated this certificate — see keystore.py. Anyone with "
+    "access to that data directory could forge both certificates and checkpoints."
 )
 
 _SIGNED_LIMITATION = (
@@ -36,6 +45,19 @@ _SIGNED_LIMITATION = (
     "key — it does not certify that machine's or that operator's identity; "
     "there is no certificate authority binding the public key to a person."
 )
+
+
+def _format_pass_for_certificate(p: dict) -> dict:
+    return {
+        "fill_mode": p.get("fill_mode", "not recorded"),
+        "ok": p.get("ok"),
+        "samples_checked": p.get("samples_checked", "not recorded"),
+        "offsets_checked": p.get("offsets_checked", "not recorded"),
+        "seed_hex": p.get("seed_hex", "not recorded"),
+        "keystream_algorithm": p.get("keystream_algorithm", "not recorded"),
+        "verification_mode": p.get("verification_mode", "not recorded"),
+        "failures": p.get("failures", "not recorded"),
+    }
 
 
 class CertificateGenerator:
@@ -51,41 +73,144 @@ class CertificateGenerator:
         entries = self.ledger.get_entries()
         device_entries = [e for e in entries if e.target == target_device]
         chain = self.ledger.verify_chain()
+        cp = self.ledger.current_checkpoint()
+
+        trail = []
+        for e in device_entries:
+            item = {
+                "entry_id": e.entry_id,
+                "action": e.action,
+                "timestamp": e.timestamp,
+                "entry_hash": e.entry_hash,
+                "result": e.payload.get("result"),
+                "standard": e.payload.get("standard"),
+                "candidates_found": e.payload.get("candidates_found"),
+                "engines_used": e.payload.get("engines_used"),
+                "erase_entry_id": e.payload.get("erase_entry_id"),
+            }
+            if "passes" in e.payload:
+                item["passes"] = [_format_pass_for_certificate(p) for p in e.payload.get("passes") or []]
+            if "prepare_actions" in e.payload:
+                item["prepare_actions"] = e.payload.get("prepare_actions")
+            if e.action == ACTION_POST_ERASE_VERIFICATION:
+                item["verdict"] = e.payload.get("verdict", "unknown")
+                item["check_performed"] = e.payload.get("check_performed")
+                item["engine_runs"] = e.payload.get("engine_runs")
+                if "scanned_image_sha256" in e.payload:
+                    item["scanned_image_sha256"] = e.payload.get("scanned_image_sha256")
+            if e.action == ACTION_FIRMWARE_SANITIZE:
+                item["method"] = e.payload.get("method")
+                item["sanitize_log"] = e.payload.get("sanitize_log")
+                item["post_sanitize_readback"] = e.payload.get("post_sanitize_readback")
+            trail.append(item)
+
+        if cp is not None:
+            anchor = cp.anchor
+            external_anchor = (
+                {
+                    "status": anchor.get("status"),
+                    "tsa_url": anchor.get("tsa_url"),
+                    "timestamp": anchor.get("timestamp"),
+                    "hash": anchor.get("hash"),
+                    "rfc3161_der_b64": anchor.get("rfc3161_der_b64"),
+                }
+                if anchor
+                else {"status": "not_anchored"}
+            )
+            checkpoint_block = {
+                "entry_count": cp.entry_count,
+                "head_hash": cp.head_hash,
+                "issued_at": cp.issued_at,
+                "signature_ed25519": cp.signature,
+                "public_key_ed25519": cp.public_key,
+                "external_anchor": external_anchor,
+            }
+        else:
+            checkpoint_block = None
 
         cert_data = {
-            "certificate_id": f"CERT-{hashlib.sha256(datetime.now().isoformat().encode()).hexdigest()[:12].upper()}",
+            "certificate_id": f"CERT-{hashlib.sha256(datetime.now(timezone.utc).isoformat().encode()).hexdigest()[:12].upper()}",
             "issue_date": datetime.now(timezone.utc).isoformat(),
             "format": "Modelled on BSA 2023 Section 63 certificate structure (not legally reviewed)",
             "operator": {
                 "name": self.operator_name,
-                "organization": self.org_name
+                "organization": self.org_name,
             },
             "device": {
                 "target": target_device,
-                "status_as_entered_by_operator": wipe_status
+                "status_as_entered_by_operator": wipe_status,
             },
-            "audit_chain_verified_at_issue": chain.ok,
-            "audit_trail": [
-                {
-                    "action": e.action,
-                    "timestamp": e.timestamp,
-                    "entry_hash": e.entry_hash,
-                    "result": e.payload.get("result"),
-                    "standard": e.payload.get("standard"),
-                    "candidates_found": e.payload.get("candidates_found"),
-                    "engines_used": e.payload.get("engines_used"),
-                    "erase_entry_id": e.payload.get("erase_entry_id"),
-                }
-                for e in device_entries
-            ],
+            "audit_chain_verified_at_issue": {
+                "ok": chain.ok,
+                "entries_checked": chain.entries_checked,
+                "untagged_prefix_len": chain.untagged_prefix_len,
+                "completeness_verified": chain.completeness_verified,
+                "reason": chain.reason,
+            },
+            "ledger_checkpoint": checkpoint_block,
+            "audit_trail": trail,
         }
 
-        if not self._signer.available:
-            cert_data["limitations"] = _BASE_LIMITATIONS + [_UNSIGNED_LIMITATION]
-        elif self._signer.key_backed_by_os_keystore:
-            cert_data["limitations"] = _BASE_LIMITATIONS + [_SIGNED_LIMITATION]
+        limitations = list(_BASE_LIMITATIONS_COMMON)
+        passed_fw = [
+            e
+            for e in device_entries
+            if e.action == ACTION_FIRMWARE_SANITIZE and e.payload.get("result") == "PASS"
+        ]
+        failed_fw = [
+            e
+            for e in device_entries
+            if e.action == ACTION_FIRMWARE_SANITIZE and e.payload.get("result") != "PASS"
+        ]
+        if passed_fw:
+            limitations.append(
+                "A firmware sanitize command (%s) was executed and logged; the "
+                "drive reported completion. This tool cannot independently "
+                "confirm the controller erased blocks not addressable through "
+                "the host interface." % passed_fw[-1].payload.get("method", "unknown")
+            )
+        elif failed_fw:
+            limitations.append(
+                "A firmware sanitize command (%s) was attempted but did not "
+                "complete successfully. No Purge-level sanitization can be claimed."
+                % failed_fw[-1].payload.get("method", "unknown")
+            )
         else:
-            cert_data["limitations"] = _BASE_LIMITATIONS + [_SIGNED_NO_KEYSTORE_LIMITATION]
+            limitations.append(_NO_PURGE_LIMITATION)
+
+        if cp is None:
+            limitations.append(
+                "No signed ledger checkpoint was present when this certificate was "
+                "generated; audit log completeness against truncation is unverified."
+            )
+        elif cp.anchor and cp.anchor.get("status") == "granted":
+            limitations.append(
+                "The ledger checkpoint carries an external RFC 3161 timestamp token "
+                "(verifiable independently with the TSA CA certificate)."
+            )
+        else:
+            limitations.append(
+                "The ledger checkpoint is locally signed only (not externally "
+                "timestamp-anchored); a reinstall or new machine loses the local keystore copy."
+            )
+
+        if any(
+            e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "not_performed"
+            for e in device_entries
+        ):
+            limitations.append(
+                "Post-erase recovery verification could not be performed (no recovery "
+                "engine completed successfully); zero candidates is not evidence of erasure."
+            )
+
+        if not self._signer.available:
+            limitations.append(_UNSIGNED_LIMITATION)
+        elif self._signer.key_backed_by_os_keystore:
+            limitations.append(_SIGNED_LIMITATION)
+        else:
+            limitations.append(_SIGNED_NO_KEYSTORE_LIMITATION)
+
+        cert_data["limitations"] = limitations
 
         cert_json = json.dumps(cert_data, sort_keys=True)
         digest = hashlib.sha384(cert_json.encode("utf-8")).hexdigest()

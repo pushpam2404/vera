@@ -16,6 +16,7 @@ Layout (superfloppy, no partition table):
 """
 from __future__ import annotations
 
+import hashlib
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +40,7 @@ class FatImageResult:
     deleted_file_name: str
     deleted_file_original_content: bytes
     kept_file_name: str
+    deleted_file_sha256: str = ""
 
 
 def _boot_sector(label: str) -> bytes:
@@ -149,4 +151,5 @@ def make_fat16_image_with_deleted_file(
         deleted_file_name=deleted_name,
         deleted_file_original_content=deleted_content,
         kept_file_name=kept_name,
+        deleted_file_sha256=hashlib.sha256(deleted_content).hexdigest(),
     )

@@ -19,6 +19,9 @@ class _FakeBackend(DeviceBackend):
     def is_system_drive(self, info: DeviceInfo) -> bool:
         return info.path in self._system_drive_paths
 
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        return []
+
     def open_raw(self, info, mode):
         raise NotImplementedError
 

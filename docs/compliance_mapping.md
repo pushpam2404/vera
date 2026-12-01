@@ -15,20 +15,20 @@ exists so the gap between "a standard's procedure is implemented" and
 
 | We claim | We do NOT claim |
 |---|---|
-| Overwrite procedures of NIST SP 800-88 Rev.1 **Clear** and DoD 5220.22-M (3-pass) are implemented and verified by sampled read-back | NIST 800-88 **Purge** or **Destroy**; IEEE 2883 sanitization; any certification |
+| Overwrite procedures of NIST SP 800-88 Rev.1 **Clear** and DoD 5220.22-M (3-pass) are implemented and verified by exact read-back (deterministic keystream for random passes, constant fill for zero/ones passes) | NIST 800-88 **Purge** or **Destroy**; IEEE 2883 sanitization; any certification |
 | Overwrites every *logical* sector of the target | Physical destruction of data on SSDs, flash, or copy-on-write filesystems |
 | File eraser overwrites content, renames to a random name, clears extended attributes, then unlinks | Removal of every trace: journal entries, snapshots, filesystem free-space remnants, backups, cloud copies |
-| The audit log is hash-chained; `verify_chain()` detects modified, deleted, or reordered entries | That tampering is *impossible* — someone who can rewrite the whole database and knows the MAC key can rebuild a valid chain |
-| Recovered files are SHA-256 hashed at recovery time | Formal forensic certification (ISO/IEC 27037, NIST CFTT), write-blocker enforcement |
-| Certificates are *structured after* the BSA 2023 Section 63 certificate | Legal admissibility, legal review, or a digital signature |
+| The audit log is hash-chained, MAC-tagged, and anchored by an Ed25519-signed head checkpoint; `verify_chain()` detects modified, stripped-tag, truncated, deleted, or reordered entries | That tampering is *impossible* or that the ratchet provides forward security — someone who can read the keystore or fallback key files can rebuild a valid chain and checkpoint |
+| Recovered files are SHA-256 hashed at recovery time | Formal forensic certification (ISO/IEC 27037, NIST CFTT), hardware write-blocker enforcement |
+| Certificates are *structured after* the BSA 2023 Section 63 certificate and signed with Ed25519 (`scripts/verify_certificate.py` verifies offline) | Legal admissibility, legal review, or PKI identity binding |
 | Confidence score ranks candidates within one scan | That the score is a calibrated probability |
 
 ## NIST SP 800-88 Rev.1
 
 | Level | Status | Notes |
 |---|---|---|
-| **Clear** | Procedure implemented | `app/core/erasure/standards/nist_800_88.py` — one overwrite pass, verified by random sampled read-back (`app/core/erasure/verifier.py`). Verification samples 1% of blocks (min 16, max 512), **not** every block. |
-| **Purge** | Implemented on Linux for external/removable drives, gated behind explicit double-confirmation; ATA path via `hdparm` two-step Security Erase, NVMe path via `nvme sanitize` + Sanitize Log polling; **not validated against physical hardware as of 2026-09-22**; not available on macOS/Windows (no safe firmware-execution path exists there). | Needs drive-native commands (ATA Secure Erase/Sanitize, NVMe Format/Sanitize). |
+| **Clear** | Procedure implemented | `app/core/erasure/standards/nist_800_88.py` — one overwrite pass, verified by read-back (`app/core/erasure/verifier.py`). Zero/ones passes check exact constant bytes; random passes write a fresh 32-byte-seeded deterministic keystream (`aes-ctr` via `cryptography`, or `sha256-ctr` fallback) and verify by exact byte comparison (`verification_mode="exact"`), logging the seed and sampled offsets. Verification samples 1% of blocks (min 16, max 512) by default, or every block when `verify_fraction=1.0` ("Full verification" in the GUI). Real device writes unmount/offline target volumes via `prepare_for_raw_write()` first and use `/dev/rdiskN` on macOS and cache-flush/fadvise on POSIX (**raw physical-device paths are untested against physical hardware**). |
+| **Purge** | Implemented on Linux for external/removable drives, gated behind explicit double-confirmation and `prepare_for_raw_write()` unmounting; ATA path via `hdparm` two-step Security Erase + `hdparm -I` post-check, NVMe path via `nvme sanitize` + structured `nvme sanitize-log -o json` polling, followed by host-side read-back verification (`post_sanitize_readback`); **not validated against physical hardware**; not available on macOS/Windows (no safe firmware-execution path exists there). | Needs drive-native commands (ATA Secure Erase/Sanitize, NVMe Format/Sanitize). |
 | **Destroy** | Not implemented | Physical destruction is outside any software tool's scope. |
 
 ## DoD 5220.22-M
@@ -77,22 +77,51 @@ Not cleared: filesystem journal entries, directory-entry slack, the
 original file name in journal records, macOS Spotlight/QuickLook caches,
 backups, and copies in other locations.
 
+## Cryptographic Erase Design Rationale
+
+NIST SP 800-88 Rev. 2 and IEEE 2883-2022 recognise cryptographic erase (key
+destruction on an encrypted volume or Self-Encrypting Drive) as a first-class
+sanitization technique for flash media. This tool intentionally uses overwrite
+plus independent host-side verification rather than offering crypto-erase as a
+general wipe method for two reasons:
+
+1. **Not retroactive for plaintext media.** Encrypting an already-populated
+   plaintext drive and destroying the key leaves original plaintext blocks
+   intact underneath. ITAD and decommissioning targets often hold unencrypted
+   legacy data.
+2. **Firmware trust opacity.** Hardware SED key handling cannot be inspected
+   from host software (Meijer & van Gastel, IEEE S&P 2019). Host-side
+   overwrite + deterministic keystream read-back + independent recovery scanning
+   provides directly measurable host-interface evidence, within the stated
+   flash/FTL limitation above.
+
 ## Tamper-Evident Audit Ledger
 
 | Mechanism | What it actually provides | Limitation |
 |---|---|---|
 | SHA-256 hash chain (`prev_hash` → `entry_hash`) | Detects edited, deleted, or reordered entries | An attacker who rewrites *every* entry from the tampered point onward can produce a self-consistent chain |
-| Forward-secure HMAC tag per entry (key ratchets after each entry) | Makes the full-rewrite attack above require the key | The key now comes from the OS keystore (macOS Keychain / Windows Credential Manager / Linux Secret Service) via `keystore.py`, generated on first use and never present in source. If no keystore backend is available (e.g. headless Linux with no Secret Service session) it falls back to a private, mode-0600 file under the app's data directory instead — still per-machine generated, but not OS-keystore-protected in that case. Either way, whoever can read that key (from the keystore or the fallback file) can still forge a self-consistent chain — this raises the bar from "anyone with the source code" to "someone with access to this machine's keystore or its data directory," not to zero-trust. |
-| SQLite triggers blocking `UPDATE`/`DELETE` | Stops accidental edits and edits made through ordinary SQL | Anyone with file access can drop the triggers or edit the file directly. The chain check is the real defense, and it only *detects* tampering after the fact. |
-| Trusted timestamping (`timestamping.py`) | **Not active.** Code exists to request an RFC 3161 token from a public TSA, but nothing in the app calls it | Timestamps in the log come from the local system clock and can be wrong or altered |
+| Key-ratcheting HMAC tag per entry (`hmac_auth.py`) | Defence in depth: requires the root key to forge tags, and `verify_chain()` rejects any missing `mac_tag` after a leading legacy untagged prefix | **Not forward-secure as deployed:** the app is both logger and verifier and keeps the root key in the OS keystore (or mode-0600 file fallback under `DATA_DIR`), so anyone who can read that key can regenerate all tags. |
+| Ed25519-signed head checkpoint (`checkpoint.py`) | Stores `{entry_count, head_hash, issued_at}` signed with Ed25519 outside SQLite (`keystore.py`); detects ledger truncation and strip-all-and-rewrite attacks, and travels inside exported certificates | Same-machine keystore/fallback caveat applies; a reinstall or new machine loses the local keystore checkpoint (the exported certificate copy survives). |
+| SQLite triggers blocking `UPDATE`/`DELETE` | Stops accidental edits and edits made through ordinary SQL | Anyone with file access can drop the triggers or edit the file directly. The chain + MAC + checkpoint checks detect tampering after the fact. |
+| Trusted timestamping (`timestamping.py`) | **Opt-in only.** `AuditLedger.anchor_checkpoint()` requests an RFC 3161 token over the signed checkpoint when `APP_TSA_URL` is configured, and `verify_timestamp_token()` checks signatures via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). | Disabled by default (`APP_TSA_URL` unset). Local entry timestamps still come from the system clock unless the checkpoint is externally anchored. |
 
-"Blockchain & Cybersecurity" theme: this is a single-machine hash chain,
-the core data structure a blockchain uses. There is no distributed
-ledger, consensus, or external anchoring.
+"Blockchain & Cybersecurity" theme: this is a single-machine hash chain with
+an optional external RFC 3161 checkpoint anchor. There is no distributed ledger
+or consensus.
 
 ### Independent Post-Erase Verification
 
-Automatic on real erases, this mechanism logs an `ACTION_POST_ERASE_VERIFICATION` entry linked to the erase entry via `erase_entry_id`, surfaced in the certificate's `audit_trail`. This raises confidence the wipe worked, but it does not make the claim independently verified by a third party.
+Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
+`ACTION_POST_ERASE_VERIFICATION` entry linked directly via `erase_entry_id`,
+records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable`),
+`check_performed`, and an explicit `verdict` (`clean` / `data_found` /
+`not_performed`), and surfaces them in the report and certificate. A
+zero-candidate result is only meaningful when `check_performed` is true — if all
+engines crash or are unavailable, the verdict is `not_performed`, never `clean`.
+When `image_before_scan=True` (and in `scripts/erase_study.py`), the target is
+first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
+rather than the live device. This still represents same-machine software
+checking itself, not a third party.
 
 ## Certificates (BSA 2023 Section 63-style)
 

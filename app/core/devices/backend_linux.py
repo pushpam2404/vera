@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
 from app.utils.logging_setup import get_logger
@@ -105,6 +106,29 @@ def parse_lsblk(data: dict) -> list[DeviceInfo]:
     ]
 
 
+def _collect_active_targets(entry: dict) -> tuple[list[str], list[str]]:
+    """Return `(swap_devices, mountpoints)` for a disk and all descendants."""
+    swap_devs: list[str] = []
+    mounts: list[str] = []
+
+    def _walk(node: dict) -> None:
+        name = node.get("name", "")
+        for mp in _mountpoints(node):
+            if mp == "[SWAP]":
+                if name:
+                    swap_devs.append(f"/dev/{name}")
+            else:
+                mounts.append(mp)
+        for child in node.get("children") or []:
+            _walk(child)
+
+    _walk(entry)
+    swap_unique = list(dict.fromkeys(swap_devs))
+    # Unmount deepest mount paths first so nested mounts release cleanly.
+    mounts_unique = sorted(dict.fromkeys(mounts), key=len, reverse=True)
+    return swap_unique, mounts_unique
+
+
 class LinuxDeviceBackend(DeviceBackend):
     def list_devices(self) -> list[DeviceInfo]:
         return parse_lsblk(_lsblk_json())
@@ -119,12 +143,54 @@ class LinuxDeviceBackend(DeviceBackend):
     def is_system_drive(self, info: DeviceInfo) -> bool:
         return info.is_internal or info.is_system_container
 
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        # UNTESTED against physical hardware — see CLAUDE.md "Cross-platform status".
+        data = _lsblk_json()
+        target_name = info.path.rsplit("/", 1)[-1]
+        entry = next(
+            (d for d in data.get("blockdevices", []) if d.get("name") == target_name),
+            None,
+        )
+        if entry is None:
+            raise RuntimeError(f"device {info.path} not found via lsblk")
+
+        actions: list[str] = []
+        swap_devs, mounts = _collect_active_targets(entry)
+        if swap_devs:
+            swapoff = require("swapoff")
+            for dev in swap_devs:
+                res = run([swapoff, dev], timeout=30.0)
+                if not res.ok:
+                    raise RuntimeError(f"could not disable swap on {dev}: {res.stderr.strip()}")
+                actions.append(f"swapoff {dev}")
+        if mounts:
+            umount = require("umount")
+            for mp in mounts:
+                res = run([umount, mp], timeout=30.0)
+                if not res.ok:
+                    raise RuntimeError(
+                        f"could not unmount {mp}: {res.stderr.strip()}. "
+                        "Close anything using the volume and retry."
+                    )
+                actions.append(f"umount {mp}")
+        return actions
+
     @contextlib.contextmanager
     def open_raw(self, info: DeviceInfo, mode: str):
         f = open(info.path, mode)
         try:
             yield f
         finally:
+            try:
+                f.flush()
+                os.fsync(f.fileno())
+                if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
+                    try:
+                        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+                    except OSError:
+                        pass
+            except OSError:
+                pass
             f.close()
 
 

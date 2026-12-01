@@ -125,3 +125,56 @@ def test_simulation_mode_is_refused_for_a_real_device(tmp_path):
         assert ledger.get_entries() == []
     finally:
         ledger.close()
+
+
+def test_prepare_for_raw_write_called_only_for_real_device(tmp_path):
+    import contextlib
+    from app.core.devices.backend_base import DeviceInfo
+
+    # 1. Disk image target -> prepare_for_raw_write must NOT be called
+    img = tmp_path / "img.bin"
+    img.write_bytes(b"\xAA" * (256 * 1024))
+    img_info = disk_image_info(str(img))
+    img_prepare_calls = []
+
+    class _TrackingBackend(MacOSDeviceBackend):
+        def is_system_drive(self, info):
+            return False
+
+        def prepare_for_raw_write(self, info):
+            img_prepare_calls.append(info.path)
+            return ["unmounted"]
+
+        @contextlib.contextmanager
+        def open_raw(self, info, mode):
+            with open(img, mode) as f:
+                yield f
+
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key-not-for-production")
+    try:
+        res_img = run_drive_erase(
+            img_info, _TrackingBackend(), standard_id="single_pass_zero", ledger=ledger,
+            simulation_mode=False, user_confirmed=True,
+        )
+        assert res_img.ok
+        assert img_prepare_calls == []
+
+        # 2. Real device target with simulation_mode=False -> prepare_for_raw_write MUST be called
+        usb = DeviceInfo(
+            path="/dev/fake-usb", display_name="USB", size_bytes=256 * 1024, is_disk_image=False,
+            is_removable=True, is_internal=False, is_system_container=False,
+        )
+        res_dev = run_drive_erase(
+            usb, _TrackingBackend(), standard_id="single_pass_random", ledger=ledger,
+            simulation_mode=False, user_confirmed=True,
+        )
+        assert res_dev.ok
+        assert img_prepare_calls == ["/dev/fake-usb"]
+        assert res_dev.prepare_actions == ["unmounted"]
+        entry = ledger.get_entries()[-1]
+        assert entry.payload["prepare_actions"] == ["unmounted"]
+        assert entry.payload["passes"][0]["verification_mode"] == "exact"
+        assert entry.payload["passes"][0]["seed_hex"] is not None
+        assert len(entry.payload["passes"][0]["offsets_checked"]) >= 1
+    finally:
+        ledger.close()

@@ -29,6 +29,7 @@ def ledger(tmp_path: Path) -> AuditLedger:
 def backend() -> DeviceBackend:
     # A dummy backend just to pass to execute_*, it doesn't need to do much
     backend_mock = MagicMock(spec=DeviceBackend)
+    backend_mock.prepare_for_raw_write.return_value = ["unmounted"]
     return backend_mock
 
 
@@ -211,3 +212,100 @@ def test_nvme_timeout_path(ledger, backend, ext_info):
                     entries = ledger.get_entries()
                     assert len(entries) == 1
                     assert entries[0].payload["result"] == "FAIL"
+
+
+def test_nvme_json_sanitize_log_and_post_readback(tmp_path, ledger, ext_info):
+    import contextlib
+    import json
+    from app.core.devices.backend_base import DeviceBackend
+
+    img = tmp_path / "nvme.img"
+    img.write_bytes(b"\x00" * (256 * 1024))
+    ext_info = replace(ext_info, topology_type="nvme", path="/dev/nvme0n1", size_bytes=256 * 1024)
+
+    class _RawBackend(DeviceBackend):
+        def list_devices(self): return []
+        def get_device_info(self, path): raise NotImplementedError
+        def is_system_drive(self, info): return False
+        def prepare_for_raw_write(self, info): return ["umount /mnt/nvme"]
+        @contextlib.contextmanager
+        def open_raw(self, info, mode):
+            with open(img, mode) as f:
+                yield f
+
+    with (
+        patch("app.core.erasure.firmware_sanitize.assert_safe"),
+        patch("app.core.erasure.firmware_sanitize.shutil.which", return_value="/bin/nvme"),
+        patch("app.core.erasure.firmware_sanitize.time.sleep"),
+        patch("app.core.erasure.firmware_sanitize.subprocess.run") as mock_run,
+    ):
+        def side_effect(cmd, **kwargs):
+            proc = MagicMock()
+            proc.returncode = 0
+            if "sanitize-log" in cmd:
+                proc.stdout = json.dumps({"sstat": 1, "sprog": 65535})
+            else:
+                proc.stdout = ""
+            return proc
+
+        mock_run.side_effect = side_effect
+        result = execute_nvme_sanitize(
+            info=ext_info, backend=_RawBackend(), ledger=ledger, user_confirmed=True
+        )
+
+    assert result.ok is True
+    assert result.prepare_actions == ["umount /mnt/nvme"]
+    assert result.sanitize_log["status"] == "completed"
+    assert result.post_sanitize_readback["performed"] is True
+    assert result.post_sanitize_readback["all_zero"] is True
+
+
+def test_nvme_unparseable_sanitize_log_fails_closed(ledger, backend, ext_info):
+    ext_info = replace(ext_info, topology_type="nvme", path="/dev/nvme0n1")
+    with (
+        patch("app.core.erasure.firmware_sanitize.assert_safe"),
+        patch("app.core.erasure.firmware_sanitize.shutil.which", return_value="/bin/nvme"),
+        patch("app.core.erasure.firmware_sanitize.time.sleep"),
+        patch("app.core.erasure.firmware_sanitize.subprocess.run") as mock_run,
+    ):
+        def side_effect(cmd, **kwargs):
+            proc = MagicMock()
+            proc.returncode = 0
+            proc.stdout = "garbled unparseable output" if "sanitize-log" in cmd else ""
+            return proc
+
+        mock_run.side_effect = side_effect
+        result = execute_nvme_sanitize(
+            info=ext_info, backend=backend, ledger=ledger, user_confirmed=True
+        )
+
+    assert result.ok is False
+    assert "unknown" in result.error.lower()
+
+
+def test_ata_still_enabled_after_erase_fails(ledger, backend, ext_info):
+    with (
+        patch("app.core.erasure.firmware_sanitize.assert_safe"),
+        patch("app.core.erasure.firmware_sanitize.platform.system", return_value="Linux"),
+        patch("app.core.erasure.firmware_sanitize.shutil.which", return_value="/bin/hdparm"),
+        patch("app.core.erasure.firmware_sanitize.subprocess.run") as mock_run,
+    ):
+        calls = {"I": 0}
+
+        def side_effect(cmd, **kwargs):
+            proc = MagicMock()
+            proc.returncode = 0
+            if "-I" in cmd:
+                calls["I"] += 1
+                proc.stdout = "not frozen" if calls["I"] == 1 else "Security:\n\tenabled\n"
+            else:
+                proc.stdout = ""
+            return proc
+
+        mock_run.side_effect = side_effect
+        result = execute_ata_secure_erase(
+            info=ext_info, backend=backend, ledger=ledger, user_confirmed=True
+        )
+
+    assert result.ok is False
+    assert "still_enabled" in result.error

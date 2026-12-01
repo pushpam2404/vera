@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import os
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 try:
@@ -38,11 +38,26 @@ _FUZZY_HASH_MAX_BYTES = 4 * 1024 * 1024
 
 
 @dataclass
+class EngineRun:
+    name: str
+    status: str  # "ran" | "crashed" | "unavailable"
+    candidates_found: int
+    error: str | None = None
+
+
+@dataclass
 class ScanSummary:
     source_path: str
     candidates: list[RecoveredFileCandidate]
     engines_used: list[str]
     engines_unavailable: list[str]
+    engine_runs: list[EngineRun] = field(default_factory=list)
+
+    @property
+    def check_performed(self) -> bool:
+        """True only if at least one engine completed without crashing.
+        Zero candidates from zero working engines is NOT evidence of erasure."""
+        return any(r.status == "ran" for r in self.engine_runs)
 
 
 def _default_engines() -> list[RecoveryEngine]:
@@ -83,11 +98,13 @@ def run_recovery_scan(
 ) -> ScanSummary:
     engines = engines if engines is not None else _default_engines()
     engines_used, engines_unavailable = [], []
+    engine_runs: list[EngineRun] = []
     all_candidates: list[RecoveredFileCandidate] = []
 
     for engine in engines:
         if not engine.is_available():
             engines_unavailable.append(engine.name)
+            engine_runs.append(EngineRun(engine.name, "unavailable", 0))
             continue
         if progress_cb:
             progress_cb(f"scanning with {engine.name}...")
@@ -95,7 +112,9 @@ def run_recovery_scan(
             found = engine.scan(source_path, output_dir)
         except Exception as exc:  # noqa: BLE001 - a broken engine shouldn't kill the whole scan
             logger.error("engine %s failed: %s", engine.name, exc)
-            found = []
+            engine_runs.append(EngineRun(engine.name, "crashed", 0, str(exc)))
+            continue  # do NOT add crashed engines to engines_used
+        engine_runs.append(EngineRun(engine.name, "ran", len(found)))
         engines_used.append(engine.name)
         all_candidates.extend(found)
 
@@ -125,12 +144,23 @@ def run_recovery_scan(
         candidate.confidence_score = score
         candidate.confidence_reasons.extend(score_reasons)
 
+    check_performed = any(r.status == "ran" for r in engine_runs)
     ledger.append_entry(
         action=ACTION_RECOVERY_SCAN,
         target=target_label or source_path,
         payload={
+            "check_performed": check_performed,
             "engines_used": engines_used,
             "engines_unavailable": engines_unavailable,
+            "engine_runs": [
+                {
+                    "name": r.name,
+                    "status": r.status,
+                    "candidates_found": r.candidates_found,
+                    "error": r.error,
+                }
+                for r in engine_runs
+            ],
             "candidates_found": len(all_candidates),
             "candidates": [
                 {
@@ -153,4 +183,5 @@ def run_recovery_scan(
         candidates=all_candidates,
         engines_used=engines_used,
         engines_unavailable=engines_unavailable,
+        engine_runs=engine_runs,
     )

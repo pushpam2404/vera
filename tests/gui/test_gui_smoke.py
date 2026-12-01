@@ -116,3 +116,44 @@ def test_pages_scroll_instead_of_overlapping_in_a_short_window(window, qtbot):
     assert page.verticalScrollBar().maximum() > 0, "content taller than the window should scroll"
     queue = window._file_eraser._queue_list
     assert queue.height() >= queue.minimumHeight()
+
+
+def test_gui_window_and_certificate_generation_never_touch_os_keystore(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+    from app.core.audit import keystore, ledger as audit_ledger, signing
+    from app.core.audit.checkpoint import InMemoryCheckpointStore
+    from app.gui import audit_log_view
+
+    calls = []
+
+    def _spy_keystore(name):
+        def _blocked(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f"unexpected OS keystore call: {name}")
+        return _blocked
+
+    monkeypatch.setattr(keystore, "get_or_create_secret", _spy_keystore("keystore.get_or_create_secret"))
+    monkeypatch.setattr(keystore, "put_blob", _spy_keystore("keystore.put_blob"))
+    monkeypatch.setattr(keystore, "get_blob", _spy_keystore("keystore.get_blob"))
+    monkeypatch.setattr(audit_ledger, "get_or_create_secret", _spy_keystore("ledger.get_or_create_secret"))
+    monkeypatch.setattr(signing, "get_or_create_secret", _spy_keystore("signing.get_or_create_secret"))
+
+    assert window._ledger._hermetic is True
+    assert isinstance(window._ledger._checkpoints, InMemoryCheckpointStore)
+
+    window._ledger.append_entry("drive_erase", "diskA", {"standard": "single_pass_zero", "result": "PASS"})
+    window._dashboard.refresh()
+    window._audit_log.refresh()
+
+    cert_out = tmp_path / "gui_cert.json"
+    items = iter([("diskA", True)])
+    texts = iter([("Op", True), ("Org", True), ("Clear", True)])
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **kw: next(items)))
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: next(texts)))
+    monkeypatch.setattr(audit_log_view.file_dialogs, "save_file", lambda *a, **kw: str(cert_out))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **kw: QMessageBox.Ok))
+
+    window._audit_log._generate_certificate()
+
+    assert cert_out.is_file()
+    assert calls == []

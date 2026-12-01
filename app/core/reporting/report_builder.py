@@ -47,6 +47,9 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         {
             "fill_mode": r.fill_mode,
             "result": "PASS" if r.ok else "FAIL",
+            "verification_mode": getattr(r, "verification_mode", "not recorded"),
+            "keystream_algorithm": getattr(r, "keystream_algorithm", None) or "n/a",
+            "seed_hex": (getattr(r, "seed_hex", None) or "not recorded")[:16],
             "samples_checked": r.samples_checked,
             "sample_failures": len(r.failures),
         }
@@ -58,16 +61,57 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         "size_bytes": info.size_bytes,
         "standard": result.standard_id,
         "simulation_mode": result.simulation_mode,
+        "prepare_actions": getattr(result, "prepare_actions", []),
+        "passes_detail": [
+            {
+                "fill_mode": r.fill_mode,
+                "verification_mode": getattr(r, "verification_mode", "not recorded"),
+                "keystream_algorithm": getattr(r, "keystream_algorithm", None),
+                "seed_hex": getattr(r, "seed_hex", None) or "not recorded",
+                "offsets_checked": getattr(r, "offsets_checked", "not recorded"),
+            }
+            for r in result.pass_results
+        ],
         "result": "PASS" if result.ok else "FAIL",
         "error": result.error,
     }
     if recovery_check is not None:
+        if not recovery_check.check_performed:
+            verdict = "not_performed"
+        elif recovery_check.candidates:
+            verdict = "data_found"
+        else:
+            verdict = "clean"
         summary_dict["post_erase_verification"] = {
+            "verdict": verdict,
+            "check_performed": recovery_check.check_performed,
             "engines_used": recovery_check.engines_used,
             "engines_unavailable": recovery_check.engines_unavailable,
+            "engine_runs": [
+                {
+                    "name": r.name,
+                    "status": r.status,
+                    "candidates_found": r.candidates_found,
+                    "error": r.error,
+                }
+                for r in recovery_check.engine_runs
+            ],
             "candidates_found": len(recovery_check.candidates),
             "candidate_names": [c.suggested_name for c in recovery_check.candidates[:10]],
         }
+
+    notice = (
+        "SIMULATION MODE — this run wiped a scratch copy of the selected disk "
+        "image; the original source was not modified."
+        if result.simulation_mode
+        else None
+    )
+    if recovery_check is not None and not recovery_check.check_performed:
+        extra = (
+            "Post-erase recovery verification could not be performed (no recovery "
+            "engine completed successfully); zero candidates found is NOT evidence of erasure."
+        )
+        notice = f"{notice} {extra}" if notice else extra
 
     return Report(
         report_id=_new_report_id(),
@@ -76,10 +120,7 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         report_type="drive_erasure_certificate",
         summary=summary_dict,
         sections=[ReportSection(title="Overwrite Passes", rows=passes_rows)],
-        notice=(
-            "SIMULATION MODE — this run wiped a scratch copy of the selected disk "
-            "image; the original source was not modified." if result.simulation_mode else None
-        ),
+        notice=notice,
     )
 
 

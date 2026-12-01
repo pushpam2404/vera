@@ -85,3 +85,22 @@ def test_live_usb_running_the_os_is_blocked_even_though_removable():
     assert sdd.is_removable
     verdict = classify_target(sdd, LinuxDeviceBackend())
     assert not verdict.allowed and "system" in verdict.reason
+
+
+def test_prepare_for_raw_write_unmounts_children(monkeypatch):
+    from types import SimpleNamespace
+    from app.core.devices import backend_linux as bl
+
+    monkeypatch.setattr(bl, "_lsblk_json", lambda: LSBLK_OLD)
+    monkeypatch.setattr(bl, "require", lambda name: f"/bin/{name}")
+    calls = []
+
+    def fake_run(cmd, timeout=30.0):
+        calls.append(cmd)
+        return SimpleNamespace(ok=True, stdout="", stderr="", returncode=0)
+
+    monkeypatch.setattr(bl, "run", fake_run)
+    usb = _by_name(parse_lsblk(LSBLK_OLD))["/dev/sdb"]
+    actions = bl.LinuxDeviceBackend().prepare_for_raw_write(usb)
+    assert calls == [["/bin/umount", "/media/user/USB"]]
+    assert actions == ["umount /media/user/USB"]

@@ -186,6 +186,9 @@ def is_admin() -> bool:
 
 
 class WindowsDeviceBackend(DeviceBackend):
+    def __init__(self) -> None:
+        self._offlined_by_prepare: set[int] = set()
+
     def _disks(self) -> list[dict]:
         result = _run_powershell(_ENUMERATE_SCRIPT)
         if result is None:
@@ -229,6 +232,20 @@ class WindowsDeviceBackend(DeviceBackend):
             detail = "PowerShell not found" if result is None else result.stderr.strip()[:500]
             raise OSError(f"could not change state of disk {number}: {detail}")
 
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        number = parse_physical_drive_number(info.path)
+        if not is_admin():
+            raise PermissionError(
+                "Erasing a physical drive on Windows requires running the app as Administrator."
+            )
+        current = next((d for d in self._disks() if int(d.get("Number", -1)) == number), None)
+        if current is None:
+            raise RuntimeError(f"disk {number} not found")
+        if not _as_bool(current.get("IsOffline")):
+            self._set_disk_state(number, offline=True)
+            self._offlined_by_prepare.add(number)
+        return [f"Set-Disk -Number {number} -IsOffline $true"]
+
     @contextlib.contextmanager
     def open_raw(self, info: DeviceInfo, mode: str):
         number = parse_physical_drive_number(info.path)
@@ -251,6 +268,7 @@ class WindowsDeviceBackend(DeviceBackend):
             raise OSError(f"disk {number} disappeared before erase started")
         was_offline = _as_bool(current.get("IsOffline"))
         was_read_only = _as_bool(current.get("IsReadOnly"))
+        prepared_offline = number in self._offlined_by_prepare
 
         # Offline first (dismounts every volume on the disk), then clear read-only.
         if not was_offline:
@@ -270,5 +288,6 @@ class WindowsDeviceBackend(DeviceBackend):
                 if was_read_only:
                     self._set_disk_state(number, read_only=True)
             finally:
-                if not was_offline:
+                if not was_offline or prepared_offline:
+                    self._offlined_by_prepare.discard(number)
                     self._set_disk_state(number, offline=False)

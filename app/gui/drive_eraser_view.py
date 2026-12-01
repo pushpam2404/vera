@@ -21,6 +21,9 @@ from app.core.devices.safety import classify_target
 from app.core.erasure.drive_eraser import DriveEraseResult, run_drive_erase
 from app.core.erasure.firmware_sanitize import (
     FirmwareSanitizeResult,
+    SecurityFreezeLockError,
+    UnsupportedPlatformError,
+    check_security_freeze_lock,
     execute_ata_secure_erase,
     execute_nvme_sanitize,
 )
@@ -90,6 +93,10 @@ class DriveEraserView(QWidget):
         self._simulation_checkbox.setChecked(True)
         options.body.addWidget(self._simulation_checkbox)
 
+        self._full_verify_checkbox = QCheckBox("Full verification (read every block — slow)")
+        self._full_verify_checkbox.setChecked(False)
+        options.body.addWidget(self._full_verify_checkbox)
+
         self._simulation_on_note = Callout(
             "Simulation is <b>ON</b>: a scratch copy of a disk image is wiped, the original stays untouched.",
             tone="warning",
@@ -123,6 +130,14 @@ class DriveEraserView(QWidget):
         lower.addLayout(options_layout, 2)
 
         progress_card = Card("Progress", icon_name="activity")
+        self._verification_callout = Callout(
+            "<b>Post-erase verification could not be performed</b> (no recovery engine completed). "
+            "Zero recovered candidates is not evidence of erasure.",
+            tone="warning",
+            icon_name="alert",
+        )
+        self._verification_callout.setVisible(False)
+        progress_card.body.addWidget(self._verification_callout)
         self._progress = ProgressPanel()
         progress_card.body.addWidget(self._progress)
         lower.addWidget(progress_card, 3)
@@ -186,7 +201,9 @@ class DriveEraserView(QWidget):
 
         standard_id = self._standard_combo.currentData()
         simulation_mode = self._simulation_checkbox.isChecked()
+        verify_fraction = 1.0 if self._full_verify_checkbox.isChecked() else None
 
+        self._verification_callout.setVisible(False)
         self._progress.start(f"Erasing {info.display_name}...")
         self._worker = Worker(
             run_verified_drive_erase,
@@ -196,6 +213,7 @@ class DriveEraserView(QWidget):
             ledger=self._ledger,
             simulation_mode=simulation_mode,
             user_confirmed=True,
+            verify_fraction=verify_fraction,
         )
         self._worker.progress.connect(self._on_progress)
         self._worker.succeeded.connect(lambda result: self._on_success(result, info))
@@ -215,11 +233,19 @@ class DriveEraserView(QWidget):
         render_pdf(report, str(base.with_suffix(".pdf")))
 
         msg_text = f"Verification PASSED.\nReport saved to {base}.pdf"
-        if result.erase.ok and result.recovery_check is not None and result.recovery_candidates_found == 0:
-            msg_text += "\n\nIndependent recovery check: 0 files recoverable."
+        not_performed = result.recovery_check is not None and not result.check_performed
+        self._verification_callout.setVisible(not_performed)
+        if result.erase.ok and result.recovery_check is not None:
+            if not_performed:
+                msg_text += "\n\nIndependent recovery verification: COULD NOT BE PERFORMED (no recovery engine completed)."
+            elif result.recovery_candidates_found == 0:
+                msg_text += "\n\nIndependent recovery check: 0 files recoverable."
 
         if result.erase.ok:
-            QMessageBox.information(self, "Erase complete", msg_text)
+            if not_performed:
+                QMessageBox.warning(self, "Erase complete (verification not performed)", msg_text)
+            else:
+                QMessageBox.information(self, "Erase complete", msg_text)
         else:
             QMessageBox.critical(self, "Erase failed", f"{result.erase.error}\nReport saved to {base}.pdf")
 
@@ -262,6 +288,21 @@ class DriveEraserView(QWidget):
             return
 
         method = "NVMe Sanitize" if getattr(info, "topology_type", "") == "nvme" else "ATA Secure Erase"
+        if method == "ATA Secure Erase":
+            try:
+                if check_security_freeze_lock(info):
+                    QMessageBox.warning(
+                        self,
+                        "Security Freeze Lock active",
+                        f"{info.display_name} reports a Security Freeze Lock. Physically unplug and "
+                        "reconnect the drive (or suspend/resume this machine), then retry.",
+                    )
+                    return
+            except UnsupportedPlatformError:
+                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Could not check freeze lock before dialog: %s", exc)
+
         confirm_token = fingerprint(info)[:8] + "-FIRMWARE"
         warning = (
             f"This issues real firmware commands directly to {info.display_name}'s controller ({method}). "

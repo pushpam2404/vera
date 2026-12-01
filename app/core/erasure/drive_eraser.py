@@ -1,4 +1,4 @@
-"""Drive erasure orchestration: safety check -> confirm -> write passes ->
+"""Drive erasure orchestration: safety check -> confirm -> unmount -> write passes ->
 verify -> audit -> report.
 
 Every step is mandatory and in this order — nothing here writes to a
@@ -8,6 +8,8 @@ data back.
 """
 from __future__ import annotations
 
+import os
+import random
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -47,6 +49,30 @@ class DriveEraseResult:
     effective_target_path: str
     pass_results: list[VerificationResult] = field(default_factory=list)
     error: str | None = None
+    audit_entry_id: int | None = None
+    prepare_actions: list[str] = field(default_factory=list)
+
+
+def _flush_and_drop_cache(file_obj) -> None:
+    """Best-effort flush to media and OS cache invalidation before verification."""
+    try:
+        file_obj.flush()
+        fd = file_obj.fileno()
+        os.fsync(fd)
+        try:
+            import fcntl
+
+            if hasattr(fcntl, "F_FULLFSYNC"):
+                fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+        except OSError:
+            pass
+        if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
+            try:
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 def run_drive_erase(
@@ -59,6 +85,7 @@ def run_drive_erase(
     user_confirmed: bool = False,
     simulation_scratch_dir: Path | None = None,
     progress_cb: ProgressCallback | None = None,
+    verify_fraction: float | None = None,
 ) -> DriveEraseResult:
     if not user_confirmed:
         raise ConfirmationRequiredError(
@@ -76,6 +103,12 @@ def run_drive_erase(
     standard: WipeStandard = get_standard(standard_id)
     dev_fingerprint = fingerprint(info)
 
+    prepare_actions: list[str] = []
+    if not info.is_disk_image and not simulation_mode:
+        # Raw writes to a disk with mounted volumes fail (EBUSY on macOS) or
+        # race the page cache (Linux). Only after assert_safe() has passed.
+        prepare_actions = list(backend.prepare_for_raw_write(info))
+
     effective_path = info.path
     if info.is_disk_image and simulation_mode:
         # DATA_DIR, not the current working directory: launching the app from
@@ -92,8 +125,10 @@ def run_drive_erase(
         raw_context = open(effective_path, "r+b") if info.is_disk_image else backend.open_raw(info, "r+b")
         with raw_context as f:
             for wipe_pass in standard.passes:
+                # Fresh random seed per random pass so passes are never identical.
+                pass_seed = os.urandom(32) if wipe_pass.fill == "random" else None
                 f.seek(0)
-                write_pass(
+                algo = write_pass(
                     f,
                     info.size_bytes,
                     wipe_pass.fill,
@@ -102,12 +137,24 @@ def run_drive_erase(
                         if progress_cb
                         else None
                     ),
+                    seed=pass_seed,
                 )
+                _flush_and_drop_cache(f)
                 f.seek(0)
-                verification = verify_pass(f, info.size_bytes, wipe_pass.fill)
+                pass_rng = random.Random(int.from_bytes(os.urandom(8), "big"))
+                verification = verify_pass(
+                    f,
+                    info.size_bytes,
+                    wipe_pass.fill,
+                    seed=pass_seed,
+                    expected_algorithm=algo,
+                    rng=pass_rng,
+                    verify_fraction=verify_fraction,
+                )
                 pass_results.append(verification)
                 if not verification.ok:
-                    error = f"verification failed for pass {wipe_pass.label!r}"
+                    detail = f": {verification.error}" if verification.error else ""
+                    error = f"verification failed for pass {wipe_pass.label!r}{detail}"
                     break
     except PermissionError as exc:
         error = (
@@ -119,7 +166,7 @@ def run_drive_erase(
 
     ok = error is None
 
-    ledger.append_entry(
+    persisted = ledger.append_entry(
         action=ACTION_DRIVE_ERASE,
         target=f"{info.display_name} ({dev_fingerprint})",
         payload={
@@ -128,11 +175,17 @@ def run_drive_erase(
             "simulation_mode": simulation_mode,
             "effective_target_path": effective_path,
             "size_bytes": info.size_bytes,
+            "verify_fraction": verify_fraction,
+            "prepare_actions": prepare_actions,
             "passes": [
                 {
                     "fill_mode": r.fill_mode,
                     "ok": r.ok,
                     "samples_checked": r.samples_checked,
+                    "offsets_checked": r.offsets_checked,
+                    "seed_hex": r.seed_hex,
+                    "keystream_algorithm": r.keystream_algorithm,
+                    "verification_mode": r.verification_mode,
                     "failures": len(r.failures),
                 }
                 for r in pass_results
@@ -150,4 +203,6 @@ def run_drive_erase(
         effective_target_path=effective_path,
         pass_results=pass_results,
         error=error,
+        audit_entry_id=persisted.entry_id,
+        prepare_actions=prepare_actions,
     )

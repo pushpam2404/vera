@@ -50,6 +50,8 @@ class AuditLogView(QWidget):
         page.header_actions.addWidget(cert_btn)
 
         card = Card("Ledger entries", icon_name="activity")
+        self._chain_badge = Badge("Chain unverified", "neutral")
+        card.actions.addWidget(self._chain_badge)
         self._count_badge = Badge("0 entries", "neutral")
         card.actions.addWidget(self._count_badge)
 
@@ -99,13 +101,38 @@ class AuditLogView(QWidget):
                 self._table.setItem(row, col, item)
         self._count_badge.set(f"{len(entries)} entries", "primary" if entries else "neutral")
         self._empty.setVisible(not entries)
+        self._update_chain_badge(self._ledger.verify_chain())
+
+    def _update_chain_badge(self, result) -> None:
+        if not result.ok:
+            self._chain_badge.set("Chain broken", "danger")
+            self._chain_badge.setToolTip(result.reason or "")
+            return
+        legacy_note = f", {result.untagged_prefix_len} legacy untagged" if result.untagged_prefix_len else ""
+        if result.completeness_verified:
+            tone = "warning" if result.untagged_prefix_len else "success"
+            self._chain_badge.set(f"Verified & complete{legacy_note}", tone)
+        else:
+            self._chain_badge.set(f"Verified (completeness unknown{legacy_note})", "warning")
+        self._chain_badge.setToolTip(result.reason or "Signed checkpoint matches ledger head.")
 
     def _verify_chain(self) -> None:
         result = self._ledger.verify_chain()
+        self._update_chain_badge(result)
         if result.ok:
+            completeness = (
+                "Completeness verified against signed checkpoint."
+                if result.completeness_verified
+                else f"Completeness unverified: {result.reason}"
+            )
+            legacy = (
+                f"\nLegacy untagged prefix: {result.untagged_prefix_len} row(s)."
+                if result.untagged_prefix_len
+                else ""
+            )
             QMessageBox.information(
                 self, "Chain verified",
-                f"Audit chain is intact — {result.entries_checked} entries verified, no tampering detected.",
+                f"Audit chain is intact — {result.entries_checked} entries verified.\n{completeness}{legacy}",
             )
         else:
             QMessageBox.critical(

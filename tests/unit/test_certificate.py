@@ -75,3 +75,60 @@ def test_tampered_certificate_fails_signature_verification(tmp_path, signer):
     assert not CertificateSigner.verify(
         cert["public_key_ed25519"], tampered_digest.encode("ascii"), cert["signature_ed25519"]
     )
+
+
+def test_certificate_embeds_checkpoint_and_standalone_verifier_roundtrip(tmp_path, signer):
+    from app.core.audit.checkpoint import InMemoryCheckpointStore
+    from scripts.verify_certificate import verify_certificate_file
+
+    store = InMemoryCheckpointStore()
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=_TEST_KEY, signer=signer, checkpoints=store)
+    ledger.append_entry("drive_erase", "diskA", {"standard": "nist_800_88_clear", "result": "PASS"})
+    out_path = tmp_path / "cert.json"
+    generator = CertificateGenerator(ledger, "Operator One", "Test Lab", signer=signer)
+    cert = generator.generate_json_certificate("diskA", "Clear - overwrite verified", out_path)
+    ledger.close()
+
+    cp = cert["certificate"]["ledger_checkpoint"]
+    assert cp is not None
+    assert cp["entry_count"] == 1
+    assert cert["certificate"]["audit_chain_verified_at_issue"]["completeness_verified"] is True
+
+    ok, messages = verify_certificate_file(out_path)
+    assert ok, messages
+
+    # Tamper one byte in audit_trail -> standalone verifier must fail
+    tampered_path = tmp_path / "tampered.json"
+    tampered = json.loads(out_path.read_text())
+    tampered["certificate"]["audit_trail"][0]["result"] = "FAIL"
+    tampered_path.write_text(json.dumps(tampered))
+    ok_bad, _ = verify_certificate_file(tampered_path)
+    assert not ok_bad
+
+
+def test_certificate_limitations_reflect_firmware_purge_status(tmp_path, signer):
+    # 1. Without firmware_sanitize -> explicitly states no Purge was executed
+    led1 = AuditLedger(tmp_path / "a1.sqlite3", hmac_key=_TEST_KEY)
+    led1.append_entry("drive_erase", "diskA", {"standard": "nist_800_88_clear", "result": "PASS"})
+    c1 = CertificateGenerator(led1, "Op", "Org", signer=signer).generate_json_certificate(
+        "diskA", "Clear", tmp_path / "c1.json"
+    )
+    led1.close()
+    lim1 = " ".join(c1["certificate"]["limitations"])
+    assert "No Purge-level or firmware sanitize command" in lim1
+
+    # 2. With firmware_sanitize PASS -> reports purge completion instead of denying it
+    led2 = AuditLedger(tmp_path / "a2.sqlite3", hmac_key=_TEST_KEY)
+    led2.append_entry(
+        "firmware_sanitize",
+        "diskB",
+        {"method": "nvme_sanitize", "result": "PASS"},
+    )
+    c2 = CertificateGenerator(led2, "Op", "Org", signer=signer).generate_json_certificate(
+        "diskB", "Purge", tmp_path / "c2.json"
+    )
+    led2.close()
+    lim2 = " ".join(c2["certificate"]["limitations"])
+    assert "No Purge-level or firmware sanitize command" not in lim2
+    assert "nvme_sanitize" in lim2
+    assert "reported completion" in lim2

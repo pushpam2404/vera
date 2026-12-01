@@ -45,6 +45,15 @@ class DeviceBackend(ABC):
         """True if writing to this device could destroy the running OS."""
 
     @abstractmethod
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        """Unmount/offline every volume on this device so a raw write can
+        proceed. Returns a list of human-readable actions taken, for the audit
+        payload. Raises RuntimeError if the device could not be released.
+
+        Callers MUST have passed assert_safe() first.
+        """
+
+    @abstractmethod
     @contextlib.contextmanager
     def open_raw(self, info: DeviceInfo, mode: str):
         """Context manager yielding a raw binary file object for the device or image."""

@@ -70,3 +70,13 @@ def test_different_key_names_get_different_secrets(tmp_path, monkeypatch):
     b = keystore.get_or_create_secret("key-b")
 
     assert a != b
+
+
+def test_put_and_get_blob_file_fallback(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.settings.DATA_DIR", tmp_path)
+    _block_keyring_import(monkeypatch)
+
+    assert keystore.get_blob("missing-blob") is None
+    used_ks = keystore.put_blob("checkpoint-blob", '{"entry_count":3}')
+    assert used_ks is False
+    assert keystore.get_blob("checkpoint-blob") == '{"entry_count":3}'

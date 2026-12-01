@@ -122,7 +122,14 @@ class DashboardView(QWidget):
 
         self._entries_tile.set_value(str(len(entries)), "logged actions in the ledger")
         if chain.ok:
-            self._chain_tile.set_value("Intact", f"{len(entries)} links verified just now, SHA-256", tone="success")
+            note = f"{len(entries)} links verified"
+            if chain.completeness_verified:
+                note += ", complete (checkpoint)"
+            else:
+                note += ", completeness unverified"
+            if chain.untagged_prefix_len:
+                note += f", {chain.untagged_prefix_len} legacy untagged"
+            self._chain_tile.set_value("Intact", note, tone="success" if chain.completeness_verified else "warning")
         else:
             self._chain_tile.set_value("Broken", f"first bad entry: {chain.broken_at_entry_id}", tone="danger")
         report_count = len(list(REPORTS_DIR.glob("*.pdf"))) if REPORTS_DIR.exists() else 0

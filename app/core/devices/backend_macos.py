@@ -6,6 +6,7 @@ so parsing doesn't depend on diskutil's human-readable formatting.
 from __future__ import annotations
 
 import contextlib
+import os
 import plistlib
 
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
@@ -71,12 +72,42 @@ class MacOSDeviceBackend(DeviceBackend):
     def is_system_drive(self, info: DeviceInfo) -> bool:
         return info.is_internal or info.is_system_container
 
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        # UNTESTED against physical hardware — see CLAUDE.md "Cross-platform status".
+        diskutil = require("diskutil")
+        identifier = info.path.rsplit("/", 1)[-1].replace("rdisk", "disk")
+        result = run([diskutil, "unmountDisk", identifier], timeout=60.0)
+        if not result.ok:
+            raise RuntimeError(
+                f"could not unmount {identifier}: {result.stderr.strip()}. "
+                "Close anything using the volume and retry."
+            )
+        return [f"diskutil unmountDisk {identifier}"]
+
     @contextlib.contextmanager
     def open_raw(self, info: DeviceInfo, mode: str):
-        f = open(info.path, mode)
+        # /dev/diskN is buffered; /dev/rdiskN is the unbuffered character device.
+        # Verifying through the buffered device can read back the pages just
+        # written rather than the media. UNTESTED against physical hardware.
+        path = info.path
+        if path.startswith("/dev/disk"):
+            path = path.replace("/dev/disk", "/dev/rdisk", 1)
+        f = open(path, mode)
         try:
             yield f
         finally:
+            try:
+                f.flush()
+                os.fsync(f.fileno())
+                try:
+                    import fcntl
+
+                    if hasattr(fcntl, "F_FULLFSYNC"):
+                        fcntl.fcntl(f.fileno(), fcntl.F_FULLFSYNC)
+                except OSError:
+                    pass
+            except OSError:
+                pass
             f.close()
 
 

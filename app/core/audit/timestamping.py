@@ -1,60 +1,72 @@
-import hashlib
-import json
-import urllib.request
-import urllib.error
-import subprocess
-import tempfile
+"""RFC 3161 Time-Stamping Authority (TSA) client and verifier."""
+from __future__ import annotations
+
 import base64
 import os
 import shutil
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
+
+from app.config import settings
 from app.utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
+
 class TSAService:
     """RFC 3161 Time-Stamping Authority (TSA) client.
-    
-    This service gets a trusted timestamp for the given data hash.
-    For demonstration/offline purposes, it falls back to a local secure timestamp
-    if the TSA server is unreachable. In production, a valid RFC 3161 response
-    should be required.
+
+    Explicitly reports ``status="unavailable"`` when no TSA URL is configured,
+    ``openssl ts`` is missing, or the TSA cannot be reached — never fabricates
+    a local substitute token, and never verifies a token without a CA cert.
     """
-    def __init__(self, tsa_url: str = "http://freetsa.org/tsr"):
-        self.tsa_url = tsa_url
-        
+
+    def __init__(
+        self,
+        tsa_url: str | None = None,
+        ca_file: str | Path | None = None,
+    ):
+        self.tsa_url = (tsa_url if tsa_url is not None else settings.TSA_URL).strip()
+        resolved_ca = ca_file if ca_file is not None else settings.TSA_CA_FILE
+        self.ca_file = str(resolved_ca).strip() if resolved_ca else ""
+
     def get_timestamp_token(self, data_hash: str) -> dict:
-        """Obtain a timestamp token for a given hash.
-        
-        Args:
-            data_hash: The hex digest of the data to timestamp.
-            
-        Returns:
-            A dictionary containing the token and signature info.
-        """
-        # Fallback in case of offline/network failure
+        """Obtain an RFC 3161 timestamp token for a SHA-256 hex digest."""
         local_time = datetime.now(timezone.utc).isoformat()
-        fallback_token = {
-            "status": "Offline/Local",
-            "timestamp": local_time,
-            "hash": data_hash,
-            "signature": f"local_signature_for_{data_hash[:8]}",
-            "rfc3161_der_b64": None
-        }
+
+        def _unavailable(reason: str) -> dict:
+            return {
+                "status": "unavailable",
+                "timestamp": local_time,
+                "hash": data_hash,
+                "rfc3161_der_b64": None,
+                "reason": reason,
+            }
+
+        if not self.tsa_url:
+            return _unavailable("no TSA URL configured")
 
         if not shutil.which("openssl"):
-            logger.warning("openssl not found, falling back to local timestamp")
-            return fallback_token
+            logger.warning("openssl not found; external timestamping unavailable")
+            return _unavailable("openssl executable not found")
 
         try:
             with tempfile.TemporaryDirectory() as tempdir:
                 query_file = os.path.join(tempdir, "query.tsq")
-                
                 cmd_query = [
-                    "openssl", "ts", "-query",
-                    "-digest", data_hash,
+                    "openssl",
+                    "ts",
+                    "-query",
+                    "-sha256",
+                    "-digest",
+                    data_hash,
                     "-cert",
-                    "-out", query_file
+                    "-out",
+                    query_file,
                 ]
                 subprocess.run(cmd_query, check=True, capture_output=True)
 
@@ -62,56 +74,75 @@ class TSAService:
                     req_data = f.read()
 
                 req = urllib.request.Request(
-                    self.tsa_url, 
-                    data=req_data, 
-                    headers={'Content-Type': 'application/timestamp-query'}
+                    self.tsa_url,
+                    data=req_data,
+                    headers={"Content-Type": "application/timestamp-query"},
                 )
-                
                 with urllib.request.urlopen(req, timeout=5) as response:
                     res_data = response.read()
 
-                token_b64 = base64.b64encode(res_data).decode("utf-8")
-                
+                token_b64 = base64.b64encode(res_data).decode("ascii")
                 return {
                     "status": "granted",
-                    "timestamp": local_time,  # local representation
+                    "tsa_url": self.tsa_url,
+                    "timestamp": local_time,
                     "hash": data_hash,
-                    "signature": f"rfc3161_{token_b64[:16]}...",
-                    "rfc3161_der_b64": token_b64
+                    "rfc3161_der_b64": token_b64,
                 }
-        except Exception as exc:
-            logger.warning("TSA request failed, falling back to local: %s", exc)
-            return fallback_token
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("TSA request failed: %s", exc)
+            return _unavailable(str(exc))
 
-    def verify_timestamp_token(self, token: dict, data_hash: str) -> bool:
-        """Verify the timestamp token matches the hash and has a valid signature."""
+    def verify_timestamp_token(
+        self,
+        token: dict,
+        data_hash: str,
+        ca_file: str | Path | None = None,
+    ) -> bool:
+        """Cryptographically verify an RFC 3161 DER response against a TSA CA cert."""
         if not token or token.get("hash") != data_hash:
             return False
-            
-        if token.get("status") == "Offline/Local":
-            return True
-            
+
+        # Never accept fabricated or unavailable tokens (including legacy "Offline/Local").
+        if token.get("status") != "granted":
+            return False
+
         token_b64 = token.get("rfc3161_der_b64")
         if not token_b64 or not shutil.which("openssl"):
             return False
-            
+
+        resolved_ca = ca_file if ca_file is not None else self.ca_file
+        if not resolved_ca:
+            logger.warning("TSA verification skipped: no CA certificate file configured")
+            return False
+        ca_path = Path(resolved_ca)
+        if not ca_path.is_file():
+            logger.warning("TSA verification failed: CA file does not exist: %s", ca_path)
+            return False
+
         try:
             res_data = base64.b64decode(token_b64)
             with tempfile.TemporaryDirectory() as tempdir:
                 res_file = os.path.join(tempdir, "response.tsr")
                 with open(res_file, "wb") as f:
                     f.write(res_data)
-                    
-                cmd_inspect = [
-                    "openssl", "ts", "-reply",
-                    "-text",
-                    "-in", res_file
+
+                cmd_verify = [
+                    "openssl",
+                    "ts",
+                    "-verify",
+                    "-digest",
+                    data_hash,
+                    "-in",
+                    res_file,
+                    "-CAfile",
+                    str(ca_path),
                 ]
-                inspect_proc = subprocess.run(cmd_inspect, check=True, capture_output=True, text=True)
-                
-                if data_hash.lower() in inspect_proc.stdout.lower():
+                proc = subprocess.run(cmd_verify, capture_output=True, text=True, timeout=15)
+                if proc.returncode == 0:
                     return True
-        except Exception as exc:
+                logger.warning("openssl ts -verify failed: %s", (proc.stderr or proc.stdout).strip())
+        except Exception as exc:  # noqa: BLE001
             logger.warning("TSA verification failed: %s", exc)
-            
+
         return False

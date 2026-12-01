@@ -95,3 +95,67 @@ def get_or_create_secret(key_name: str, nbytes: int = 32) -> bytes:
         value = secrets.token_bytes(nbytes)
         _write_fallback_file(path, value)
         return value
+
+
+def _blob_fallback_path(name: str) -> Path:
+    from app.config.settings import DATA_DIR
+
+    return DATA_DIR / f".{name}.blob"
+
+
+def put_blob(name: str, value: str) -> bool:
+    """Store an arbitrary string in the OS keystore (or mode-0600 file fallback).
+
+    Returns True if the OS keystore accepted it, False if stored in the DATA_DIR
+    file fallback (or if storage failed). Never raises.
+    """
+    global _last_used_keystore
+    fallback = _blob_fallback_path(name)
+    try:
+        import keyring
+        import keyring.errors  # noqa: F401
+
+        keyring.set_password(_SERVICE_NAME, name, value)
+        _last_used_keystore = True
+        try:
+            fallback.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return True
+    except Exception as exc:  # noqa: BLE001 - ImportError, NoKeyringError, size limits, or locked backend
+        logger.warning("OS keystore unavailable for blob '%s' (%s) — using file fallback.", name, exc)
+        _last_used_keystore = False
+        try:
+            fallback.parent.mkdir(parents=True, exist_ok=True)
+            fallback.write_text(value, encoding="utf-8")
+            try:
+                os.chmod(fallback, stat.S_IRUSR | stat.S_IWUSR)
+            except OSError:
+                pass
+        except OSError as file_exc:
+            logger.warning("Failed to write fallback blob '%s': %s", name, file_exc)
+        return False
+
+
+def get_blob(name: str) -> str | None:
+    """Read a string written by put_blob, or None if absent. Never raises."""
+    global _last_used_keystore
+    try:
+        import keyring
+        import keyring.errors  # noqa: F401
+
+        existing = keyring.get_password(_SERVICE_NAME, name)
+        if existing is not None:
+            _last_used_keystore = True
+            return existing
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("OS keystore unavailable reading blob '%s' (%s) — checking file fallback.", name, exc)
+
+    fallback = _blob_fallback_path(name)
+    try:
+        if fallback.is_file():
+            _last_used_keystore = False
+            return fallback.read_text(encoding="utf-8")
+    except OSError as file_exc:
+        logger.warning("Failed to read fallback blob '%s': %s", name, file_exc)
+    return None
