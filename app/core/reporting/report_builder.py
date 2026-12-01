@@ -42,16 +42,32 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _format_sampled_fraction(fraction: float | None) -> str:
+    if fraction is None:
+        return "n/a"
+    pct = fraction * 100.0
+    if 0.0 < pct < 0.1:
+        return f"{pct:.3f}%"
+    return f"{pct:.2f}%"
+
+
 def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recovery_check: ScanSummary | None = None) -> Report:
     passes_rows = [
         {
             "fill_mode": r.fill_mode,
             "result": "PASS" if r.ok else "FAIL",
             "verification_mode": getattr(r, "verification_mode", "not recorded"),
+            "sampling_policy": getattr(r, "sampling_policy", "not recorded"),
             "keystream_algorithm": getattr(r, "keystream_algorithm", None) or "n/a",
             "seed_hex": (getattr(r, "seed_hex", None) or "not recorded")[:16],
             "samples_checked": r.samples_checked,
+            "sampled_fraction": _format_sampled_fraction(getattr(r, "sampled_fraction", None)),
             "sample_failures": len(r.failures),
+            "coverage_upper_bound": (
+                f"{r.coverage_upper_bound * 100:.2f}%"
+                if getattr(r, "coverage_upper_bound", None) is not None
+                else "n/a"
+            ),
         }
         for r in result.pass_results
     ]
@@ -66,11 +82,24 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
             {
                 "fill_mode": r.fill_mode,
                 "verification_mode": getattr(r, "verification_mode", "not recorded"),
+                "sampling_policy": getattr(r, "sampling_policy", "not recorded"),
+                "target_upper_bound": getattr(r, "target_upper_bound", None),
                 "keystream_algorithm": getattr(r, "keystream_algorithm", None),
                 "seed_hex": getattr(r, "seed_hex", None) or "not recorded",
+                "samples_checked": r.samples_checked,
+                "sampled_fraction": getattr(r, "sampled_fraction", None),
                 "offsets_checked": getattr(r, "offsets_checked", "not recorded"),
+                "total_blocks": getattr(r, "total_blocks", "not recorded"),
+                "coverage_upper_bound": getattr(r, "coverage_upper_bound", None),
+                "coverage_confidence": getattr(r, "coverage_confidence", None),
+                "coverage_statement": getattr(r, "coverage_statement", "not recorded"),
             }
             for r in result.pass_results
+        ],
+        "coverage_statements": [
+            getattr(r, "coverage_statement", None)
+            for r in result.pass_results
+            if getattr(r, "coverage_statement", None)
         ],
         "result": "PASS" if result.ok else "FAIL",
         "error": result.error,

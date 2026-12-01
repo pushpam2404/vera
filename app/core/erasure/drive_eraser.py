@@ -86,6 +86,8 @@ def run_drive_erase(
     simulation_scratch_dir: Path | None = None,
     progress_cb: ProgressCallback | None = None,
     verify_fraction: float | None = None,
+    sampling_policy: str | None = None,
+    target_upper_bound: float | None = None,
 ) -> DriveEraseResult:
     if not user_confirmed:
         raise ConfirmationRequiredError(
@@ -150,6 +152,8 @@ def run_drive_erase(
                     expected_algorithm=algo,
                     rng=pass_rng,
                     verify_fraction=verify_fraction,
+                    sampling_policy=sampling_policy,
+                    target_upper_bound=target_upper_bound,
                 )
                 pass_results.append(verification)
                 if not verification.ok:
@@ -166,6 +170,9 @@ def run_drive_erase(
 
     ok = error is None
 
+    effective_policy = pass_results[0].sampling_policy if pass_results else (sampling_policy or "capacity_aware")
+    effective_target_bound = pass_results[0].target_upper_bound if pass_results else target_upper_bound
+
     persisted = ledger.append_entry(
         action=ACTION_DRIVE_ERASE,
         target=f"{info.display_name} ({dev_fingerprint})",
@@ -176,17 +183,26 @@ def run_drive_erase(
             "effective_target_path": effective_path,
             "size_bytes": info.size_bytes,
             "verify_fraction": verify_fraction,
+            "sampling_policy": effective_policy,
+            "target_upper_bound": effective_target_bound,
             "prepare_actions": prepare_actions,
             "passes": [
                 {
                     "fill_mode": r.fill_mode,
                     "ok": r.ok,
                     "samples_checked": r.samples_checked,
+                    "sampled_fraction": r.sampled_fraction,
+                    "sampling_policy": r.sampling_policy,
+                    "target_upper_bound": r.target_upper_bound,
                     "offsets_checked": r.offsets_checked,
                     "seed_hex": r.seed_hex,
                     "keystream_algorithm": r.keystream_algorithm,
                     "verification_mode": r.verification_mode,
                     "failures": len(r.failures),
+                    "total_blocks": r.total_blocks,
+                    "coverage_upper_bound": r.coverage_upper_bound,
+                    "coverage_confidence": r.coverage_confidence,
+                    "coverage_statement": r.coverage_statement,
                 }
                 for r in pass_results
             ],

@@ -41,25 +41,60 @@ class FatImageResult:
     deleted_file_original_content: bytes
     kept_file_name: str
     deleted_file_sha256: str = ""
+    data_offset_bytes: int = FIRST_DATA_SECTOR * SECTOR
 
 
-def _boot_sector(label: str) -> bytes:
+def _fat16_geometry(size_bytes: int) -> tuple[int, int, int, int]:
+    """Return `(total_sectors, sectors_per_cluster, sectors_per_fat, first_data_sector)`."""
+    if size_bytes <= 0 or size_bytes % SECTOR != 0:
+        raise ValueError(f"FAT16 image size must be a positive multiple of {SECTOR}, got {size_bytes}")
+    total_sectors = size_bytes // SECTOR
+    if total_sectors == TOTAL_SECTORS:
+        return total_sectors, SECTORS_PER_CLUSTER, SECTORS_PER_FAT, FIRST_DATA_SECTOR
+    if total_sectors <= 16 * 1024 * 1024 // SECTOR:
+        spc = 4
+    elif total_sectors <= 512 * 1024 * 1024 // SECTOR:
+        spc = 32
+    else:
+        spc = 64
+
+    spc_fat = max(32, ((total_sectors // spc) * 2 + SECTOR - 1) // SECTOR)
+    while True:
+        first_data = RESERVED_SECTORS + NUM_FATS * spc_fat + ROOT_DIR_SECTORS
+        data_clusters = (total_sectors - first_data) // spc
+        if data_clusters <= 65524:
+            break
+        spc_fat += 32
+    if data_clusters < 4085:
+        raise ValueError(f"size_bytes={size_bytes} too small for FAT16 ({data_clusters} clusters)")
+    return total_sectors, spc, spc_fat, first_data
+
+
+def _boot_sector(
+    label: str,
+    *,
+    total_sectors: int = TOTAL_SECTORS,
+    sectors_per_cluster: int = SECTORS_PER_CLUSTER,
+    sectors_per_fat: int = SECTORS_PER_FAT,
+) -> bytes:
+    t16 = total_sectors if total_sectors < 65536 else 0
+    t32 = 0 if total_sectors < 65536 else total_sectors
     bpb = struct.pack(
         "<3s8sHBHBHHBHHHII",
         b"\xEB\x3C\x90",
         b"MSWIN4.1",
         SECTOR,
-        SECTORS_PER_CLUSTER,
+        sectors_per_cluster,
         RESERVED_SECTORS,
         NUM_FATS,
         ROOT_ENTRIES,
-        TOTAL_SECTORS,
+        t16,
         0xF8,
-        SECTORS_PER_FAT,
+        sectors_per_fat,
         32,  # sectors per track
         2,  # heads
         0,  # hidden sectors
-        0,  # total sectors (32-bit field; unused because the 16-bit field fits)
+        t32,
     )
     ebpb = struct.pack(
         "<BBBI11s8s",
@@ -105,25 +140,29 @@ def make_fat16_image_with_deleted_file(
     kept_content: bytes = b"this file is kept and should still be listed normally.\n",
     deleted_name: str = "DELETEME.TXT",
     kept_name: str = "KEEPME.TXT",
+    *,
+    size_bytes: int = TOTAL_SECTORS * SECTOR,
 ) -> FatImageResult:
-    image = bytearray(TOTAL_SECTORS * SECTOR)
-    image[0:SECTOR] = _boot_sector("TESTVOL")
+    total_sectors, spc, spc_fat, first_data = _fat16_geometry(size_bytes)
+    cluster_bytes = SECTOR * spc
 
-    fat = bytearray(SECTORS_PER_FAT * SECTOR)
+    fat = bytearray(spc_fat * SECTOR)
     struct.pack_into("<HH", fat, 0, 0xFFF8, 0xFFFF)
 
     root = bytearray(ROOT_DIR_SECTORS * SECTOR)
     next_cluster = 2
+    cluster_writes: list[tuple[int, bytes]] = []
 
     def add_file(slot: int, name: str, data: bytes, deleted: bool) -> None:
         nonlocal next_cluster
-        clusters = max(1, (len(data) + CLUSTER - 1) // CLUSTER)
+        clusters = max(1, (len(data) + cluster_bytes - 1) // cluster_bytes)
         start = next_cluster
         for i in range(clusters):
             cluster = start + i
-            offset = (FIRST_DATA_SECTOR + (cluster - 2) * SECTORS_PER_CLUSTER) * SECTOR
-            chunk = data[i * CLUSTER : (i + 1) * CLUSTER]
-            image[offset : offset + len(chunk)] = chunk
+            offset = (first_data + (cluster - 2) * spc) * SECTOR
+            chunk = data[i * cluster_bytes : (i + 1) * cluster_bytes]
+            if chunk:
+                cluster_writes.append((offset, chunk))
             if not deleted:
                 value = 0xFFFF if i == clusters - 1 else cluster + 1
                 struct.pack_into("<H", fat, cluster * 2, value)
@@ -136,20 +175,36 @@ def make_fat16_image_with_deleted_file(
     add_file(0, deleted_name, deleted_content, deleted=True)
     add_file(1, kept_name, kept_content, deleted=False)
 
-    fat_start = RESERVED_SECTORS * SECTOR
-    for copy in range(NUM_FATS):
-        offset = fat_start + copy * SECTORS_PER_FAT * SECTOR
-        image[offset : offset + len(fat)] = fat
-    root_offset = (RESERVED_SECTORS + NUM_FATS * SECTORS_PER_FAT) * SECTOR
-    image[root_offset : root_offset + len(root)] = root
+    boot = _boot_sector(
+        "TESTVOL",
+        total_sectors=total_sectors,
+        sectors_per_cluster=spc,
+        sectors_per_fat=spc_fat,
+    )
 
     path = Path(image_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(bytes(image))
+    with open(path, "wb") as f:
+        # Unallocated trailing sectors are legitimately zero-filled (unwiped).
+        f.truncate(total_sectors * SECTOR)
+        f.seek(0)
+        f.write(boot)
+        fat_start = RESERVED_SECTORS * SECTOR
+        for copy in range(NUM_FATS):
+            f.seek(fat_start + copy * spc_fat * SECTOR)
+            f.write(fat)
+        root_offset = (RESERVED_SECTORS + NUM_FATS * spc_fat) * SECTOR
+        f.seek(root_offset)
+        f.write(root)
+        for offset, chunk in cluster_writes:
+            f.seek(offset)
+            f.write(chunk)
+
     return FatImageResult(
         image_path=str(path),
         deleted_file_name=deleted_name,
         deleted_file_original_content=deleted_content,
         kept_file_name=kept_name,
         deleted_file_sha256=hashlib.sha256(deleted_content).hexdigest(),
+        data_offset_bytes=first_data * SECTOR,
     )

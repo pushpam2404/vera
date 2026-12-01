@@ -155,6 +155,61 @@ def test_verify_pass_reports_unavailable_when_expected_algorithm_missing(tmp_pat
     assert not res.ok
     assert res.verification_mode == "unavailable"
     assert res.samples_checked == 0
+    assert res.sampled_fraction == 0.0
     assert res.failures == []
     assert res.keystream_algorithm == "aes-ctr"
     assert res.error == "verification unavailable: wipe used aes-ctr, this machine has sha256-ctr"
+
+
+def test_exact_and_constant_modes_skip_entropy_unless_opted_in(tmp_path, monkeypatch):
+    """Finding 2: shannon_entropy is only called in entropy mode or when compute_entropy=True."""
+    import app.core.erasure.verifier as verifier_mod
+    from app.core.erasure.keystream import keystream_with_algorithm
+
+    calls = 0
+    real_entropy = verifier_mod.shannon_entropy
+
+    def counting_entropy(data: bytes) -> float:
+        nonlocal calls
+        calls += 1
+        return real_entropy(data)
+
+    monkeypatch.setattr(verifier_mod, "shannon_entropy", counting_entropy)
+
+    size = 64 * 1024
+    seed = b"\x05" * 32
+    zero_path = tmp_path / "zero.bin"
+    zero_path.write_bytes(b"\x00" * size)
+    rand_path = tmp_path / "rand.bin"
+    rand_bytes, algo = keystream_with_algorithm(seed, 0, size)
+    rand_path.write_bytes(rand_bytes)
+
+    with open(zero_path, "rb") as f:
+        res_zero = verify_pass(f, size, "zero", block_size=4096, verify_fraction=1.0)
+    assert res_zero.ok and calls == 0
+
+    with open(rand_path, "rb") as f:
+        res_exact = verify_pass(
+            f, size, "random", block_size=4096, seed=seed, expected_algorithm=algo, verify_fraction=1.0
+        )
+    assert res_exact.ok and calls == 0
+
+    # Entropy mode computes shannon_entropy once per block (not twice)
+    with open(rand_path, "rb") as f:
+        res_ent = verify_pass(f, size, "random", block_size=4096, seed=None, verify_fraction=1.0)
+    assert res_ent.ok and calls == 16
+
+    # Opt-in diagnostic compute_entropy=True records entropy on failed blocks
+    calls = 0
+    bad_path = tmp_path / "bad.bin"
+    bad_path.write_bytes(b"\xAA" * size)
+    with open(bad_path, "rb") as f:
+        res_fail_default = verify_pass(f, size, "zero", block_size=4096, verify_fraction=1.0)
+        assert not res_fail_default.ok and calls == 0
+        assert res_fail_default.failures[0].entropy is None
+
+        res_fail_optin = verify_pass(
+            f, size, "zero", block_size=4096, verify_fraction=1.0, compute_entropy=True
+        )
+        assert not res_fail_optin.ok and calls == 16
+        assert res_fail_optin.failures[0].entropy == 0.0

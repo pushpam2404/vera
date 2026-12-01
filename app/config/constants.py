@@ -7,9 +7,20 @@ APP_VERSION = "0.1.0-mvp"
 CHUNK_SIZE = 4 * 1024 * 1024  # 4 MiB
 
 # Fraction (and cap) of a target's blocks sampled during post-wipe verification.
+# VERIFY_SAMPLE_MAX_BLOCKS is kept for legacy_capped comparison/reproducibility;
+# the default capacity_aware policy scales sublinearly past VERIFY_SAMPLE_KNEE_BLOCKS.
 VERIFY_SAMPLE_FRACTION = 0.01
 VERIFY_SAMPLE_MIN_BLOCKS = 16
 VERIFY_SAMPLE_MAX_BLOCKS = 512
+VERIFY_SAMPLE_KNEE_BLOCKS = 131_072  # 512 MiB at 4 KiB blocks
+VERIFY_DEFAULT_TARGET_BOUND = 0.05  # 5% 95%-confidence upper bound floor
+VERIFY_DEFAULT_CONFIDENCE = 0.95
+
+VERIFY_POLICY_CAPACITY_AWARE = "capacity_aware"
+VERIFY_POLICY_LEGACY_CAPPED = "legacy_capped"
+VERIFY_POLICY_PROPORTIONAL = "proportional"
+VERIFY_POLICY_TARGET_BOUND = "target_bound"
+VERIFY_POLICY_FULL = "full"
 
 # Wipe standard identifiers (see app/core/erasure/standards/).
 STANDARD_SINGLE_PASS_ZERO = "single_pass_zero"

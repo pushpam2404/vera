@@ -51,6 +51,9 @@ def is_constant_fill(data: bytes, fill_byte: int) -> bool:
     return data.count(fill_byte) == len(data)
 
 
-def looks_random(data: bytes, min_entropy: float = 7.5) -> bool:
+DEFAULT_MIN_ENTROPY = 7.5
+
+
+def looks_random(data: bytes, min_entropy: float = DEFAULT_MIN_ENTROPY) -> bool:
     """Heuristic: a block from a genuinely random-fill pass should be near-max entropy."""
     return shannon_entropy(data) >= min_entropy

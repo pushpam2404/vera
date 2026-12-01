@@ -52,11 +52,18 @@ def _format_pass_for_certificate(p: dict) -> dict:
         "fill_mode": p.get("fill_mode", "not recorded"),
         "ok": p.get("ok"),
         "samples_checked": p.get("samples_checked", "not recorded"),
+        "sampled_fraction": p.get("sampled_fraction", "not recorded"),
+        "sampling_policy": p.get("sampling_policy", "not recorded"),
+        "target_upper_bound": p.get("target_upper_bound", "not recorded"),
         "offsets_checked": p.get("offsets_checked", "not recorded"),
         "seed_hex": p.get("seed_hex", "not recorded"),
         "keystream_algorithm": p.get("keystream_algorithm", "not recorded"),
         "verification_mode": p.get("verification_mode", "not recorded"),
         "failures": p.get("failures", "not recorded"),
+        "total_blocks": p.get("total_blocks", "not recorded"),
+        "coverage_upper_bound": p.get("coverage_upper_bound", "not recorded"),
+        "coverage_confidence": p.get("coverage_confidence", "not recorded"),
+        "coverage_statement": p.get("coverage_statement", "not recorded"),
     }
 
 

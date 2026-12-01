@@ -102,6 +102,8 @@ def run_verified_drive_erase(
     simulation_scratch_dir: Path | None = None,
     progress_cb: ProgressCallback | None = None,
     verify_fraction: float | None = None,
+    sampling_policy: str | None = None,
+    target_upper_bound: float | None = None,
     image_before_scan: bool = False,
     image_dir: Path | None = None,
 ) -> VerifiedDriveEraseResult:
@@ -115,6 +117,8 @@ def run_verified_drive_erase(
         simulation_scratch_dir=simulation_scratch_dir,
         progress_cb=progress_cb,
         verify_fraction=verify_fraction,
+        sampling_policy=sampling_policy,
+        target_upper_bound=target_upper_bound,
     )
 
     if simulation_mode:

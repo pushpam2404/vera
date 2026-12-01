@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="492" viewBox="0 0 560 492" font-family="Helvetica">
+  <rect x="0" y="0" width="560" height="492" fill="#ffffff"/>
+  <text x="298.0" y="20" text-anchor="middle" font-size="12.5" font-weight="bold" fill="#111111">Detection Probability vs. Surviving Unwiped Fraction (4 KiB blocks, 200 trials/pt)</text>
+  <line x1="58" y1="306.00" x2="538" y2="306.00" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="309.50" text-anchor="end" font-size="10" fill="#222222">0%</text>
+  <line x1="58" y1="253.60" x2="538" y2="253.60" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="257.10" text-anchor="end" font-size="10" fill="#222222">20%</text>
+  <line x1="58" y1="201.20" x2="538" y2="201.20" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="204.70" text-anchor="end" font-size="10" fill="#222222">40%</text>
+  <line x1="58" y1="148.80" x2="538" y2="148.80" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="152.30" text-anchor="end" font-size="10" fill="#222222">60%</text>
+  <line x1="58" y1="96.40" x2="538" y2="96.40" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="99.90" text-anchor="end" font-size="10" fill="#222222">80%</text>
+  <line x1="58" y1="44.00" x2="538" y2="44.00" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <text x="50" y="47.50" text-anchor="end" font-size="10" fill="#222222">100%</text>
+  <line x1="89.18" y1="34" x2="89.18" y2="316" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <line x1="89.18" y1="316" x2="89.18" y2="320" stroke="#111111" stroke-width="1"/>
+  <text x="89.18" y="332" text-anchor="middle" font-size="10" fill="#222222">0.05%</text>
+  <line x1="131.49" y1="34" x2="131.49" y2="316" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <line x1="131.49" y1="316" x2="131.49" y2="320" stroke="#111111" stroke-width="1"/>
+  <text x="131.49" y="332" text-anchor="middle" font-size="10" fill="#222222">0.1%</text>
+  <line x1="272.05" y1="34" x2="272.05" y2="316" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <line x1="272.05" y1="316" x2="272.05" y2="320" stroke="#111111" stroke-width="1"/>
+  <text x="272.05" y="332" text-anchor="middle" font-size="10" fill="#222222">1%</text>
+  <line x1="412.61" y1="34" x2="412.61" y2="316" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <line x1="412.61" y1="316" x2="412.61" y2="320" stroke="#111111" stroke-width="1"/>
+  <text x="412.61" y="332" text-anchor="middle" font-size="10" fill="#222222">10%</text>
+  <line x1="510.85" y1="34" x2="510.85" y2="316" stroke="#dddddd" stroke-width="0.8" stroke-dasharray="2,2"/>
+  <line x1="510.85" y1="316" x2="510.85" y2="320" stroke="#111111" stroke-width="1"/>
+  <text x="510.85" y="332" text-anchor="middle" font-size="10" fill="#222222">50%</text>
+  <polyline fill="none" stroke="#999999" stroke-width="1.0" stroke-dasharray="1.5,2.5" points="78.54,298.63 85.84,298.63 93.14,298.63 100.45,298.63 107.75,295.02 115.05,295.02 122.35,291.47 129.65,291.47 136.96,291.47 144.26,287.96 151.56,284.50 158.86,284.50 166.17,281.09 173.47,277.73 180.77,274.41 188.07,271.14 195.38,264.74 202.68,261.60 209.98,255.46 217.28,249.50 224.58,243.69 231.89,238.05 239.19,229.88 246.49,222.05 253.79,214.54 261.10,205.01 268.40,193.84 275.70,185.45 283.00,173.72 290.30,162.95 297.61,151.49 304.91,139.73 312.21,127.99 319.51,116.61 326.82,105.84 334.12,95.12 341.42,85.01 348.72,76.39 356.02,68.80 363.33,62.14 370.63,56.86 377.93,52.69 385.23,49.51 392.54,47.32 399.84,45.88 407.14,44.97 414.44,44.46 421.74,44.19 429.05,44.07 436.35,44.02 443.65,44.01 450.95,44.00 458.26,44.00 465.56,44.00 472.86,44.00 480.16,44.00 487.46,44.00 494.77,44.00 502.07,44.00 509.37,44.00 516.67,44.00"/>
+  <polyline fill="none" stroke="#999999" stroke-width="1.0" stroke-dasharray="1.5,2.5" points="78.54,194.71 85.84,184.46 93.14,173.60 100.45,162.39 107.75,151.06 115.05,139.84 122.35,128.09 129.65,117.04 136.96,106.18 144.26,95.36 151.56,85.99 158.86,77.31 166.17,69.64 173.47,62.95 180.77,57.59 188.07,53.36 195.38,50.13 202.68,47.78 209.98,46.21 217.28,45.21 224.58,44.61 231.89,44.28 239.19,44.12 246.49,44.04 253.79,44.01 261.10,44.00 268.40,44.00 275.70,44.00 283.00,44.00 290.30,44.00 297.61,44.00 304.91,44.00 312.21,44.00 319.51,44.00 326.82,44.00 334.12,44.00 341.42,44.00 348.72,44.00 356.02,44.00 363.33,44.00 370.63,44.00 377.93,44.00 385.23,44.00 392.54,44.00 399.84,44.00 407.14,44.00 414.44,44.00 421.74,44.00 429.05,44.00 436.35,44.00 443.65,44.00 450.95,44.00 458.26,44.00 465.56,44.00 472.86,44.00 480.16,44.00 487.46,44.00 494.77,44.00 502.07,44.00 509.37,44.00 516.67,44.00"/>
+  <polyline fill="none" stroke="#999999" stroke-width="1.0" stroke-dasharray="1.5,2.5" points="78.54,130.93 85.84,119.54 93.14,108.34 100.45,97.98 107.75,88.16 115.05,79.24 122.35,71.28 129.65,64.39 136.96,58.79 144.26,54.25 151.56,50.79 158.86,48.26 166.17,46.53 173.47,45.40 180.77,44.72 188.07,44.34 195.38,44.15 202.68,44.06 209.98,44.02 217.28,44.01 224.58,44.00 231.89,44.00 239.19,44.00 246.49,44.00 253.79,44.00 261.10,44.00 268.40,44.00 275.70,44.00 283.00,44.00 290.30,44.00 297.61,44.00 304.91,44.00 312.21,44.00 319.51,44.00 326.82,44.00 334.12,44.00 341.42,44.00 348.72,44.00 356.02,44.00 363.33,44.00 370.63,44.00 377.93,44.00 385.23,44.00 392.54,44.00 399.84,44.00 407.14,44.00 414.44,44.00 421.74,44.00 429.05,44.00 436.35,44.00 443.65,44.00 450.95,44.00 458.26,44.00 465.56,44.00 472.86,44.00 480.16,44.00 487.46,44.00 494.77,44.00 502.07,44.00 509.37,44.00 516.67,44.00"/>
+  <polyline fill="none" stroke="#999999" stroke-width="1.0" stroke-dasharray="1.5,2.5" points="78.54,255.32 85.84,249.61 93.14,243.28 100.45,236.57 107.75,229.19 115.05,221.22 122.35,212.60 129.65,203.30 136.96,193.63 144.26,183.32 151.56,172.58 158.86,161.40 166.17,150.04 173.47,138.47 180.77,127.02 188.07,115.67 195.38,104.80 202.68,94.47 209.98,84.92 217.28,76.33 224.58,68.76 231.89,62.33 239.19,57.06 246.49,52.91 253.79,49.79 261.10,47.56 268.40,46.06 275.70,45.11 283.00,44.55 290.30,44.25 297.61,44.10 304.91,44.04 312.21,44.01 319.51,44.00 326.82,44.00 334.12,44.00 341.42,44.00 348.72,44.00 356.02,44.00 363.33,44.00 370.63,44.00 377.93,44.00 385.23,44.00 392.54,44.00 399.84,44.00 407.14,44.00 414.44,44.00 421.74,44.00 429.05,44.00 436.35,44.00 443.65,44.00 450.95,44.00 458.26,44.00 465.56,44.00 472.86,44.00 480.16,44.00 487.46,44.00 494.77,44.00 502.07,44.00 509.37,44.00 516.67,44.00"/>
+  <polyline fill="none" stroke="#000000" stroke-width="2.0" points="89.61,44.00 131.46,44.00 272.07,44.00 412.61,44.00 510.85,44.00"/>
+  <polyline fill="none" stroke="#333333" stroke-width="1.6" stroke-dasharray="7,3.5" points="89.61,44.00 131.46,44.00 272.07,44.00 412.61,44.00 510.85,44.00"/>
+  <polyline fill="none" stroke="#555555" stroke-width="1.5" stroke-dasharray="2.5,2.5" points="87.73,295.52 130.05,290.28 272.11,194.65 412.67,45.31 510.85,44.00"/>
+  <polyline fill="none" stroke="#666666" stroke-width="1.6" stroke-dasharray="6,2.5,1.5,2.5" points="89.15,236.57 131.46,188.10 272.05,46.62 412.61,44.00 510.85,44.00"/>
+  <polyline fill="none" stroke="#333333" stroke-width="1.8" stroke-dasharray="5,3" points="89.61,168.45 131.46,108.19 272.07,44.00 412.61,44.00 510.85,44.00"/>
+  <polyline fill="none" stroke="#000000" stroke-width="2.2" points="89.15,110.81 131.46,61.03 272.05,44.00 412.61,44.00 510.85,44.00"/>
+  <polygon points="89.61,38.20 95.41,44.00 89.61,49.80 83.81,44.00" fill="#ffffff" stroke="#111111" stroke-width="1.4"/>
+  <rect x="87.11" y="41.50" width="5.0" height="5.0" fill="#000000"/>
+  <polygon points="131.46,38.20 137.26,44.00 131.46,49.80 125.66,44.00" fill="#ffffff" stroke="#111111" stroke-width="1.4"/>
+  <rect x="128.96" y="41.50" width="5.0" height="5.0" fill="#000000"/>
+  <polygon points="272.07,38.20 277.87,44.00 272.07,49.80 266.27,44.00" fill="#ffffff" stroke="#111111" stroke-width="1.4"/>
+  <rect x="269.57" y="41.50" width="5.0" height="5.0" fill="#000000"/>
+  <polygon points="412.61,38.20 418.41,44.00 412.61,49.80 406.81,44.00" fill="#ffffff" stroke="#111111" stroke-width="1.4"/>
+  <rect x="410.11" y="41.50" width="5.0" height="5.0" fill="#000000"/>
+  <polygon points="510.85,38.20 516.65,44.00 510.85,49.80 505.05,44.00" fill="#ffffff" stroke="#111111" stroke-width="1.4"/>
+  <rect x="508.35" y="41.50" width="5.0" height="5.0" fill="#000000"/>
+  <polygon points="87.73,291.32 91.53,298.72 83.93,298.72" fill="#444444" stroke="#111111" stroke-width="0.7"/>
+  <text x="94.73" y="305.52" text-anchor="start" font-size="8.3" fill="#333333">4.0% (k=58)</text>
+  <polygon points="130.05,286.08 133.85,293.48 126.25,293.48" fill="#444444" stroke="#111111" stroke-width="0.7"/>
+  <text x="137.05" y="301.28" text-anchor="start" font-size="8.3" fill="#333333">6.0% (k=58)</text>
+  <polygon points="272.11,190.45 275.91,197.85 268.31,197.85" fill="#444444" stroke="#111111" stroke-width="0.7"/>
+  <text x="280.11" y="199.65" text-anchor="start" font-size="8.3" fill="#333333">42.5% (k=58)</text>
+  <polygon points="412.67,41.11 416.47,48.51 408.87,48.51" fill="#444444" stroke="#111111" stroke-width="0.7"/>
+  <polygon points="510.85,39.80 514.65,47.20 507.05,47.20" fill="#444444" stroke="#111111" stroke-width="0.7"/>
+  <rect x="85.85" y="233.27" width="6.6" height="6.6" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+  <text x="96.15" y="246.57" text-anchor="start" font-size="8.3" fill="#555555">26.5% (old k=512)</text>
+  <rect x="128.16" y="184.80" width="6.6" height="6.6" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+  <text x="138.46" y="198.10" text-anchor="start" font-size="8.3" fill="#555555">45.0% (old k=512)</text>
+  <rect x="268.75" y="43.32" width="6.6" height="6.6" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+  <rect x="409.31" y="40.70" width="6.6" height="6.6" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+  <rect x="507.55" y="40.70" width="6.6" height="6.6" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+  <circle cx="89.61" cy="168.45" r="4.0" fill="#ffffff" stroke="#222222" stroke-width="1.4"/>
+  <text x="96.61" y="162.45" text-anchor="start" font-size="8.3" fill="#222222">52.5% (k=1311)</text>
+  <circle cx="131.46" cy="108.19" r="4.0" fill="#ffffff" stroke="#222222" stroke-width="1.4"/>
+  <text x="139.46" y="117.19" text-anchor="start" font-size="8.3" fill="#222222">75.5% (k=1311)</text>
+  <circle cx="272.07" cy="44.00" r="4.0" fill="#ffffff" stroke="#222222" stroke-width="1.4"/>
+  <circle cx="412.61" cy="44.00" r="4.0" fill="#ffffff" stroke="#222222" stroke-width="1.4"/>
+  <circle cx="510.85" cy="44.00" r="4.0" fill="#ffffff" stroke="#222222" stroke-width="1.4"/>
+  <circle cx="89.15" cy="110.81" r="3.4" fill="#000000"/>
+  <text x="75.15" y="100.81" text-anchor="start" font-size="8.5" font-weight="bold" fill="#111111">74.5% (k=2622)</text>
+  <circle cx="131.46" cy="61.03" r="3.4" fill="#000000"/>
+  <text x="139.46" y="71.03" text-anchor="start" font-size="8.5" font-weight="bold" fill="#111111">93.5% (k=2622)</text>
+  <circle cx="272.05" cy="44.00" r="3.4" fill="#000000"/>
+  <text x="278.05" y="58.00" text-anchor="start" font-size="8.5" font-weight="bold" fill="#111111">100.0% (k=2622)</text>
+  <circle cx="412.61" cy="44.00" r="3.4" fill="#000000"/>
+  <circle cx="510.85" cy="44.00" r="3.4" fill="#000000"/>
+  <text x="504.42" y="62.34" text-anchor="end" font-size="8.3" fill="#111111">100% ceiling (M2 Full: k=all; M3 PhotoRec)</text>
+  <rect x="58" y="34" width="480" height="282" fill="none" stroke="#111111" stroke-width="1.2"/>
+  <text x="298.0" y="349" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Surviving Unwiped Data Fraction (% of image blocks, log scale)</text>
+  <text x="16" y="175.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111" transform="rotate(-90 16 175.0)">Detection Probability (%)</text>
+  <rect x="58" y="360" width="480" height="120" fill="#ffffff" stroke="#222222" stroke-width="0.9"/>
+  <line x1="68.0" y1="378" x2="92.0" y2="378" stroke="#000000" stroke-width="2.0"/>
+  <rect x="77.5" y="375.5" width="5.0" height="5.0" fill="#000000"/>
+  <text x="98.0" y="381.2" font-size="8.1" fill="#111111">M2 Exact Full (100% read-back, k=all)</text>
+  <line x1="308.0" y1="378" x2="332.0" y2="378" stroke="#333333" stroke-width="1.6" stroke-dasharray="6,3"/>
+  <polygon points="320.0,373.4 324.6,378 320.0,382.6 315.4,378" fill="#ffffff" stroke="#111111" stroke-width="1.2"/>
+  <text x="338.0" y="381.2" font-size="8.1" fill="#111111">M3 Recovery (PhotoRec, planted PDF)*</text>
+  <line x1="68.0" y1="398" x2="92.0" y2="398" stroke="#000000" stroke-width="2.2"/>
+  <circle cx="80.0" cy="398" r="3.2" fill="#000000"/>
+  <text x="98.0" y="401.2" font-size="8.1" fill="#111111">M2 Exact (2 GiB capacity_aware, k=2622, 0.50%)</text>
+  <line x1="308.0" y1="398" x2="332.0" y2="398" stroke="#333333" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <circle cx="320.0" cy="398" r="3.6" fill="#ffffff" stroke="#222222" stroke-width="1.3"/>
+  <text x="338.0" y="401.2" font-size="8.1" fill="#111111">M2 Exact (512 MiB capacity_aware, k=1311, 1.00%)</text>
+  <line x1="68.0" y1="418" x2="92.0" y2="418" stroke="#666666" stroke-width="1.6" stroke-dasharray="6,2.5,1.5,2.5"/>
+  <rect x="77.0" y="415.0" width="6.0" height="6.0" fill="#ffffff" stroke="#444444" stroke-width="1.2"/>
+  <text x="98.0" y="421.2" font-size="8.1" fill="#111111">M2 Exact (2 GiB legacy_capped, k=512, 0.10%)</text>
+  <line x1="308.0" y1="418" x2="332.0" y2="418" stroke="#555555" stroke-width="1.5" stroke-dasharray="2.5,2.5"/>
+  <polygon points="320.0,414 323.5,421 316.5,421" fill="#444444"/>
+  <text x="338.0" y="421.2" font-size="8.1" fill="#111111">M2 Exact (16 MiB capacity_aware, k=58, 1.42%)</text>
+  <line x1="68.0" y1="438" x2="92.0" y2="438" stroke="#999999" stroke-width="1.0" stroke-dasharray="1.5,2.5"/>
+  <text x="98.0" y="441.2" font-size="8.1" fill="#111111">Analytical hypergeometric 1 - P(0 hits)</text>
+  <text x="68" y="461" font-size="7.6" fill="#444444">*M1 Entropy matches M2 detection rates on zero-padded partial wipes, but reports 0% on encrypted_residue (foreign ciphertext).</text>
+  <text x="68" y="473" font-size="7.6" fill="#444444">M3 pytsk3 reports 0% on wiped headers; M3 PhotoRec does not carve plain text and is unmeasured on densely populated images.</text>
+</svg>
