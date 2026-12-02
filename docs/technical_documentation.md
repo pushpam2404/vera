@@ -324,7 +324,7 @@ only.
 | bulk_extractor | Untested | Untested | Untested |
 | Filesystem detection | Verified NTFS (CI) | Verified ext4 (CI) | Verified APFS (CI + dev Mac) |
 | GUI | Builds headless (CI); never viewed on a real Windows desktop | Builds headless (CI); never viewed on a Linux desktop | Builds headless (CI); used on the dev Mac |
-| Packaged build (`sih149.spec`) | Not built | Not built | Built & launch-tested headless (`QT_QPA_PLATFORM=offscreen`) on dev Mac arm64 (2026-12-03, PyInstaller 6.22.3, `.venv/bin/pyinstaller sih149.spec --clean --noconfirm`, 75 MB / `78,366,992` bytes): verified `~/Library/Application Support/SIH149-SecureEraseRecovery` data path, bundled assets/Magika model, and loading of `magika`, `pytsk3`, `ppdeep`, and `libmagic` |
+| Packaged build (`sih149.spec`) | Built & self-checked on GitHub Actions `windows-latest` (2026-12-03, `.github/workflows/build.yml`): 93 MB `.exe`; `--self-check` built the main window offscreen and loaded `pytsk3`, `magika`, `ppdeep`, `cryptography`, `keyring`; `python-magic` not bundled (not installed on Windows by design). Not run on a physical Windows machine. | Built & self-checked on GitHub Actions `ubuntu-latest` (2026-12-03): 131 MB; main window built offscreen; all optional libraries including `python-magic` loaded. Not run on a desktop Linux session. | Built & launch-tested headless (`QT_QPA_PLATFORM=offscreen`) on dev Mac arm64 (2026-12-03, PyInstaller 6.22.3, `.venv/bin/pyinstaller sih149.spec --clean --noconfirm`, 75 MB / `78,366,992` bytes): verified `~/Library/Application Support/SIH149-SecureEraseRecovery` data path, bundled assets/Magika model, and loading of `magika`, `pytsk3`, `ppdeep`, and `libmagic` |
 
 ## Known Gaps (not implemented)
 
