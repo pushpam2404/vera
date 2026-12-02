@@ -110,10 +110,27 @@ class AuditLedger:
         if signer is None or not signer.available:
             return
         try:
+            # Never re-sign over evidence of tampering. The previous checkpoint
+            # must describe the ledger as it was just before this append (one
+            # row fewer, head = this entry's prev_hash). If it doesn't, rows were
+            # deleted or rewritten; keep the old checkpoint so verify_chain()
+            # keeps reporting it, instead of signing the tampered state as good.
+            previous = self._checkpoints.get()
+            rows_now = len(self._store.all_entries())
+            if previous is not None and (
+                previous.entry_count != rows_now - 1 or previous.head_hash != head.prev_hash
+            ):
+                logger.warning(
+                    "ledger no longer matches its signed checkpoint; not re-signing "
+                    "(checkpoint: %s rows, head %s…)",
+                    previous.entry_count,
+                    previous.head_hash[:12],
+                )
+                return
             cp = LedgerCheckpoint(
                 # Row COUNT, not head.entry_id: AUTOINCREMENT ids keep climbing
                 # past deletions, which is exactly the attack being detected.
-                entry_count=len(self._store.all_entries()),
+                entry_count=rows_now,
                 head_hash=head.entry_hash,
                 issued_at=datetime.now(timezone.utc).isoformat(),
             )

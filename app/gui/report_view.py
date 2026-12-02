@@ -23,6 +23,7 @@ _KIND_LABELS = {
     "drive_erase": "Drive erase",
     "file_erase": "File erase",
     "recovery": "Recovery scan",
+    "audit_ledger": "Audit ledger",
 }
 
 

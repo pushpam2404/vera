@@ -57,6 +57,7 @@ def window(qtbot, qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(main_window, "ensure_data_dirs", lambda: None)
     monkeypatch.setattr(main_window, "AuditLedger", _hermetic_ledger)
     monkeypatch.setattr(audit_log_view, "CertificateGenerator", _hermetic_cert_generator)
+    monkeypatch.setattr(audit_log_view, "REPORTS_DIR", reports)
     monkeypatch.setattr(dashboard_view, "REPORTS_DIR", reports)
     monkeypatch.setattr(report_view, "REPORTS_DIR", reports)
     monkeypatch.setattr(drive_eraser_view, "list_devices", lambda: [])

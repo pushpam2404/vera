@@ -15,11 +15,14 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 
+from app.config.settings import REPORTS_DIR
 from app.core.audit.ledger import AuditLedger
 from app.core.audit.certificate import CertificateGenerator
+from app.core.reporting.report_builder import LedgerExportResult, export_ledger_report
 from app.gui.theme import COLORS, mono_font
 from app.gui.widgets import file_dialogs
 from app.gui.widgets.ui import Badge, Card, EmptyHint, Page, button, hint, style_table
+from app.gui.workers import Worker
 
 _COLUMNS = ["ID", "Timestamp (UTC)", "Actor", "Action", "Target", "Entry Hash"]
 
@@ -28,6 +31,7 @@ class AuditLogView(QWidget):
     def __init__(self, ledger: AuditLedger, parent=None):
         super().__init__(parent)
         self._ledger = ledger
+        self._export_worker: Worker | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -48,6 +52,10 @@ class AuditLogView(QWidget):
         cert_btn = button("Generate certificate (Sec. 63-style)", icon_name="certificate")
         cert_btn.clicked.connect(self._generate_certificate)
         page.header_actions.addWidget(cert_btn)
+
+        self._export_btn = button("Export ledger", icon_name="file-output")
+        self._export_btn.clicked.connect(self._export_ledger)
+        page.header_actions.addWidget(self._export_btn)
 
         card = Card("Ledger entries", icon_name="activity")
         self._chain_badge = Badge("Chain unverified", "neutral")
@@ -191,3 +199,40 @@ class AuditLogView(QWidget):
             QMessageBox.information(self, "Success", f"Certificate generated and saved to:\n{out_path}")
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"Failed to generate certificate:\n{exc}")
+
+    def _export_ledger(self) -> None:
+        if self._export_worker is not None and self._export_worker.isRunning():
+            return
+        self._export_btn.setEnabled(False)
+        self._export_worker = Worker(
+            export_ledger_report,
+            ledger=self._ledger,
+            output_dir=REPORTS_DIR,
+        )
+        self._export_worker.succeeded.connect(self._on_export_success)
+        self._export_worker.failed.connect(self._on_export_failure)
+        self._export_worker.start()
+
+    def _on_export_success(self, result: LedgerExportResult) -> None:
+        self._export_btn.setEnabled(True)
+        self.refresh()
+        chain_ok = result.report.summary["chain_verification"]["ok"]
+        if chain_ok:
+            QMessageBox.information(
+                self,
+                "Ledger exported",
+                f"Full ledger exported ({result.report.summary['entries_count']} entries).\n\n"
+                f"PDF: {result.pdf_path}\nJSON: {result.json_path}",
+            )
+        else:
+            QMessageBox.warning(
+                self,
+                "Ledger exported — CHAIN BROKEN",
+                f"Full ledger exported, but chain verification FAILED:\n"
+                f"{result.report.summary['verification_reason']}\n\n"
+                f"PDF: {result.pdf_path}\nJSON: {result.json_path}",
+            )
+
+    def _on_export_failure(self, error: str) -> None:
+        self._export_btn.setEnabled(True)
+        QMessageBox.critical(self, "Export failed", f"Failed to export ledger:\n{error}")

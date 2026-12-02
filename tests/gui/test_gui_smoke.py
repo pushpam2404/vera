@@ -157,3 +157,31 @@ def test_gui_window_and_certificate_generation_never_touch_os_keystore(window, t
 
     assert cert_out.is_file()
     assert calls == []
+
+
+def test_audit_log_export_ledger_writes_pdf_and_json_via_worker(window, qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from app.config.constants import ACTION_REPORT_EXPORT
+    from app.gui import audit_log_view
+
+    window._ledger.append_entry("file_erase", "/tmp/sample.txt", {"result": "PASS"})
+    window._audit_log.refresh()
+
+    dialogs = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        staticmethod(lambda _parent, title, text: dialogs.append((title, text)) or QMessageBox.Ok),
+    )
+
+    window._audit_log._export_btn.click()
+    assert window._audit_log._export_worker is not None
+    with qtbot.waitSignal(window._audit_log._export_worker.finished, timeout=5000):
+        pass
+
+    pdfs = list(audit_log_view.REPORTS_DIR.glob("audit_ledger_*.pdf"))
+    jsons = list(audit_log_view.REPORTS_DIR.glob("audit_ledger_*.json"))
+    assert len(pdfs) == 1 and pdfs[0].stat().st_size > 0
+    assert len(jsons) == 1 and jsons[0].stat().st_size > 0
+    assert window._ledger.get_entries()[-1].action == ACTION_REPORT_EXPORT
+    assert len(dialogs) == 1 and "Ledger exported" in dialogs[0][0]

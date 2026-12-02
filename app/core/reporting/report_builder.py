@@ -9,7 +9,13 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
 
+from app.config.constants import ACTION_REPORT_EXPORT
+from app.core.audit.checkpoint import LedgerCheckpoint
+from app.core.audit.ledger import AuditLedger, ChainVerificationResult
+from app.core.audit.models import AuditEntry
 from app.core.devices.backend_base import DeviceInfo
 from app.core.erasure.drive_eraser import DriveEraseResult
 from app.core.erasure.file_eraser import BatchEraseResult
@@ -212,3 +218,260 @@ def build_recovery_report(scan: ScanSummary) -> Report:
             "heuristic triage aid, not a certified probability."
         ),
     )
+
+
+@dataclass(frozen=True)
+class LedgerExportResult:
+    report: Report
+    json_path: Path
+    pdf_path: Path
+    audit_entry: AuditEntry
+
+
+def _compact_value(value: object) -> str:
+    if isinstance(value, list):
+        if len(value) <= 3 and all(isinstance(v, (str, int, float, bool)) for v in value):
+            return "[" + ", ".join(str(v) for v in value) + "]"
+        return f"<{len(value)} items>"
+    if isinstance(value, dict):
+        return f"<{len(value)} keys>"
+    text = str(value)
+    if len(text) > 48:
+        return text[:45] + "..."
+    return text
+
+
+def _summarize_payload(payload: dict, max_len: int = 160) -> str:
+    if not payload:
+        return "(empty)"
+    parts = [f"{k}={_compact_value(v)}" for k, v in payload.items()]
+    joined = ", ".join(parts)
+    if len(joined) > max_len:
+        return joined[: max_len - 3] + "..."
+    return joined
+
+
+def _format_checkpoint_summary(cp: LedgerCheckpoint | None) -> tuple[str, dict]:
+    if cp is None:
+        return (
+            "none (completeness unverified)",
+            {
+                "present": False,
+                "status": "no signed checkpoint found (completeness against truncation unverified)",
+            },
+        )
+    sig_valid = cp.verify_signature()
+    anchor = cp.anchor if isinstance(cp.anchor, dict) else None
+    anchor_status = anchor.get("status") if anchor else "not_anchored"
+    if not sig_valid:
+        label = "signature_invalid"
+    elif anchor_status == "granted":
+        label = "signed_valid (externally anchored)"
+    else:
+        label = "signed_valid (local only, not externally anchored)"
+    return label, {
+        "present": True,
+        "signature_valid": sig_valid,
+        "entry_count": cp.entry_count,
+        "head_hash": cp.head_hash,
+        "issued_at": cp.issued_at,
+        "public_key_ed25519": cp.public_key,
+        "signature_ed25519": cp.signature,
+        "external_anchor_status": anchor_status,
+        "external_anchor": anchor if anchor else {"status": "not_anchored"},
+    }
+
+
+def _ledger_limitations(chain: ChainVerificationResult, cp: LedgerCheckpoint | None) -> list[str]:
+    limitations = [
+        "Same-machine software audit log: entry timestamps come from the local system clock "
+        "(unless externally anchored via RFC 3161), and verification detects tampering after "
+        "the fact — anyone with access to the ledger database and local keystore or fallback "
+        "key files can rewrite entries and recompute keys and checkpoints.",
+        "Not a PKI: any Ed25519 checkpoint key is generated locally on this machine with no "
+        "certificate authority binding the key to an operator or organization. This PDF/JSON "
+        "export is a point-in-time report snapshot, not a legally certified or CA-signed record.",
+    ]
+    if cp is None:
+        limitations.append(
+            "No signed ledger checkpoint was present at export time; completeness against "
+            "log truncation is unverified."
+        )
+    elif not cp.verify_signature():
+        limitations.append(
+            "The stored ledger checkpoint signature is INVALID; completeness cannot be trusted."
+        )
+    elif cp.anchor and cp.anchor.get("status") == "granted":
+        limitations.append(
+            "The signed ledger checkpoint carries an external RFC 3161 timestamp token "
+            "(independently verifiable with the TSA CA certificate)."
+        )
+    else:
+        limitations.append(
+            "The signed ledger checkpoint is locally signed only (not externally "
+            "timestamp-anchored); a reinstall or new machine loses the local keystore checkpoint."
+        )
+    if not chain.ok:
+        limitations.insert(
+            0,
+            "Chain verification FAILED at export time: this ledger is BROKEN and must not be "
+            "trusted as valid or complete.",
+        )
+    return limitations
+
+
+def _ledger_notice(chain: ChainVerificationResult, entry_count: int) -> str:
+    if not chain.ok:
+        where = f" at entry {chain.broken_at_entry_id}" if chain.broken_at_entry_id is not None else ""
+        return (
+            f"AUDIT CHAIN BROKEN{where}: {chain.reason} — this ledger failed integrity "
+            f"verification and MUST NOT be trusted as valid or complete. "
+            f"Same-machine software audit log; not a PKI."
+        )
+    if entry_count == 0:
+        return "Audit ledger is empty (0 entries). Same-machine software audit log (local clock, local keystore); not a PKI."
+    if not chain.completeness_verified:
+        return (
+            f"Audit chain is internally consistent ({chain.entries_checked} entries), but "
+            f"completeness against truncation is unverified ({chain.reason}). "
+            f"Same-machine software audit log; not a PKI."
+        )
+    return (
+        f"Audit chain verified ({chain.entries_checked} entries) against local signed checkpoint. "
+        f"Same-machine software audit log (local clock, local keystore); not a PKI."
+    )
+
+
+def build_ledger_report(
+    ledger: AuditLedger,
+    *,
+    actor: str = "user",
+    log_export: bool = True,
+) -> Report:
+    """Build a Report covering every entry in the audit ledger and its verification status.
+
+    Self-logging snapshot choice: when ``log_export`` is True, this function appends an
+    ``ACTION_REPORT_EXPORT`` entry via ``ledger.append_entry()``, and the exported report
+    deliberately captures the ledger snapshot *before* that export entry is appended.
+    Snapshotting and running ``verify_chain()`` first avoids a circular hash-chain dependency
+    and prevents ``append_entry()`` from overwriting a prior signed checkpoint before a
+    truncated ledger can be detected and reported as broken.
+    """
+    entries = ledger.get_entries()
+    chain = ledger.verify_chain()
+    cp = ledger.current_checkpoint()
+
+    rows = [
+        {
+            "entry_id": e.entry_id,
+            "timestamp": e.timestamp,
+            "actor": e.actor,
+            "action": e.action,
+            "target": e.target,
+            "prev_hash": e.prev_hash,
+            "entry_hash": e.entry_hash,
+            "payload_summary": _summarize_payload(e.payload),
+        }
+        for e in entries
+    ]
+
+    checkpoint_label, checkpoint_summary = _format_checkpoint_summary(cp)
+    limitations = _ledger_limitations(chain, cp)
+    if chain.reason:
+        verification_reason = chain.reason
+    elif chain.ok and chain.completeness_verified:
+        verification_reason = "All entry hashes, HMAC tags, and signed checkpoint match."
+    elif chain.ok:
+        verification_reason = "Hash chain and MAC tags verified; completeness unverified."
+    else:
+        verification_reason = "Chain verification failed."
+
+    report_id = _new_report_id()
+    title = "Full Audit Ledger Export" if chain.ok else "Full Audit Ledger Export — CHAIN BROKEN"
+    report = Report(
+        report_id=report_id,
+        title=title,
+        generated_at=_now(),
+        report_type="audit_ledger_export",
+        summary={
+            "chain_status": "INTACT" if chain.ok else "BROKEN",
+            "entries_count": len(entries),
+            "entries_checked": chain.entries_checked,
+            "completeness_verified": chain.completeness_verified,
+            "broken_at_entry_id": chain.broken_at_entry_id,
+            "verification_reason": verification_reason,
+            "untagged_prefix_len": chain.untagged_prefix_len,
+            "checkpoint_status": checkpoint_label,
+            "chain_verification": {
+                "ok": chain.ok,
+                "status": "intact" if chain.ok else "broken",
+                "entries_checked": chain.entries_checked,
+                "broken_at_entry_id": chain.broken_at_entry_id,
+                "untagged_prefix_len": chain.untagged_prefix_len,
+                "completeness_verified": chain.completeness_verified,
+                "reason": verification_reason,
+            },
+            "checkpoint": checkpoint_summary,
+            "limitations": limitations,
+        },
+        sections=[ReportSection(title="Ledger Entries", rows=rows)],
+        notice=_ledger_notice(chain, len(entries)),
+    )
+
+    if log_export:
+        ledger.append_entry(
+            ACTION_REPORT_EXPORT,
+            target=f"audit_ledger:{report_id}",
+            payload={
+                "report_id": report_id,
+                "report_type": report.report_type,
+                "entries_exported": len(entries),
+                "chain_ok": chain.ok,
+                "completeness_verified": chain.completeness_verified,
+            },
+            actor=actor,
+        )
+
+    return report
+
+
+def export_ledger_report(
+    ledger: AuditLedger,
+    output_dir: Path | str,
+    *,
+    actor: str = "user",
+    progress_cb: Callable[..., None] | None = None,
+) -> LedgerExportResult:
+    """Build a full-ledger Report, write JSON + PDF to ``output_dir``, and log the export.
+
+    Like ``build_ledger_report``, this snapshots and verifies the ledger *before* appending
+    the ``ACTION_REPORT_EXPORT`` audit entry (see ``build_ledger_report`` docstring).
+    """
+    from app.core.reporting.json_report import save_json
+    from app.core.reporting.pdf_report import render_pdf
+
+    if progress_cb:
+        progress_cb("Verifying audit chain and snapshotting ledger...")
+    report = build_ledger_report(ledger, actor=actor, log_export=False)
+    base = Path(output_dir) / f"audit_ledger_{report.report_id}"
+    if progress_cb:
+        progress_cb("Writing JSON and PDF ledger export...")
+    json_path = save_json(report, str(base.with_suffix(".json")))
+    pdf_path = render_pdf(report, str(base.with_suffix(".pdf")))
+    if progress_cb:
+        progress_cb("Logging export to audit ledger...")
+    entry = ledger.append_entry(
+        ACTION_REPORT_EXPORT,
+        target=f"audit_ledger:{report.report_id}",
+        payload={
+            "report_id": report.report_id,
+            "report_type": report.report_type,
+            "entries_exported": report.summary["entries_count"],
+            "chain_ok": report.summary["chain_verification"]["ok"],
+            "completeness_verified": report.summary["completeness_verified"],
+            "json_path": str(json_path),
+            "pdf_path": str(pdf_path),
+        },
+        actor=actor,
+    )
+    return LedgerExportResult(report=report, json_path=json_path, pdf_path=pdf_path, audit_entry=entry)
