@@ -45,3 +45,6 @@ cryptography>=42.0,<51
 # testing
 pytest>=8.0,<10
 pytest-qt>=4.4,<5
+
+# packaging
+pyinstaller>=6.0,<7

@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
@@ -10,15 +10,19 @@ hiddenimports = []
 hiddenimports += collect_submodules('magika')
 hiddenimports += collect_submodules('magic')  # absent on Windows (python-magic not installed there); collect_submodules then returns []
 hiddenimports += collect_submodules('ppdeep')
+hiddenimports += ['pytsk3']
 hiddenimports += ['PySide6.QtSvg']  # icons are rendered with QSvgRenderer
+
+datas = [
+    ('app/gui/assets', 'app/gui/assets'),  # Include GUI assets (fonts, icons)
+]
+datas += collect_data_files('magika')
 
 a = Analysis(
     ['app/main.py'],
     pathex=[],
     binaries=[],
-    datas=[
-        ('app/gui/assets', 'app/gui/assets'),  # Include GUI assets if any
-    ],
+    datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

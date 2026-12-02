@@ -261,8 +261,8 @@ a known file" feature.
   least 5:1. Status is always written as text as well as shown by colour.
 - **Fonts:** Fira Sans (UI) and Fira Code (paths, hashes, logs) are loaded
   from `app/gui/assets/fonts/` (SIL Open Font License, `OFL.txt`). If they
-  are missing the app falls back to system fonts. `sih149.spec` already
-  bundles `app/gui/assets`.
+  are missing the app falls back to system fonts. `sih149.spec` bundles
+  `app/gui/assets` along with `magika`'s model/config data files.
 - **Icons:** Lucide icons (ISC licence, `app/gui/assets/icons/LUCIDE_LICENSE.txt`)
   embedded as SVG path data and rendered with `QtSvg`, so they can take any
   theme colour. No emoji are used as icons.
@@ -324,7 +324,7 @@ only.
 | bulk_extractor | Untested | Untested | Untested |
 | Filesystem detection | Verified NTFS (CI) | Verified ext4 (CI) | Verified APFS (CI + dev Mac) |
 | GUI | Builds headless (CI); never viewed on a real Windows desktop | Builds headless (CI); never viewed on a Linux desktop | Builds headless (CI); used on the dev Mac |
-| Packaged build (`sih149.spec`) | Not built | Not built | Not built |
+| Packaged build (`sih149.spec`) | Not built | Not built | Built & launch-tested headless (`QT_QPA_PLATFORM=offscreen`) on dev Mac arm64 (2026-12-03, PyInstaller 6.22.3, `.venv/bin/pyinstaller sih149.spec --clean --noconfirm`, 75 MB / `78,366,992` bytes): verified `~/Library/Application Support/SIH149-SecureEraseRecovery` data path, bundled assets/Magika model, and loading of `magika`, `pytsk3`, `ppdeep`, and `libmagic` |
 
 ## Known Gaps (not implemented)
 
