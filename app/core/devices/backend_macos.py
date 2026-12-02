@@ -104,7 +104,7 @@ class MacOSDeviceBackend(DeviceBackend):
 
                     if hasattr(fcntl, "F_FULLFSYNC"):
                         fcntl.fcntl(f.fileno(), fcntl.F_FULLFSYNC)
-                except OSError:
+                except (ImportError, OSError):  # fcntl doesn't exist on Windows
                     pass
             except OSError:
                 pass

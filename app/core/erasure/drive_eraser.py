@@ -64,7 +64,7 @@ def _flush_and_drop_cache(file_obj) -> None:
 
             if hasattr(fcntl, "F_FULLFSYNC"):
                 fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
-        except OSError:
+        except (ImportError, OSError):  # fcntl doesn't exist on Windows
             pass
         if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
             try:
