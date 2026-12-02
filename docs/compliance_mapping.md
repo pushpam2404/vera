@@ -101,8 +101,9 @@ general wipe method for two reasons:
 |---|---|---|
 | SHA-256 hash chain (`prev_hash` → `entry_hash`) | Detects edited, deleted, or reordered entries | An attacker who rewrites *every* entry from the tampered point onward can produce a self-consistent chain |
 | Key-ratcheting HMAC tag per entry (`hmac_auth.py`) | Defence in depth: requires the root key to forge tags, and `verify_chain()` rejects any missing `mac_tag` after a leading legacy untagged prefix | **Not forward-secure as deployed:** the app is both logger and verifier and keeps the root key in the OS keystore (or mode-0600 file fallback under `DATA_DIR`), so anyone who can read that key can regenerate all tags. |
-| Ed25519-signed head checkpoint (`checkpoint.py`) | Stores `{entry_count, head_hash, issued_at}` signed with Ed25519 outside SQLite (`keystore.py`); detects ledger truncation and strip-all-and-rewrite attacks, and travels inside exported certificates | Same-machine keystore/fallback caveat applies; a reinstall or new machine loses the local keystore checkpoint (the exported certificate copy survives). |
+| Ed25519-signed head checkpoint (`checkpoint.py`) | Stores `{entry_count, head_hash, issued_at}` signed with Ed25519 outside SQLite (`keystore.py`); detects ledger truncation and strip-all-and-rewrite attacks, and travels inside exported certificates. Since 2026-12-03 a new checkpoint is only signed if the previous one still matches the ledger, so the next ordinary action can no longer re-sign over a truncation (before this fix it did, which hid the deletion; regression test `test_exporting_a_truncated_ledger_does_not_re_approve_it`) | Same-machine keystore/fallback caveat applies; once tampering is detected the checkpoint stops advancing, so the ledger stays reported as broken until a human investigates; a reinstall or new machine loses the local keystore checkpoint (the exported certificate copy survives). |
 | SQLite triggers blocking `UPDATE`/`DELETE` | Stops accidental edits and edits made through ordinary SQL | Anyone with file access can drop the triggers or edit the file directly. The chain + MAC + checkpoint checks detect tampering after the fact. |
+| Whole-ledger PDF/JSON export (`build_ledger_report`) | Exports every entry plus the `verify_chain()` result and checkpoint status; a broken chain is labelled BROKEN, never intact; the export logs itself after taking the snapshot | Same-machine software reporting on itself; not a third-party attestation |
 | Trusted timestamping (`timestamping.py`) | **Opt-in only.** `AuditLedger.anchor_checkpoint()` requests an RFC 3161 token over the signed checkpoint when `APP_TSA_URL` is configured, and `verify_timestamp_token()` checks signatures via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). | Disabled by default (`APP_TSA_URL` unset). Local entry timestamps still come from the system clock unless the checkpoint is externally anchored. |
 
 "Blockchain & Cybersecurity" theme: this is a single-machine hash chain with
@@ -118,6 +119,11 @@ records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable`),
 `not_performed`), and surfaces them in the report and certificate. A
 zero-candidate result is only meaningful when `check_performed` is true — if all
 engines crash or are unavailable, the verdict is `not_performed`, never `clean`.
+Only file-recovery engines decide the verdict: `bulk_extractor` hits are logged
+as `pii_artifacts_found` but excluded, because its email/domain patterns match
+random bytes by chance (measured: false hits on every random-filled image of
+512 MiB and above; see `docs/preliminary_results.md` §5a). A `bulk_extractor`
+non-zero exit is recorded as `crashed`, not as "ran, found nothing".
 When `image_before_scan=True` (and in `scripts/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software
@@ -154,6 +160,11 @@ embedded `limitations` list.
 - Recovery engines only **read** the source. They do not enforce read-only
   access at the OS level, though — use a hardware write-blocker or a
   read-only image for real evidence.
+- Split (two-fragment) files: only PNG can be reassembled, by
+  `carve_png_bifragment_gap()`, which accepts a result only if every chunk
+  CRC, the compressed image stream and scanline lengths validate. Other
+  formats and files in three or more pieces are not reassembled. See
+  CLAUDE.md "Known gaps" for whether it is wired into the scan pipeline.
 - Every candidate is SHA-256 hashed when recovered, and reports carry a
   "do not modify" notice.
 - The tool has **not** been validated against ISO/IEC 27037 or NIST CFTT.
@@ -168,4 +179,4 @@ embedded `limitations` list.
 | Tamper-resistant reporting | **Implemented as tamper-evident** (detects, does not prevent); HMAC key and certificate signing key now come from the OS keystore, not a hardcoded literal — see the ledger table above for what that does and doesn't change |
 | Preserving evidential integrity | **Partial** — hashing and read-only access by convention; no enforced write-blocking, not certified |
 | Compliance with forensic standards | **Not claimed** |
-| Cross-platform (Windows, Linux, macOS) | **Partial** — the test suite and a real-machine self-check pass on all three in CI; physical-drive erase and USB detection on real hardware have not been tested on any of them |
+| Cross-platform (Windows, Linux, macOS) | **Partial** — the test suite and a real-machine self-check pass on all three in CI; physical-drive erase and USB detection on real hardware have not been tested on any of them. Packaged builds: built and self-checked on CI Windows and Linux runners and on a Mac (2026-12-03); not used on a physical Windows PC or Linux desktop |
