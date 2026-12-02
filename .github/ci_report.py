@@ -10,14 +10,14 @@ import subprocess
 import sys
 
 COMMANDS = {
-    "tests": [sys.executable, "-m", "pytest", "-v", "-rs"],
+    "tests": [sys.executable, "-m", "pytest", "-v", "-rfs", "--tb=line"],
     "platform": [sys.executable, "-m", "scripts.check_platform", "--gui"],
     # packaged build: python .github/ci_report.py selfcheck <path-to-built-exe>
     "selfcheck": sys.argv[2:3] + ["--self-check"],
 }
 KEEP = {
     "selfcheck": lambda line: line.startswith("SELF-CHECK"),
-    "tests": lambda line: line.startswith("SKIPPED") or (line.startswith("=") and (" passed" in line or " failed" in line)),
+    "tests": lambda line: line.startswith(("SKIPPED", "FAILED")) or (line.startswith("=") and (" passed" in line or " failed" in line)),
     "platform": lambda line: "->" in line or line.startswith(("Backend:", "Filesystem", "GUI:", "FAIL", "All platform")),
 }
 
@@ -44,7 +44,8 @@ def main() -> int:
     lines = [line.strip("= ").strip() for line in proc.stdout.splitlines() if KEEP[kind](line.strip())]
     # GitHub keeps at most 10 annotations per step: put the verdict/summary lines first.
     summary_markers = (" passed", " failed", "All platform", "FAIL", "window:")
-    lines.sort(key=lambda line: 0 if any(marker in line for marker in summary_markers) else 1)
+    # Failure names next, so a failing run shows WHICH tests failed without a login.
+    lines.sort(key=lambda line: 0 if any(marker in line for marker in summary_markers) else (1 if line.startswith("FAILED") else 2))
     for line in lines[:9]:
         level = "error" if proc.returncode else "notice"
         # Newlines/colons would break the workflow command syntax.
