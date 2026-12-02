@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+
+import pytest
 from unittest.mock import MagicMock, patch
 
 from app.core.audit.ledger import AuditLedger
@@ -156,6 +158,44 @@ def test_verified_erase_returns_not_performed_when_all_engines_crash(tmp_path: P
     pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
     assert pev.payload["verdict"] == "not_performed"
     assert pev.payload["check_performed"] is False
+    ledger.close()
+
+
+@pytest.mark.parametrize(
+    "runs, expected_verdict",
+    [
+        # bulk_extractor regex hits alone on a random-fill wipe must not flip a clean file scan.
+        ([("pytsk3", "ran"), ("bulk_extractor", "ran")], "clean"),
+        # bulk_extractor alone is not a file-recovery check.
+        ([("pytsk3", "crashed"), ("bulk_extractor", "ran")], "not_performed"),
+    ],
+)
+def test_bulk_extractor_hits_do_not_decide_the_verdict(tmp_path: Path, runs, expected_verdict) -> None:
+    from app.core.recovery.engine_base import RecoveredFileCandidate
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    image_path = tmp_path / "target.img"
+    image_path.write_bytes(b"\xAA" * (512 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+    be_hit = RecoveredFileCandidate("bulk_extractor", str(tmp_path / "email.txt"), "email.txt", 42)
+    summary = ScanSummary(
+        source_path=str(image_path),
+        candidates=[be_hit],
+        engines_used=[n for n, s in runs if s == "ran"],
+        engines_unavailable=[],
+        engine_runs=[EngineRun(n, s, 1 if n == "bulk_extractor" else 0) for n, s in runs],
+    )
+    with patch("app.core.erasure.post_erase_verification.run_recovery_scan", return_value=summary):
+        result = run_verified_drive_erase(
+            info=info, backend=get_backend(), standard_id="single_pass_zero", ledger=ledger,
+            simulation_mode=False, user_confirmed=True,
+        )
+
+    assert result.verdict == expected_verdict
+    pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+    assert pev.payload["verdict"] == expected_verdict
+    assert pev.payload["pii_artifacts_found"] == 1
     ledger.close()
 
 

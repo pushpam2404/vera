@@ -59,6 +59,26 @@ class ScanSummary:
         Zero candidates from zero working engines is NOT evidence of erasure."""
         return any(r.status == "ran" for r in self.engine_runs)
 
+    # Erasure verdict rule. bulk_extractor's regex scanners match random bytes by
+    # chance (measured: false email/domain hits on every random-filled image
+    # >= 512 MiB), so it cannot tell a clean random-fill wipe from a dirty one.
+    # Only file-recovery engines decide "clean" vs "data_found".
+    _NON_VERDICT_ENGINES = frozenset({"bulk_extractor"})
+
+    @property
+    def file_check_performed(self) -> bool:
+        return any(r.status == "ran" and r.name not in self._NON_VERDICT_ENGINES for r in self.engine_runs)
+
+    @property
+    def file_candidates(self) -> list[RecoveredFileCandidate]:
+        return [c for c in self.candidates if c.source_engine not in self._NON_VERDICT_ENGINES]
+
+    @property
+    def erase_verdict(self) -> str:
+        if not self.file_check_performed:
+            return "not_performed"
+        return "data_found" if self.file_candidates else "clean"
+
 
 def _default_engines() -> list[RecoveryEngine]:
     return [TskEngine(), PhotoRecEngine(), BulkExtractorEngine()]

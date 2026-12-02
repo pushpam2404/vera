@@ -105,15 +105,11 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         "error": result.error,
     }
     if recovery_check is not None:
-        if not recovery_check.check_performed:
-            verdict = "not_performed"
-        elif recovery_check.candidates:
-            verdict = "data_found"
-        else:
-            verdict = "clean"
         summary_dict["post_erase_verification"] = {
-            "verdict": verdict,
-            "check_performed": recovery_check.check_performed,
+            "verdict": recovery_check.erase_verdict,
+            "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
+            "check_performed": recovery_check.file_check_performed,
+            "file_candidates_found": len(recovery_check.file_candidates),
             "engines_used": recovery_check.engines_used,
             "engines_unavailable": recovery_check.engines_unavailable,
             "engine_runs": [
@@ -135,7 +131,7 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         if result.simulation_mode
         else None
     )
-    if recovery_check is not None and not recovery_check.check_performed:
+    if recovery_check is not None and not recovery_check.file_check_performed:
         extra = (
             "Post-erase recovery verification could not be performed (no recovery "
             "engine completed successfully); zero candidates found is NOT evidence of erasure."

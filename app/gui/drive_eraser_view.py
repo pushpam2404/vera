@@ -238,7 +238,7 @@ class DriveEraserView(QWidget):
         if result.erase.ok and result.recovery_check is not None:
             if not_performed:
                 msg_text += "\n\nIndependent recovery verification: COULD NOT BE PERFORMED (no recovery engine completed)."
-            elif result.recovery_candidates_found == 0:
+            elif not result.recovery_check.file_candidates:
                 msg_text += "\n\nIndependent recovery check: 0 files recoverable."
 
         if result.erase.ok:

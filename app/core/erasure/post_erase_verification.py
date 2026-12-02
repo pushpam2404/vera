@@ -171,20 +171,18 @@ def run_verified_drive_erase(
         progress_cb=progress_cb,
     )
 
-    if not scan_summary.check_performed:
-        verdict = "not_performed"
-    elif scan_summary.candidates:
-        verdict = "data_found"
-    else:
-        verdict = "clean"
-
-    file_candidates = [c for c in scan_summary.candidates if c.source_engine != "bulk_extractor"]
-    pii_artifacts = [c for c in scan_summary.candidates if c.source_engine == "bulk_extractor"]
+    # Verdict rule lives on ScanSummary (bulk_extractor excluded; see there).
+    # Its hits are still logged below as pii_artifacts_found.
+    file_candidates = scan_summary.file_candidates
+    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates]
+    file_check_performed = scan_summary.file_check_performed
+    verdict = scan_summary.erase_verdict
 
     payload: dict = {
         "erase_entry_id": erase_entry_id,
         "verdict": verdict,
-        "check_performed": scan_summary.check_performed,
+        "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
+        "check_performed": file_check_performed,
         "candidates_found": len(scan_summary.candidates),
         "file_candidates_found": len(file_candidates),
         "pii_artifacts_found": len(pii_artifacts),
@@ -216,7 +214,7 @@ def run_verified_drive_erase(
         erase=erase_result,
         recovery_check=scan_summary,
         recovery_candidates_found=len(scan_summary.candidates),
-        check_performed=scan_summary.check_performed,
+        check_performed=file_check_performed,
         verdict=verdict,
         scanned_image_path=scanned_image_path,
         scanned_image_sha256=scanned_image_sha256,
