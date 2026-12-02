@@ -261,12 +261,15 @@ def _evaluate_fixture(
     finally:
         ledger.close()
 
+    # Same rule as the app (ScanSummary.erase_verdict): only file-recovery engines
+    # decide; bulk_extractor is excluded because its regexes match random bytes.
+    m3_verdict = scan.erase_verdict.upper().replace("DATA_FOUND", "DIRTY")
+    # The old rule (any engine's hit = DIRTY) is kept so the bulk_extractor
+    # false-positive finding in preliminary_results.md stays reproducible.
     if not scan.check_performed:
-        m3_verdict = "NOT_PERFORMED"
-    elif scan.candidates:
-        m3_verdict = "DIRTY"
+        m3_verdict_incl_be = "NOT_PERFORMED"
     else:
-        m3_verdict = "CLEAN"
+        m3_verdict_incl_be = "DIRTY" if scan.candidates else "CLEAN"
 
     per_engine = {
         r.name: {"status": r.status, "candidates_found": r.candidates_found, "error": r.error}
@@ -328,6 +331,8 @@ def _evaluate_fixture(
         },
         "method3_recovery_scan": {
             "verdict": m3_verdict,
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": m3_verdict_incl_be,
             "time_ms": round(m3_ms, 2),
             "bytes_scanned": fix.size_bytes,
             "throughput_mb_s": _throughput_mb_s(fix.size_bytes, m3_ms),
