@@ -26,6 +26,7 @@ from app.core.recovery.classifier import classify
 from app.core.recovery.confidence import score_candidate
 from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
 from app.core.recovery.photorec_engine import PhotoRecEngine
+from app.core.recovery.png_gap_engine import PngGapEngine
 from app.core.recovery.tsk_engine import TskEngine
 from app.core.recovery.bulk_extractor_engine import BulkExtractorEngine
 from app.utils.logging_setup import get_logger
@@ -81,7 +82,7 @@ class ScanSummary:
 
 
 def _default_engines() -> list[RecoveryEngine]:
-    return [TskEngine(), PhotoRecEngine(), BulkExtractorEngine()]
+    return [TskEngine(), PhotoRecEngine(), PngGapEngine(), BulkExtractorEngine()]
 
 
 def _hash_file(path: str) -> tuple[str | None, str | None]:

@@ -211,15 +211,17 @@ No automated test covers certificate generation yet.
 |---|---|---|
 | `TskEngine` (pytsk3 / Sleuth Kit) | Verified on FAT images | Walks filesystem metadata, finds unallocated (deleted) entries, reads them through the filesystem's own block map. Needs intact filesystem structures. |
 | `PhotoRecEngine` | Runs on FAT images; **did not recover the deleted plain-text test file** (no signature), so carving is unverified | Signature carving with no filesystem needed. Driven through PhotoRec's **undocumented** `/cmd <image> search` mode (found by inspecting the binary), with `stdin=DEVNULL` so it can't block on a keypress. Parses the DFXML `report.xml`. Other `/cmd` argument combinations tried (partition selection, file-type filters) either errored or stalled, so only whole-image search is used. |
+| `PngGapEngine` (`png_gap_carver`) | Verified on FAT16 bifragmented PNGs; pure Python | Streams the source in 4 MiB chunks for PNG headers and `IEND` ends, skips contiguous valid PNGs (avoiding duplicates with pytsk3/PhotoRec), and invokes `carve_png_bifragment_gap()` (bounded at `max_span_bytes=32 MiB`, `max_gap_bytes=16 MiB`, `max_candidates=100_000`, `max_pairs=2_000`), returning only CRC-32 and `IDAT` zlib-validated PNGs. Counts toward the post-erase verdict. |
 | `BulkExtractorEngine` | Implemented, **untested on the dev machine** (`bulk_extractor` is not installed there) | Runs `bulk_extractor` and lists each non-empty feature file (emails, URLs, etc.) as an artifact, shown in a separate GUI table. If the binary is missing the engine is skipped and the table stays empty. |
 | `TestDiskEngine` | **Not wired** | `analyze_partitions()` exists but nothing calls it. There is no partition-table recovery in the app. |
 
 **Fragmented files:** when PhotoRec's report lists more than one byte run
 for a file, `reassembly.reassemble()` re-extracts it by concatenating
-those runs in order. This relies entirely on PhotoRec's own fragment
-detection. The bifragment gap-carving code in `reassembly.py` is disabled
-(`attempt_gap_carving=False`) and untested. pytsk3 handles fragmentation
-through the filesystem's block map.
+those runs in order (`attempt_gap_carving=False`). Because PhotoRec 7.2 drops
+bifragmented PNGs completely, `PngGapEngine` runs Garfinkel-style PNG
+bifragment gap carving (`carve_png_bifragment_gap()`) independently as part of
+`_default_engines()`; non-PNG bifragment gap carving remains unsupported.
+pytsk3 handles fragmentation through the filesystem's block map.
 
 **Classification** (`classifier.py`):
 1. Our own magic-byte signature table (`signatures.py`) — primary, checks

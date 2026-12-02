@@ -84,6 +84,32 @@ def test_recovery_result_tabs_show_counts(window):
     assert tabs.tabText(1).startswith("PII / Metadata Artifacts")
 
 
+def test_recovery_view_displays_png_gap_carver_candidates(window, tmp_path):
+    from app.core.recovery.engine_base import RecoveredFileCandidate
+
+    out = tmp_path / "png_bgc_00001000_00004000.png"
+    out.write_bytes(b"\x89PNG\r\n\x1a\n")
+    cand = RecoveredFileCandidate(
+        source_engine="png_gap_carver",
+        recovered_path=str(out),
+        suggested_name=out.name,
+        size_bytes=8192,
+        source_offset=0x1000,
+        is_fragmented=True,
+        engine_metadata={"gap_carved": True, "header_offset": 0x1000, "footer_offset": 0x4000},
+        file_type="PNG",
+        sha256="a" * 64,
+        confidence_score=60,
+    )
+    window._recovery._populate_results([cand])
+    table = window._recovery._results_table
+    assert table.rowCount() == 1
+    assert table.item(0, 0).text() == out.name
+    assert table.item(0, 1).text() == "png_gap_carver"
+    assert table.item(0, 5).text() == "yes"
+    assert window._recovery._results_tabs.tabText(0) == "Recovered Files  (1)"
+
+
 def test_file_dialogs_use_the_themed_qt_dialog_on_every_os(window):
     from PySide6.QtWidgets import QApplication, QFileDialog
     from PySide6.QtCore import Qt
