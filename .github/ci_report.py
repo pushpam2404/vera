@@ -12,8 +12,11 @@ import sys
 COMMANDS = {
     "tests": [sys.executable, "-m", "pytest", "-v", "-rs"],
     "platform": [sys.executable, "-m", "scripts.check_platform", "--gui"],
+    # packaged build: python .github/ci_report.py selfcheck <path-to-built-exe>
+    "selfcheck": sys.argv[2:3] + ["--self-check"],
 }
 KEEP = {
+    "selfcheck": lambda line: line.startswith("SELF-CHECK"),
     "tests": lambda line: line.startswith("SKIPPED") or (line.startswith("=") and (" passed" in line or " failed" in line)),
     "platform": lambda line: "->" in line or line.startswith(("Backend:", "Filesystem", "GUI:", "FAIL", "All platform")),
 }
@@ -21,12 +24,26 @@ KEEP = {
 
 def main() -> int:
     kind = sys.argv[1]
-    proc = subprocess.run(COMMANDS[kind], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    env = None
+    if kind == "selfcheck":
+        import os
+        import tempfile
+
+        out_file = os.path.join(tempfile.gettempdir(), "sih149_selfcheck.txt")
+        env = {**os.environ, "SIH149_SELFCHECK_OUT": out_file, "QT_QPA_PLATFORM": "offscreen"}
+    proc = subprocess.run(COMMANDS[kind], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, timeout=600)
+    if kind == "selfcheck":
+        try:
+            with open(out_file, encoding="utf-8") as fh:
+                proc.stdout = fh.read() + proc.stdout
+        except OSError:
+            proc.stdout += "\nSELF-CHECK window: FAILED (no self-check output; build did not start)"
+            proc.returncode = proc.returncode or 1
     print(proc.stdout)
     title = f"{kind} on {platform.system()} ({platform.release()})"
     lines = [line.strip("= ").strip() for line in proc.stdout.splitlines() if KEEP[kind](line.strip())]
     # GitHub keeps at most 10 annotations per step: put the verdict/summary lines first.
-    summary_markers = (" passed", " failed", "All platform", "FAIL")
+    summary_markers = (" passed", " failed", "All platform", "FAIL", "window:")
     lines.sort(key=lambda line: 0 if any(marker in line for marker in summary_markers) else 1)
     for line in lines[:9]:
         level = "error" if proc.returncode else "notice"

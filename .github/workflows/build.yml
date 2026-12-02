@@ -1,0 +1,64 @@
+name: build
+
+# Builds the PyInstaller bundle (sih149.spec) on each OS and runs the packaged
+# app's --self-check: which optional forensics libraries load inside the build,
+# and whether the main window can be built. Results are published as
+# annotations (readable via the public check-runs API, no login needed).
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Setup (Windows, scripts/setup_env.ps1)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+      - name: Setup (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libdbus-1-3 libfontconfig1
+          python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+      - name: Setup (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libmagic
+          python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: .venv\Scripts\pyinstaller.exe sih149.spec --clean --noconfirm
+      - name: Build (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: .venv/bin/pyinstaller sih149.spec --clean --noconfirm
+
+      - name: Packaged self-check (Windows)
+        if: runner.os == 'Windows'
+        run: .venv\Scripts\python.exe .github\ci_report.py selfcheck dist\SIH_149_Data_Recovery_and_Erasure.exe
+      - name: Packaged self-check (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: .venv/bin/python .github/ci_report.py selfcheck dist/SIH_149_Data_Recovery_and_Erasure
+
+      - name: Bundle size
+        shell: bash
+        run: |
+          f=$(ls dist/SIH_149_Data_Recovery_and_Erasure*)
+          echo "::notice title=bundle size on ${RUNNER_OS}::$(du -h "$f" | cut -f1) ($f)"
