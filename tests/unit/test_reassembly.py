@@ -1,4 +1,4 @@
-"""Tests for fragmented-file reassembly and bifragment gap carving."""
+"""Tests for fragmented-file reassembly and Garfinkel-style PNG bifragment gap carving."""
 from __future__ import annotations
 
 import hashlib
@@ -10,7 +10,15 @@ from pathlib import Path
 import pytest
 
 from app.core.recovery import photorec_engine as pe_mod
-from app.core.recovery.reassembly import ByteRun, carve_bifragment_gap, reassemble
+from app.core.recovery.reassembly import (
+    ByteRun,
+    PNG_FOOTER,
+    PNG_HEADER,
+    carve_bifragment_gap,
+    carve_png_bifragment_gap,
+    reassemble,
+    validate_png_bytes,
+)
 from tests.fixtures.fat_image import (
     DELETED_MARKER,
     NUM_FATS,
@@ -22,24 +30,35 @@ from tests.fixtures.fat_image import (
     _fat16_geometry,
 )
 
-PNG_HEADER = b"\x89PNG\r\n\x1a\n"
-PNG_FOOTER = b"IEND\xaeB`\x82"
+
+def _chunk(tag: bytes, data: bytes) -> bytes:
+    crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
 
 
-def _make_valid_png(width: int = 64, height: int = 64, seed: int = 42) -> bytes:
+def _make_valid_png(
+    width: int = 64,
+    height: int = 64,
+    seed: int = 42,
+    *,
+    idat_chunk_size: int | None = None,
+) -> bytes:
     rng = random.Random(seed)
     raw_rows = bytearray()
     for _ in range(height):
         raw_rows.append(0)
         raw_rows.extend(rng.randbytes(width * 3))
 
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    idat = zlib.compress(bytes(raw_rows), level=6)
-    return PNG_HEADER + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+    idat_full = zlib.compress(bytes(raw_rows), level=6)
+    if idat_chunk_size is None:
+        idat_chunks = _chunk(b"IDAT", idat_full)
+    else:
+        idat_chunks = b"".join(
+            _chunk(b"IDAT", idat_full[i : i + idat_chunk_size])
+            for i in range(0, len(idat_full), idat_chunk_size)
+        )
+    return PNG_HEADER + _chunk(b"IHDR", ihdr) + idat_chunks + _chunk(b"IEND", b"")
 
 
 def _build_bifragmented_fat16_image(
@@ -47,15 +66,18 @@ def _build_bifragmented_fat16_image(
     gap_payload: bytes,
     *,
     size_bytes: int = 16 * 1024 * 1024,
+    png_bytes: bytes | None = None,
+    frag1_len: int | None = None,
 ) -> tuple[bytes, int, int, int]:
     """Write a FAT16 image with a deleted PNG split across two non-adjacent clusters
     and `gap_payload` stored in an active file occupying the gap clusters between them.
     """
-    png = _make_valid_png()
+    png = png_bytes if png_bytes is not None else _make_valid_png()
     total_sectors, spc, spc_fat, first_data = _fat16_geometry(size_bytes)
     cluster_bytes = SECTOR * spc  # 2048 bytes on 16 MiB image
 
-    frag1_len = cluster_bytes * 2  # 4096 bytes
+    if frag1_len is None:
+        frag1_len = cluster_bytes * 2  # 4096 bytes on 16 MiB image
     frag1 = png[:frag1_len]
     frag2 = png[frag1_len:]
     frag1_clusters = (len(frag1) + cluster_bytes - 1) // cluster_bytes
@@ -119,10 +141,6 @@ def test_reassemble_concatenates_known_fragments_byte_exact(tmp_path: Path) -> N
     assert hashlib.sha256(out.read_bytes()).hexdigest() == hashlib.sha256(png).hexdigest()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="carve_bifragment_gap() performs a contiguous header-to-footer slice and includes unrelated gap bytes.",
-)
 def test_carve_bifragment_gap_reconstructs_bifragmented_file_byte_exact(tmp_path: Path) -> None:
     img = tmp_path / "bifrag.img"
     gap = b"UNRELATED_GAP_BYTES_" * 200
@@ -136,6 +154,68 @@ def test_carve_bifragment_gap_reconstructs_bifragmented_file_byte_exact(tmp_path
     assert hashlib.sha256(carved).hexdigest() == hashlib.sha256(png).hexdigest()
 
 
+def test_carve_png_bifragment_gap_reconstructs_exact_with_explicit_cluster_size(tmp_path: Path) -> None:
+    img = tmp_path / "bifrag_multi_idat.img"
+    png = _make_valid_png(width=96, height=96, seed=7, idat_chunk_size=3000)
+    gap = b"GAP_PAYLOAD_" * 500  # 6000 bytes -> 3 clusters (6144 bytes) on 16 MiB FAT16
+    png, f1_off, _gap_off, f2_off = _build_bifragmented_fat16_image(
+        img, gap, png_bytes=png, frag1_len=4096
+    )
+    footer_off = f2_off + (len(png) - 4096)
+
+    carved = carve_png_bifragment_gap(
+        str(img),
+        f1_off,
+        footer_off,
+        cluster_size=2048,
+        max_gap_bytes=64 * 1024,
+    )
+
+    assert carved is not None
+    assert hashlib.sha256(carved).hexdigest() == hashlib.sha256(png).hexdigest()
+
+
+def test_carve_png_bifragment_gap_split_on_chunk_header_and_crc_boundaries(tmp_path: Path) -> None:
+    # Build a PNG whose first IDAT chunk starts right before, inside, or after a 512-byte boundary
+    base_png = _make_valid_png(width=48, height=48, seed=11, idat_chunk_size=1500)
+    # Chunk 1 (IHDR) ends at 33; put a tEXt padding chunk so IDAT_1 starts at 512 (exact boundary),
+    # 509 (header split 3+5), and IDAT_1 ends at 2046 (CRC split 2+2).
+    ihdr_end = 8 + 25
+    # tEXt chunk has 12 bytes overhead + data; to make next chunk start at 512, data_len = 512 - 33 - 12 = 467
+    pad_to_512 = _chunk(b"tEXt", b"k\x00" + b"a" * 465)
+    rest = base_png[ihdr_end:]
+    png_exact = base_png[:ihdr_end] + pad_to_512 + rest
+    assert len(base_png[:ihdr_end] + pad_to_512) == 512
+
+    for split_offset in (512, 509):
+        img = tmp_path / f"split_{split_offset}.img"
+        # Place split_offset at byte 512 (when pad ends at 512, or shift pad by 3 bytes for 509)
+        if split_offset == 509:
+            pad_509 = _chunk(b"tEXt", b"k\x00" + b"a" * 462)
+            png_test = base_png[:ihdr_end] + pad_509 + rest
+        else:
+            png_test = png_exact
+        # Split at 512 (exact chunk boundary for png_exact; inside 8-byte header for split_offset=509)
+        gap = b"\xAA" * 1024
+        buf = bytearray(png_test[:512] + gap + png_test[512:])
+        img.write_bytes(bytes(buf))
+        carved = carve_png_bifragment_gap(str(img), 0, len(buf), cluster_size=512, max_gap_bytes=4096)
+        assert carved == png_test
+
+    # Also test split inside the 4-byte CRC of a chunk (chunk ends at 514, split at 512 -> 2 bytes CRC in frag1, 2 in frag2)
+    pad_514 = _chunk(b"tEXt", b"k\x00" + b"a" * 467)
+    png_crc = base_png[:ihdr_end] + pad_514 + rest
+    # Make first IDAT end at 2050 so split at 2048 splits its CRC 2+2:
+    # prefix up to rest is 512 bytes; chunk overhead is 12 -> IDAT data len = 2050 - 512 - 12 = 1526
+    png_crc = _make_valid_png(width=48, height=48, seed=11, idat_chunk_size=1526)
+    png_crc = png_crc[:ihdr_end] + pad_514 + png_crc[ihdr_end:]
+    img_crc = tmp_path / "split_crc.img"
+    buf_crc = png_crc[:2048] + (b"\xBB" * 1024) + png_crc[2048:]
+    img_crc.write_bytes(buf_crc)
+    carved_crc = carve_png_bifragment_gap(str(img_crc), 0, len(buf_crc), cluster_size=512, max_gap_bytes=4096)
+    assert carved_crc == png_crc
+
+
 def test_carve_bifragment_gap_returns_none_when_header_absent(tmp_path: Path) -> None:
     img = tmp_path / "gap_only.img"
     gap = b"UNRELATED_GAP_BYTES_" * 256
@@ -144,13 +224,6 @@ def test_carve_bifragment_gap_returns_none_when_header_absent(tmp_path: Path) ->
     assert carve_bifragment_gap(str(img), gap_off, f2_off - gap_off, PNG_HEADER, PNG_FOOTER) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "carve_bifragment_gap() returns trailing bytes when end_sig is missing, and "
-        "reassemble(..., attempt_gap_carving=True) injects stray header-bearing gap bytes between runs."
-    ),
-)
 def test_negative_unrelated_gap_and_non_matching_fragments_do_not_false_reassemble(tmp_path: Path) -> None:
     # 1. Header with NO matching footer must not carve trailing unrelated data.
     no_footer_img = tmp_path / "no_footer.img"
@@ -170,6 +243,79 @@ def test_negative_unrelated_gap_and_non_matching_fragments_do_not_false_reassemb
         file_sig=PNG_HEADER,
     )
     assert hashlib.sha256(out.read_bytes()).hexdigest() == hashlib.sha256(png).hexdigest()
+
+    # 3. Non-matching frag1 + frag2 from two different PNGs must return None, never a best guess.
+    png_a = _make_valid_png(width=64, height=64, seed=1)
+    png_b = _make_valid_png(width=64, height=64, seed=2)
+    mismatch_img = tmp_path / "mismatch.img"
+    mismatch_bytes = png_a[:4096] + (b"\xCC" * 2048) + png_b[4096:]
+    mismatch_img.write_bytes(mismatch_bytes)
+    assert carve_png_bifragment_gap(str(mismatch_img), 0, len(mismatch_bytes), cluster_size=2048) is None
+
+
+def test_gap_containing_another_valid_png_is_not_spliced_in(tmp_path: Path) -> None:
+    """If the gap between frag1 and frag2 of PNG_A holds a complete valid PNG_B,
+    neither carve_png_bifragment_gap, carve_bifragment_gap, nor reassemble() may
+    splice PNG_B's bytes into PNG_A.
+    """
+    png_a = _make_valid_png(width=64, height=64, seed=101)
+    png_b = _make_valid_png(width=32, height=32, seed=202)
+    assert validate_png_bytes(png_b)
+
+    img = tmp_path / "gap_has_another_png.img"
+    png_a, f1_off, _gap_off, f2_off = _build_bifragmented_fat16_image(
+        img, png_b, png_bytes=png_a, frag1_len=4096
+    )
+    footer_off = f2_off + (len(png_a) - 4096)
+
+    # 1. Direct PNG BGC skips PNG_B in the gap and recovers PNG_A byte-exact.
+    carved = carve_png_bifragment_gap(str(img), f1_off, footer_off, cluster_size=2048)
+    assert carved is not None
+    assert hashlib.sha256(carved).hexdigest() == hashlib.sha256(png_a).hexdigest()
+
+    # 2. Legacy carve_bifragment_gap finds PNG_A's outer IEND and skips PNG_B.
+    carved_legacy = carve_bifragment_gap(str(img), f1_off, footer_off - f1_off, PNG_HEADER, PNG_FOOTER)
+    assert carved_legacy is not None
+    assert hashlib.sha256(carved_legacy).hexdigest() == hashlib.sha256(png_a).hexdigest()
+
+    # 3. reassemble(..., attempt_gap_carving=True) does not splice PNG_B into PNG_A.
+    out = tmp_path / "reassembled.png"
+    reassemble(
+        str(img),
+        [ByteRun(f1_off, 4096), ByteRun(f2_off, len(png_a) - 4096)],
+        str(out),
+        attempt_gap_carving=True,
+        file_sig=PNG_HEADER,
+    )
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == hashlib.sha256(png_a).hexdigest()
+
+
+def test_carve_png_bifragment_gap_respects_bounds(tmp_path: Path) -> None:
+    img = tmp_path / "bounds.img"
+    gap = b"GAP_" * 2048  # 8192 bytes (4 clusters of 2048)
+    png, f1_off, _gap_off, f2_off = _build_bifragmented_fat16_image(img, gap)
+    footer_off = f2_off + (len(png) - 4096)
+
+    # max_gap_bytes smaller than actual 8192-byte gap -> None
+    assert carve_png_bifragment_gap(str(img), f1_off, footer_off, cluster_size=2048, max_gap_bytes=4096) is None
+    # max_span_bytes smaller than span -> None
+    assert carve_png_bifragment_gap(str(img), f1_off, footer_off, cluster_size=2048, max_span_bytes=8192) is None
+    # max_candidates smaller than search needs -> None
+    assert carve_png_bifragment_gap(str(img), f1_off, footer_off, cluster_size=2048, max_candidates=1) is None
+    # Non-PNG or missing end_sig in carve_bifragment_gap -> None
+    assert carve_bifragment_gap(str(img), f1_off, footer_off - f1_off, PNG_HEADER, None) is None
+    assert carve_bifragment_gap(str(img), f1_off, footer_off - f1_off, b"%PDF-", b"%%EOF") is None
+
+
+def test_validate_png_bytes_rejects_corrupt_crc_and_trailing_bytes() -> None:
+    png = bytearray(_make_valid_png(width=32, height=32, seed=5))
+    assert validate_png_bytes(bytes(png))
+    # Trailing byte after IEND
+    assert not validate_png_bytes(bytes(png) + b"\x00")
+    # Flip 1 bit in IDAT payload (CRC mismatch)
+    bad = bytearray(png)
+    bad[50] ^= 0x01
+    assert not validate_png_bytes(bytes(bad))
 
 
 def test_photorec_engine_keeps_gap_carving_disabled(monkeypatch, tmp_path: Path) -> None:
