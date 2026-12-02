@@ -10,10 +10,10 @@
 - **Figure generator:** `scripts/plot_detection_threshold.py` → `docs/figures/detection_threshold.svg` ([PNG](figures/detection_threshold.png))
 - **Block size:** `4,096` bytes (`4,096` blocks at 16 MiB; `131,072` blocks at 512 MiB; `524,288` blocks at 2 GiB)
 - **Keystream algorithm:** `aes-ctr` (via `cryptography`)
-- **Recovery engine availability (explicit gap):**
+- **Recovery engine availability:**
   - `pytsk3`: **available (`status="ran"`)** — structure-aware FAT16 metadata & deleted-entry scan.
   - `photorec`: **available (`status="ran"`)** — signature-based carving scan.
-  - `bulk_extractor`: **unavailable (`status="unavailable"` — binary not installed on this machine)**. Consequently, **the PII and feature-extraction recovery path (emails, credit card numbers, EXIF/text artifacts via `bulk_extractor`) is unmeasured** in these results.
+  - `bulk_extractor`: **unavailable (`status="unavailable"`) in the baseline run below** (Sections 3, 4a–4c, 5); **subsequently installed (`bulk_extractor 2.2.0` at `/opt/homebrew/bin/bulk_extractor`) and measured (`status="ran"`)** across all 11 fixtures at `16 MiB`, `512 MiB`, and `2 GiB` in Section 5a.
 
 ### Where Sparseness Was Used (and Why It Never Fakes a Wipe)
 
@@ -95,7 +95,7 @@ Throughput is reported in decimal **MB/s** (`bytes_processed / 10^6 / elapsed_s`
 - **M1 Sampled Entropy:** `verify_pass(..., fill="random", block_size=4096, seed=None)` — `shannon_entropy() >= 7.5` bits/byte.
 - **M2 Exact (`capacity_aware`):** `verify_pass(..., fill="random", block_size=4096, seed=wipe_seed)`.
 - **M2 Exact (`100%`):** `verify_pass(..., block_size=4096, seed=wipe_seed, verify_fraction=1.0)`.
-- **M3 Recovery:** `run_recovery_scan()` across `pytsk3` (`ran`) and `PhotoRec` (`ran`); `bulk_extractor` was `unavailable`.
+- **M3 Recovery:** `run_recovery_scan()` across `pytsk3` (`ran`) and `PhotoRec` (`ran`) in the baseline tables below (`bulk_extractor` was `unavailable` when Sections 4a–4c were collected; see Section 5a for the measured `bulk_extractor 2.2.0` run).
 
 ### 4a. 512 MiB Run (`131,072` blocks of 4 KiB; `k = 1,311` = `1.000%` sampled)
 
@@ -168,7 +168,28 @@ Throughput is reported in decimal **MB/s** (`bytes_processed / 10^6 / elapsed_s`
 **Observed limitations of Method 3 (`pytsk3` + `PhotoRec`) and sampling:**
 - **Signature dependence:** On `partial_wipe_*` and `tail_only_survivor`, the FAT16 header is wiped so `pytsk3` returns `0`; `PhotoRec` carves the `469`-byte `%PDF-1.4` fixture down to `0.0004%` (`8 KiB` on `2 GiB`). On `positive_control_fat16_plaintext`, `PhotoRec` returns `0` (does not carve plain text) while `pytsk3` returns `1`. Unindexed, non-signatured residual blocks are only reliably caught by **M2 Full (`verify_fraction=1.0`)**.
 - **Fixed-size residue scaling:** Under sublinear `sqrt(n)` growth above `512 MiB`, a fixed-size `8 KiB` residue (`2` blocks) still shrinks as a fraction of the drive (`2/131,072` → `2/524,288`), so sampled detection of fixed-byte tails (`1.5%` at `2 GiB`) remains low without `M3` carving or `M2 Full`.
-- **Unmeasured PII engine:** Because `bulk_extractor` was `unavailable`, PII/feature recovery remains unmeasured across all three image sizes.
+- **PII / feature extraction (`bulk_extractor 2.2.0`, measured in Section 5a):** Where `pytsk3`/`PhotoRec` find `0` on `clean_control_wiped` and `encrypted_residue`, `bulk_extractor` also found `0` across all 11 fixtures at `16 MiB` (none embed PII strings), and `0` on `encrypted_residue` at `512 MiB` — **but** at `512 MiB` and `2 GiB` it produced false-positive `email`/`domain` regex matches on random `aes-ctr` ciphertext and `duplicates.txt` hits on repeated `16 MiB` zero pages.
+
+### 5a. Measured `bulk_extractor 2.2.0` Comparison (Complementary Blind Spots)
+
+Follow-up `compare_verification.py --sizes 16M,512M,2G --trials 200` run with `bulk_extractor 2.2.0` (`BulkExtractorEngine` with `-Z`; `status="ran"` on all `33/33` fixture scans). When PII *is* present (a 16 MiB FAT16 control containing deleted/kept emails, URLs, domains, and phone numbers), `BulkExtractorEngine` recovered `10` non-empty feature/histogram files (`email.txt`, `domain.txt`, `telephone.txt`, `url.txt`, and histograms). Across the 11 standard negative-control fixtures (which contain FAT16 text/PDFs/ciphertext/zeros, not PII):
+
+| Case | 16 MiB `be` (`files`, wall-clock) | 512 MiB `be` (`files`, wall-clock) | 2 GiB `be` (`files`, wall-clock) | Notes on Complementary Blind Spots |
+|---|---:|---:|---:|---|
+| `positive_control_fat16_plaintext` | `0` (`493 ms`) | `1` (`518 ms`) | `1` (`1,635 ms`) | `pytsk3=1`, `PhotoRec=0`; `512M`/`2G` hit is `duplicates.txt` on zero-filled unallocated pages, not PII |
+| `positive_control_unwiped` | `0` (`437 ms`) | `1` (`495 ms`) | `1` (`1,576 ms`) | `pytsk3=1`, `PhotoRec=1`; `512M`/`2G` hit is `duplicates.txt` on zero-filled unallocated pages |
+| `clean_control_wiped` | `0` (`311 ms`) | **`5`** (`5,776 ms`) | **`5`** (`37,401 ms`) | `pytsk3=0`, `PhotoRec=0`; `512M`/`2G` hits are random-byte `aes-ctr` email/domain regex collisions (`LEJ@8h.7w`, `cuA@cT.9K`, etc.) causing false `DIRTY` |
+| `encrypted_residue` | `0` (`306 ms`) | `0` (`5,911 ms`) | **`5`** (`36,336 ms`) | `pytsk3=0`, `PhotoRec=0`; `2G` hits are random-byte regex collisions (`7xR@xe.ja`, `h76@nwYS.0k`) |
+| `partial_wipe_50pct` | `0` (`387 ms`) | `1` (`3,587 ms`) | `6` (`18,669 ms`) | `PhotoRec=1`; `512M`=`duplicates.txt`; `2G`=`duplicates.txt` + `5` email/domain random-byte hits |
+| `partial_wipe_10pct` | `0` (`311 ms`) | `6` (`5,789 ms`) | `6` (`33,134 ms`) | `PhotoRec=1`; `duplicates.txt` + `5` email/domain random-byte hits |
+| `partial_wipe_1pct` | `0` (`348 ms`) | `5` (`5,770 ms`) | `5` (`37,301 ms`) | `PhotoRec=1`; `5` email/domain random-byte hits in wiped prefix |
+| `partial_wipe_0_1pct` | `0` (`302 ms`) | `5` (`6,927 ms`) | `5` (`35,609 ms`) | `PhotoRec=1`; `5` email/domain random-byte hits in wiped prefix |
+| `partial_wipe_0_05pct` | `0` (`308 ms`) | `5` (`7,350 ms`) | `5` (`34,159 ms`) | `PhotoRec=1`; `5` email/domain random-byte hits in wiped prefix |
+| `tail_only_survivor` | `0` (`314 ms`) | `5` (`7,579 ms`) | `5` (`31,164 ms`) | `PhotoRec=1`; `5` email/domain random-byte hits in wiped prefix |
+| `metadata_only_survivor` | `0` (`301 ms`) | `5` (`8,494 ms`) | `5` (`29,397 ms`) | `pytsk3=1`, `PhotoRec=0`; `5` email/domain random-byte hits in wiped data area |
+
+- **Two false-positive mechanisms in `bulk_extractor 2.2.0`:** (1) Uniform random ciphertext at `>= 512 MiB` produces accidental ASCII matches against `email`/`domain` regexes (e.g., `LEJ@8h.7w` at offset `416,615,149`), emitting `email.txt`, `email_histogram.txt`, `email_domain_histogram.txt`, `domain.txt`, `domain_histogram.txt`; (2) the default `duplicates` scanner flags repeated `16 MiB` all-zero pages (`SHA-1 9674344c90c2f0646f0b78026e127c9b86e3ad77`) in `duplicates.txt`. Because `run_recovery_scan()` / `compare_verification.py` marks any non-empty candidate list as `DIRTY`, `bulk_extractor` causes `M3` to misclassify `clean_control_wiped` as `DIRTY` at `512 MiB` and `2 GiB`.
+- **Full-stream scan cost:** Unlike `pytsk3`/`PhotoRec`, `bulk_extractor` scans the entire image (`M3` mean wall-clock rises to `369.8 ms` at `16 MiB`, `5.60 s` at `512 MiB`, and `28.11 s` / `169.6 MB/s` mean, `~57 MB/s` on full-entropy `2 GiB` images).
 
 ---
 

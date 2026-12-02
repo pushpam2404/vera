@@ -34,14 +34,16 @@ class BulkExtractorEngine(RecoveryEngine):
         abs_source = source_path if source_path.startswith(("\\\\.\\", "/dev/")) else str(Path(source_path).resolve())
 
         result = run(
-            [which_any(*_BINARY_NAMES), "-o", str(out_dir), abs_source],
+            [which_any(*_BINARY_NAMES), "-Z", "-o", str(out_dir), abs_source],
             timeout=_SCAN_TIMEOUT_SECONDS,
             cwd=str(out_dir.parent),
         )
         logger.info("bulk_extractor scan of %s exited (returncode=%s)", source_path, result.returncode)
 
         if result.returncode != 0:
-            logger.warning("bulk_extractor had a non-zero exit code: %s", result.returncode)
+            # Fail closed: raising makes run_recovery_scan record this engine as
+            # "crashed". Returning [] would read as "ran, found nothing" = clean.
+            raise RuntimeError(f"bulk_extractor exited with code {result.returncode}: {result.stderr.strip()[:200]}")
 
         return self._parse_output(out_dir)
 

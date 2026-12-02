@@ -41,6 +41,30 @@ def test_windows_tool_names_are_recognised(monkeypatch):
     assert bulk_extractor_engine.BulkExtractorEngine().is_available()
 
 
+def test_bulk_extractor_passes_zap_and_fails_closed_on_nonzero_exit(monkeypatch, tmp_path):
+    calls = []
+    out_dir = tmp_path / "out"
+    be_out = out_dir / "bulk_extractor_out"
+    be_out.mkdir(parents=True)
+    (be_out / "email.txt").write_text("stale@example.com\n")
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return subprocess_utils.CommandResult(1, "", "read error")
+
+    monkeypatch.setattr(bulk_extractor_engine, "which_any", lambda *names: "/usr/bin/bulk_extractor")
+    monkeypatch.setattr(bulk_extractor_engine, "run", fake_run)
+
+    with pytest.raises(RuntimeError, match="exited with code 1"):
+        bulk_extractor_engine.BulkExtractorEngine().scan(str(tmp_path / "missing.img"), str(out_dir))
+    assert "-Z" in calls[0]
+
+
+def test_bulk_extractor_missing_binary_returns_empty(monkeypatch, tmp_path):
+    monkeypatch.setattr(bulk_extractor_engine, "which_any", lambda *names: None)
+    assert bulk_extractor_engine.BulkExtractorEngine().scan(str(tmp_path / "x.img"), str(tmp_path / "out")) == []
+
+
 @pytest.mark.parametrize(
     "fs, size, expected",
     [
