@@ -71,7 +71,11 @@ class AuditLedger:
         self._checkpoints: CheckpointStore = (
             checkpoints
             if checkpoints is not None
-            else (InMemoryCheckpointStore() if hermetic else KeystoreCheckpointStore())
+            else (
+                InMemoryCheckpointStore()
+                if hermetic
+                else KeystoreCheckpointStore(db_path=db_path)
+            )
         )
 
         # Fast-forward authenticator state to the last entry
@@ -103,6 +107,55 @@ class AuditLedger:
             logger.info("audit: %s target=%s entry_id=%s", action, target, persisted.entry_id)
             return persisted
 
+    def _resolve_checkpoint(
+        self,
+        *,
+        entries: list[AuditEntry] | None = None,
+        expected_count: int | None = None,
+        expected_head_hash: str | None = None,
+        adopt: bool = True,
+    ) -> LedgerCheckpoint | None:
+        cp = self._checkpoints.get()
+        if cp is not None:
+            return cp
+        legacy = self._checkpoints.get_legacy()
+        if legacy is None:
+            return None
+
+        if expected_count is None:
+            if entries is None:
+                entries = self._store.all_entries()
+            expected_count = len(entries)
+            expected_head_hash = entries[-1].entry_hash if entries else None
+
+        if not legacy.verify_signature():
+            logger.warning("ignoring legacy checkpoint: invalid signature")
+            return None
+        if expected_count == 0 or expected_head_hash is None:
+            logger.warning(
+                "ignoring legacy checkpoint: entry_count mismatch (checkpoint=%s, ledger=0)",
+                legacy.entry_count,
+            )
+            return None
+        if legacy.entry_count != expected_count:
+            logger.warning(
+                "ignoring legacy checkpoint: entry_count mismatch (checkpoint=%s, ledger=%s)",
+                legacy.entry_count,
+                expected_count,
+            )
+            return None
+        if legacy.head_hash != expected_head_hash:
+            logger.warning(
+                "ignoring legacy checkpoint: head_hash mismatch (checkpoint=%s…, ledger=%s…)",
+                legacy.head_hash[:12],
+                expected_head_hash[:12],
+            )
+            return None
+
+        if adopt:
+            self._checkpoints.put(legacy)
+        return legacy
+
     def _write_checkpoint(self, head: AuditEntry) -> None:
         """Best-effort: a checkpoint failure must never lose an audit entry.
         The entry is already committed at this point."""
@@ -115,10 +168,16 @@ class AuditLedger:
             # row fewer, head = this entry's prev_hash). If it doesn't, rows were
             # deleted or rewritten; keep the old checkpoint so verify_chain()
             # keeps reporting it, instead of signing the tampered state as good.
-            previous = self._checkpoints.get()
             rows_now = len(self._store.all_entries())
+            prev_count = rows_now - 1
+            prev_head = head.prev_hash if prev_count > 0 else None
+            previous = self._resolve_checkpoint(
+                expected_count=prev_count,
+                expected_head_hash=prev_head,
+                adopt=False,
+            )
             if previous is not None and (
-                previous.entry_count != rows_now - 1 or previous.head_hash != head.prev_hash
+                previous.entry_count != prev_count or previous.head_hash != head.prev_hash
             ):
                 logger.warning(
                     "ledger no longer matches its signed checkpoint; not re-signing "
@@ -140,12 +199,12 @@ class AuditLedger:
 
     def current_checkpoint(self) -> LedgerCheckpoint | None:
         with self._lock:
-            return self._checkpoints.get()
+            return self._resolve_checkpoint()
 
     def anchor_checkpoint(self, tsa: TSAService | None = None) -> dict:
         """Explicit, opt-in RFC 3161 timestamping for the current signed checkpoint."""
         with self._lock:
-            cp = self._checkpoints.get()
+            cp = self._resolve_checkpoint()
             if cp is None:
                 return {"status": "unavailable", "reason": "no signed checkpoint found"}
             digest = hashlib.sha256(cp.signed_bytes()).hexdigest()
@@ -233,7 +292,7 @@ class AuditLedger:
                 verifier.ratchet()
 
             # --- Signed head checkpoint verification --------------------------
-            checkpoint = self._checkpoints.get()
+            checkpoint = self._resolve_checkpoint(entries=entries)
             if checkpoint is None:
                 return ChainVerificationResult(
                     ok=True,

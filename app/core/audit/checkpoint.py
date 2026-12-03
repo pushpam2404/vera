@@ -8,12 +8,21 @@ distinguished from a legitimate short one.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from app.core.audit.signing import CertificateSigner
 
 _CHECKPOINT_KEY = "ledger-head-checkpoint"
+
+
+def checkpoint_key_for(db_path: Path | str) -> str:
+    """Return the per-ledger keystore key bound to the resolved ledger path."""
+    resolved = str(Path(db_path).resolve())
+    digest = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:16]
+    return f"{_CHECKPOINT_KEY}:{digest}"
 
 
 @dataclass(frozen=True)
@@ -56,25 +65,28 @@ class CheckpointStore:
     def get(self) -> LedgerCheckpoint | None:  # pragma: no cover - interface
         raise NotImplementedError
 
+    def get_legacy(self) -> LedgerCheckpoint | None:
+        """Optional fallback to an unprefixed legacy checkpoint if present."""
+        return None
+
 
 class KeystoreCheckpointStore(CheckpointStore):
-    def put(self, cp: LedgerCheckpoint) -> None:
-        from app.core.audit.keystore import put_blob
+    def __init__(self, key: str | Path | None = None, *, db_path: Path | str | None = None) -> None:
+        if isinstance(key, Path):
+            self._key = checkpoint_key_for(key)
+        elif key is not None:
+            self._key = key
+        elif db_path is not None:
+            self._key = checkpoint_key_for(db_path)
+        else:
+            self._key = _CHECKPOINT_KEY
 
-        payload = {
-            "entry_count": cp.entry_count,
-            "head_hash": cp.head_hash,
-            "issued_at": cp.issued_at,
-            "signature": cp.signature,
-            "public_key": cp.public_key,
-            "anchor": cp.anchor,
-        }
-        put_blob(_CHECKPOINT_KEY, json.dumps(payload, sort_keys=True))
+    @property
+    def key(self) -> str:
+        return self._key
 
-    def get(self) -> LedgerCheckpoint | None:
-        from app.core.audit.keystore import get_blob
-
-        raw = get_blob(_CHECKPOINT_KEY)
+    @staticmethod
+    def _decode(raw: str | None) -> LedgerCheckpoint | None:
         if not raw:
             return None
         try:
@@ -89,6 +101,31 @@ class KeystoreCheckpointStore(CheckpointStore):
             )
         except (ValueError, TypeError, KeyError):
             return None
+
+    def put(self, cp: LedgerCheckpoint) -> None:
+        from app.core.audit.keystore import put_blob
+
+        payload = {
+            "entry_count": cp.entry_count,
+            "head_hash": cp.head_hash,
+            "issued_at": cp.issued_at,
+            "signature": cp.signature,
+            "public_key": cp.public_key,
+            "anchor": cp.anchor,
+        }
+        put_blob(self._key, json.dumps(payload, sort_keys=True))
+
+    def get(self) -> LedgerCheckpoint | None:
+        from app.core.audit.keystore import get_blob
+
+        return self._decode(get_blob(self._key))
+
+    def get_legacy(self) -> LedgerCheckpoint | None:
+        if self._key == _CHECKPOINT_KEY:
+            return None
+        from app.core.audit.keystore import get_blob
+
+        return self._decode(get_blob(_CHECKPOINT_KEY))
 
 
 class InMemoryCheckpointStore(CheckpointStore):

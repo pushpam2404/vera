@@ -257,3 +257,254 @@ def test_stripping_every_mac_tag_and_rewriting_is_detected(tmp_path, anchored):
     reopened.close()
     assert not result.ok
     assert "rewritten" in result.reason
+
+
+class _FakeKeyringModule:
+    """Hermetic in-memory keyring keyed by (service, username)."""
+
+    class errors:  # noqa: N801 - mirrors keyring.errors namespace
+        class KeyringError(Exception):
+            pass
+
+    def __init__(self) -> None:
+        self.store: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self.store.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.store[(service, username)] = password
+
+
+@pytest.fixture()
+def fake_keyring(tmp_path, monkeypatch):
+    """Install an in-memory keyring so KeystoreCheckpointStore never touches the OS keystore."""
+    import sys
+    import types
+
+    kr = _FakeKeyringModule()
+    fake_mod = types.SimpleNamespace(
+        get_password=kr.get_password,
+        set_password=kr.set_password,
+        errors=kr.errors,
+    )
+    monkeypatch.setitem(sys.modules, "keyring", fake_mod)
+    monkeypatch.setitem(sys.modules, "keyring.errors", kr.errors)
+    monkeypatch.setattr("app.config.settings.DATA_DIR", tmp_path)
+    monkeypatch.setattr(
+        "app.core.audit.signing.get_or_create_secret",
+        lambda key_name, nbytes=32: b"\x02" * 32,
+    )
+    monkeypatch.setattr("app.core.audit.signing.used_keystore", lambda: True)
+    return kr
+
+
+def _open_keystore_ledger(db_path):
+    from app.core.audit.checkpoint import KeystoreCheckpointStore
+    from app.core.audit.signing import CertificateSigner
+
+    return AuditLedger(
+        db_path,
+        hmac_key=_TEST_KEY,
+        signer=CertificateSigner(),
+        checkpoints=KeystoreCheckpointStore(db_path=db_path),
+    )
+
+
+def test_two_ledgers_at_different_paths_do_not_interfere(tmp_path, fake_keyring):
+    from app.core.audit.checkpoint import checkpoint_key_for
+    from app.core.audit.keystore import _SERVICE_NAME
+
+    db_a = tmp_path / "ledger_a.sqlite3"
+    db_b = tmp_path / "ledger_b.sqlite3"
+    db_empty = tmp_path / "ledger_empty.sqlite3"
+
+    led_a = _open_keystore_ledger(db_a)
+    led_a.append_entry("file_erase", "/tmp/a1.txt", {"result": "PASS"})
+    head_a = led_a.append_entry("file_erase", "/tmp/a2.txt", {"result": "PASS"})
+    led_a.close()
+
+    led_b = _open_keystore_ledger(db_b)
+    head_b = led_b.append_entry("file_erase", "/tmp/b1.txt", {"result": "PASS"})
+    led_b.close()
+
+    reopened_a = _open_keystore_ledger(db_a)
+    reopened_b = _open_keystore_ledger(db_b)
+    reopened_empty = _open_keystore_ledger(db_empty)
+    try:
+        res_a = reopened_a.verify_chain()
+        res_b = reopened_b.verify_chain()
+        res_empty = reopened_empty.verify_chain()
+
+        assert res_a.ok and res_a.completeness_verified and res_a.entries_checked == 2
+        assert res_b.ok and res_b.completeness_verified and res_b.entries_checked == 1
+        assert res_empty.ok and not res_empty.completeness_verified and res_empty.entries_checked == 0
+
+        assert reopened_a.current_checkpoint().head_hash == head_a.entry_hash
+        assert reopened_b.current_checkpoint().head_hash == head_b.entry_hash
+        assert checkpoint_key_for(db_a) != checkpoint_key_for(db_b)
+        assert (_SERVICE_NAME, checkpoint_key_for(db_a)) in fake_keyring.store
+        assert (_SERVICE_NAME, checkpoint_key_for(db_b)) in fake_keyring.store
+    finally:
+        reopened_a.close()
+        reopened_b.close()
+        reopened_empty.close()
+
+
+def test_emptying_or_deleting_ledger_at_same_path_is_detected(tmp_path, fake_keyring):
+    db_path = tmp_path / "audit.sqlite3"
+    led = _open_keystore_ledger(db_path)
+    led.append_entry("file_erase", "/tmp/a.txt", {"result": "PASS"})
+    led.append_entry("file_erase", "/tmp/b.txt", {"result": "PASS"})
+    assert led.verify_chain().completeness_verified
+    led.close()
+
+    # 1. Emptying all rows in place at the same path must fail verification.
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("DROP TRIGGER IF EXISTS prevent_audit_delete")
+    conn.execute("DELETE FROM audit_entries")
+    conn.commit()
+    conn.close()
+
+    emptied = _open_keystore_ledger(db_path)
+    res_empty = emptied.verify_chain()
+    emptied.close()
+    assert not res_empty.ok
+    assert "deleted" in res_empty.reason
+
+    # 2. Deleting the SQLite file completely and recreating at the same path must also fail.
+    for suffix in ("", "-wal", "-shm"):
+        p = tmp_path / f"audit.sqlite3{suffix}"
+        if p.exists():
+            p.unlink()
+
+    recreated = _open_keystore_ledger(db_path)
+    res_deleted = recreated.verify_chain()
+    recreated.close()
+    assert not res_deleted.ok
+    assert "deleted" in res_deleted.reason
+
+
+def test_matching_legacy_checkpoint_is_adopted(tmp_path, fake_keyring):
+    from app.core.audit.checkpoint import (
+        _CHECKPOINT_KEY,
+        KeystoreCheckpointStore,
+        LedgerCheckpoint,
+        checkpoint_key_for,
+        sign_checkpoint,
+    )
+    from app.core.audit.keystore import _SERVICE_NAME
+    from app.core.audit.signing import CertificateSigner
+
+    db_path = tmp_path / "legacy_ledger.sqlite3"
+    # Write 2 entries without writing a per-ledger checkpoint.
+    led = AuditLedger(db_path, hmac_key=_TEST_KEY)
+    led.append_entry("file_erase", "/tmp/1.txt", {"result": "PASS"})
+    head = led.append_entry("file_erase", "/tmp/2.txt", {"result": "PASS"})
+    led.close()
+
+    # Seed only the legacy unprefixed checkpoint in the fake keyring.
+    cp = sign_checkpoint(
+        LedgerCheckpoint(
+            entry_count=2,
+            head_hash=head.entry_hash,
+            issued_at="2026-12-01T00:00:00+00:00",
+        ),
+        CertificateSigner(),
+    )
+    KeystoreCheckpointStore(_CHECKPOINT_KEY).put(cp)
+    assert (_SERVICE_NAME, checkpoint_key_for(db_path)) not in fake_keyring.store
+
+    reopened = _open_keystore_ledger(db_path)
+    try:
+        res = reopened.verify_chain()
+        assert res.ok is True
+        assert res.completeness_verified is True
+        assert reopened.current_checkpoint() is not None
+        assert reopened.current_checkpoint().head_hash == head.entry_hash
+        # Adopted under per-ledger key, and legacy key is never deleted.
+        assert (_SERVICE_NAME, checkpoint_key_for(db_path)) in fake_keyring.store
+        assert (_SERVICE_NAME, _CHECKPOINT_KEY) in fake_keyring.store
+    finally:
+        reopened.close()
+
+
+def test_mismatched_legacy_checkpoint_is_ignored(tmp_path, fake_keyring, caplog):
+    import logging
+
+    from app.core.audit.checkpoint import (
+        _CHECKPOINT_KEY,
+        KeystoreCheckpointStore,
+        LedgerCheckpoint,
+        checkpoint_key_for,
+        sign_checkpoint,
+    )
+    from app.core.audit.keystore import _SERVICE_NAME
+    from app.core.audit.signing import CertificateSigner
+
+    # Seed a valid legacy checkpoint belonging to some other 1-entry ledger.
+    foreign_cp = sign_checkpoint(
+        LedgerCheckpoint(
+            entry_count=1,
+            head_hash="f" * 64,
+            issued_at="2026-12-01T00:00:00+00:00",
+        ),
+        CertificateSigner(),
+    )
+    KeystoreCheckpointStore(_CHECKPOINT_KEY).put(foreign_cp)
+
+    # 1. Empty ledger: entry_count mismatch -> ignored, chain ok, completeness unverified.
+    empty_db = tmp_path / "empty.sqlite3"
+    led_empty = _open_keystore_ledger(empty_db)
+    try:
+        with caplog.at_level(logging.WARNING):
+            res = led_empty.verify_chain()
+        assert res.ok is True
+        assert res.completeness_verified is False
+        assert led_empty.current_checkpoint() is None
+        assert "entry_count mismatch" in caplog.text
+        assert (_SERVICE_NAME, checkpoint_key_for(empty_db)) not in fake_keyring.store
+        assert (_SERVICE_NAME, _CHECKPOINT_KEY) in fake_keyring.store
+    finally:
+        led_empty.close()
+
+    # 2. One-entry ledger with a different head_hash -> head_hash mismatch -> ignored.
+    caplog.clear()
+    other_db = tmp_path / "other.sqlite3"
+    raw_led = AuditLedger(other_db, hmac_key=_TEST_KEY)
+    only_entry = raw_led.append_entry("file_erase", "/tmp/only.txt", {"result": "PASS"})
+    raw_led.close()
+
+    led_other = _open_keystore_ledger(other_db)
+    try:
+        with caplog.at_level(logging.WARNING):
+            res = led_other.verify_chain()
+        assert res.ok is True
+        assert res.completeness_verified is False
+        assert led_other.current_checkpoint() is None
+        assert "head_hash mismatch" in caplog.text
+        assert (_SERVICE_NAME, checkpoint_key_for(other_db)) not in fake_keyring.store
+        assert (_SERVICE_NAME, _CHECKPOINT_KEY) in fake_keyring.store
+    finally:
+        led_other.close()
+
+    # 3. Invalid-signature legacy checkpoint -> ignored.
+    caplog.clear()
+    KeystoreCheckpointStore(_CHECKPOINT_KEY).put(
+        LedgerCheckpoint(
+            entry_count=1,
+            head_hash=only_entry.entry_hash,
+            issued_at="2026-12-01T00:00:00+00:00",
+            signature="00" * 64,
+            public_key=CertificateSigner().public_key_b64(),
+        )
+    )
+    led_bad_sig = _open_keystore_ledger(other_db)
+    try:
+        with caplog.at_level(logging.WARNING):
+            res = led_bad_sig.verify_chain()
+        assert res.ok is True
+        assert res.completeness_verified is False
+        assert "invalid signature" in caplog.text
+    finally:
+        led_bad_sig.close()

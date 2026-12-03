@@ -223,18 +223,24 @@ payload, prev_hash}))`. `verify_chain()` checks, for every entry in order:
 `DELETE` on the table.
 
 **Keystore & migration (`keystore.py`, `settings.py`):**
-- Secrets (`hmac-ratchet-key`, `ed25519-signing-seed`) and the checkpoint
-  blob (`ledger-head-checkpoint`) are stored in the OS keystore (`keyring`
-  service `"VERA"`: macOS Keychain, Windows Credential Manager, Linux Secret
-  Service), falling back to mode-0600 files under `DATA_DIR` only when no
-  backend is available.
+- Secrets (`hmac-ratchet-key`, `ed25519-signing-seed`) and per-ledger
+  checkpoint blobs (`ledger-head-checkpoint:<sha256(resolved db_path)[:16]>`,
+  stored with `:` sanitized to `_` in file-fallback mode) are kept in the OS
+  keystore (`keyring` service `"VERA"`: macOS Keychain, Windows Credential
+  Manager, Linux Secret Service), falling back to mode-0600 files under
+  `DATA_DIR` only when no backend is available.
+- If a per-ledger checkpoint key is absent, `AuditLedger` checks the legacy
+  `"ledger-head-checkpoint"` item and adopts it under the per-ledger key only
+  when its Ed25519 signature, `entry_count`, and `head_hash` match the ledger
+  exactly (mismatched legacy checkpoints are ignored and logged, never deleted).
 - Frozen builds store runtime data under `~/Library/Application Support/VERA`
   (macOS), `%LOCALAPPDATA%\VERA` (Windows), or `$XDG_DATA_HOME/VERA` (Linux).
 - On startup (before `AuditLedger` opens), `migrate_legacy_state()` performs
   a one-time, idempotent copy from `"SIH149-SecureEraseRecovery"` (data
-  directory tree, keyring entries, and mode-0600 fallback files) when the
-  VERA target lacks them, logging each migrated item without deleting
-  legacy copies.
+  directory tree, keyring entries including `hmac-ratchet-key`,
+  `ed25519-signing-seed`, and `ledger-head-checkpoint`, and mode-0600 fallback
+  files) when the VERA target lacks them, logging each migrated item without
+  deleting legacy copies.
 
 **Certificates (`certificate.py`, `signing.py`, `timestamping.py`):**
 - Triggered from the Audit Log page ("Generate certificate (Sec. 63-style)"),
@@ -259,6 +265,10 @@ Limitations:
   checkpoint.
 - **Not a PKI:** no CA binds the Ed25519 public key to a person or
   organization.
+- **Per-path checkpoint binding:** checkpoints are keyed by the resolved
+  ledger file path (`db_path`); moving or copying a ledger database to a
+  different path leaves the copy without a local checkpoint match until the
+  next append (`completeness_verified=False`).
 - **RFC 3161 TSA scope:** proves only that the checkpoint digest existed by
   the TSA-stated time, not who created it; requires network access at
   certificate generation time; individual entry timestamps come from the

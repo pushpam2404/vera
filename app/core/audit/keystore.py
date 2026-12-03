@@ -105,7 +105,9 @@ def get_or_create_secret(key_name: str, nbytes: int = 32) -> bytes:
 def _blob_fallback_path(name: str) -> Path:
     from app.config.settings import DATA_DIR
 
-    return DATA_DIR / f".{name}.blob"
+    # ':' is illegal in Windows filenames; sanitize while keeping legacy key names unchanged.
+    safe_name = name.replace(":", "_")
+    return DATA_DIR / f".{safe_name}.blob"
 
 
 def put_blob(name: str, value: str) -> bool:

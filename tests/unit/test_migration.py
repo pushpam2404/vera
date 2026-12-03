@@ -165,11 +165,14 @@ def test_startup_migration_preserves_ledger_chain_and_checkpoint(tmp_path, monke
     new_data = new_base / "data"
     old_data.mkdir(parents=True)
 
-    # Populate legacy ledger + keyring under the legacy service name
+    # Populate legacy ledger + keyring under the legacy service name (pre-per-ledger
+    # key format used the unprefixed "ledger-head-checkpoint" key).
+    from app.core.audit.checkpoint import _CHECKPOINT_KEY, KeystoreCheckpointStore, checkpoint_key_for
+
     monkeypatch.setattr(keystore, "_SERVICE_NAME", keystore._LEGACY_SERVICE_NAME)
     monkeypatch.setattr(settings, "BASE_DIR", old_base)
     monkeypatch.setattr(settings, "DATA_DIR", old_data)
-    old_ledger = AuditLedger(old_data / "audit_ledger.sqlite3")
+    old_ledger = AuditLedger(old_data / "audit_ledger.sqlite3", checkpoints=KeystoreCheckpointStore())
     old_ledger.append_entry("file_erase", "/tmp/secret.txt", {"result": "PASS"})
     old_ledger.close()
 
@@ -181,11 +184,14 @@ def test_startup_migration_preserves_ledger_chain_and_checkpoint(tmp_path, monke
 
     app_main.migrate_legacy_state()
 
-    migrated_ledger = AuditLedger(new_data / "audit_ledger.sqlite3")
+    migrated_db = new_data / "audit_ledger.sqlite3"
+    migrated_ledger = AuditLedger(migrated_db)
     try:
         res = migrated_ledger.verify_chain()
         assert res.ok is True
         assert res.entries_checked == 1
         assert res.completeness_verified is True
+        assert fake_kr.get_password("VERA", checkpoint_key_for(migrated_db)) is not None
+        assert fake_kr.get_password("VERA", _CHECKPOINT_KEY) is not None
     finally:
         migrated_ledger.close()
