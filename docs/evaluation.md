@@ -285,7 +285,7 @@ in the `M3` total, and its findings are analysed in Section 5a).
 | `partial_wipe_0_1pct` | **12/200 (6.0%)** / 5.5% | **151/200 (75.5%)** / 73.2% | 90/200 (45.0%) / 40.1% | **187/200 (93.5%)** / 92.8% | DIRTY | `1` / `0` |
 | `partial_wipe_0_05pct` | **8/200 (4.0%)** / 2.8% | **105/200 (52.5%)** / 48.5% | 53/200 (26.5%) / 22.6% | **149/200 (74.5%)** / 73.1% | DIRTY | `1` / `0` |
 | `tail_only_survivor` (8 KiB) | **8/200 (4.0%)** / 2.8% | **4/200 (2.0%)** / 2.0% | 1/200 (0.5%) / 0.2% | **3/200 (1.5%)** / 1.0% | DIRTY (`2` blks) | `1` / `0` |
-| `metadata_only_survivor` | **30/200 (15.0%)** / 17.0% | **71/200 (35.5%)** / 31.1% | 23/200 (11.5%) / 8.7% | **84/200 (42.0%)** / 37.3% | DIRTY (`13/37/93` blks) | `0` / `1` |
+| `metadata_only_survivor` | **30/200 (15.0%)** / 16.9% | **71/200 (35.5%)** / 31.1% | 23/200 (11.5%) / 8.7% | **84/200 (42.0%)** / 37.3% | DIRTY (`13/37/93` blks) | `0` / `1` |
 
 **Observed limitations of Method 3 (`pytsk3` + `PhotoRec`) and sampling:**
 - **Signature dependence:** On `partial_wipe_*` and `tail_only_survivor`, the FAT16 header is wiped so `pytsk3` returns `0`; `PhotoRec` carves the `467`-byte `%PDF-1.4` fixture down to `0.0004%` (`8 KiB` on `2 GiB`). On `positive_control_fat16_plaintext`, `PhotoRec` returns `0` (does not carve plain text) while `pytsk3` returns `1`. Unindexed, non-signatured residual blocks are only reliably caught by **M2 Full (`verify_fraction=1.0`)**.
@@ -368,9 +368,9 @@ Three layers, plus a platform self-check:
   Virtual Disk"). Self-checks verify system-disk and internal-disk blocking on
   Windows, Linux, and macOS VMs, **not** physical USB detection or physical raw
   read/erase.
-- **Latest local macOS run (2026-12-03, Apple M4, Python 3.12.16):** `201 passed`
-  (197 existing tests across unit, integration, and GUI suites + 4 migration
-  unit tests in `tests/unit/test_migration.py`). Prior CI run on the 189-test
+- **Latest local macOS run (2026-12-03, Apple M4, Python 3.12.16):** `206 passed`
+  (unit, integration, and GUI suites, including the migration tests in
+  `tests/unit/test_migration.py` and the seeded erase-study tests). Prior CI run on the 189-test
   suite: Windows 177 passed + 12 skipped, Linux 188 passed + 1 skipped.
 
 ## What the Tests Cover
