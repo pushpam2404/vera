@@ -144,7 +144,7 @@ def test_pages_scroll_instead_of_overlapping_in_a_short_window(window, qtbot):
     assert queue.height() >= queue.minimumHeight()
 
 
-def test_gui_window_and_certificate_generation_never_touch_os_keystore(window, tmp_path, monkeypatch):
+def test_gui_window_and_certificate_generation_never_touch_os_keystore(window, qtbot, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QInputDialog, QMessageBox
     from app.core.audit import keystore, ledger as audit_ledger, signing
     from app.core.audit.checkpoint import InMemoryCheckpointStore
@@ -176,13 +176,122 @@ def test_gui_window_and_certificate_generation_never_touch_os_keystore(window, t
     texts = iter([("Op", True), ("Org", True), ("Clear", True)])
     monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **kw: next(items)))
     monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: next(texts)))
+    dialogs = []
     monkeypatch.setattr(audit_log_view.file_dialogs, "save_file", lambda *a, **kw: str(cert_out))
-    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **kw: QMessageBox.Ok))
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        staticmethod(lambda *a, **kw: dialogs.append(a) or QMessageBox.Ok),
+    )
 
     window._audit_log._generate_certificate()
+    worker = window._audit_log._cert_worker
+    assert worker is not None
+    qtbot.waitUntil(lambda: worker.isFinished() and len(dialogs) == 1, timeout=5000)
 
     assert cert_out.is_file()
     assert calls == []
+
+
+def test_gui_generate_certificate_anchors_checkpoint_with_fake_tsa(window, qtbot, tmp_path, monkeypatch):
+    import base64
+    import json
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+    from app.gui import audit_log_view
+    from tests.gui.conftest import _make_hermetic_signer
+
+    # Enable a hermetic signer on the GUI ledger so append_entry() creates a signed checkpoint.
+    window._ledger._signer = _make_hermetic_signer()
+    window._ledger.append_entry("drive_erase", "diskA", {"standard": "nist_800_88_clear", "result": "PASS"})
+    window._audit_log.refresh()
+
+    class _FakeTSA:
+        def get_timestamp_token(self, data_hash: str) -> dict:
+            return {
+                "status": "granted",
+                "tsa_url": "http://fake-tsa.test/tsr",
+                "timestamp": "2026-12-03T00:00:00+00:00",
+                "hash": data_hash,
+                "rfc3161_der_b64": base64.b64encode(b"fake-granted-tsr").decode("ascii"),
+            }
+
+    window._ledger._tsa = _FakeTSA()
+
+    cert_out = tmp_path / "anchored_gui_cert.json"
+    items = iter([("diskA", True)])
+    texts = iter([("Op", True), ("Org", True), ("Clear - overwrite verified", True)])
+    dialogs = []
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **kw: next(items)))
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: next(texts)))
+    monkeypatch.setattr(audit_log_view.file_dialogs, "save_file", lambda *a, **kw: str(cert_out))
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        staticmethod(lambda _parent, title, text: dialogs.append((title, text)) or QMessageBox.Ok),
+    )
+
+    window._audit_log._generate_certificate()
+    worker = window._audit_log._cert_worker
+    assert worker is not None
+    qtbot.waitUntil(lambda: worker.isFinished() and len(dialogs) == 1, timeout=5000)
+
+    cert = json.loads(cert_out.read_text(encoding="utf-8"))
+    anchor = cert["certificate"]["ledger_checkpoint"]["external_anchor"]
+    assert anchor["status"] == "granted"
+    assert anchor["tsa_url"] == "http://fake-tsa.test/tsr"
+    assert anchor["rfc3161_der_b64"] == base64.b64encode(b"fake-granted-tsr").decode("ascii")
+    limitations = " ".join(cert["certificate"]["limitations"])
+    assert "external RFC 3161 timestamp token" in limitations
+    assert "granted" in dialogs[0][1].lower()
+
+
+def test_gui_generate_certificate_succeeds_when_tsa_unavailable(window, qtbot, tmp_path, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+    from app.gui import audit_log_view
+    from tests.gui.conftest import _make_hermetic_signer
+
+    window._ledger._signer = _make_hermetic_signer()
+    window._ledger.append_entry("drive_erase", "diskA", {"standard": "nist_800_88_clear", "result": "PASS"})
+    window._audit_log.refresh()
+
+    class _UnavailableTSA:
+        def get_timestamp_token(self, data_hash: str) -> dict:
+            return {
+                "status": "unavailable",
+                "timestamp": "2026-12-03T00:00:00+00:00",
+                "hash": data_hash,
+                "rfc3161_der_b64": None,
+                "reason": "network unreachable",
+            }
+
+    window._ledger._tsa = _UnavailableTSA()
+
+    cert_out = tmp_path / "unanchored_gui_cert.json"
+    items = iter([("diskA", True)])
+    texts = iter([("Op", True), ("Org", True), ("Clear", True)])
+    dialogs = []
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **kw: next(items)))
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **kw: next(texts)))
+    monkeypatch.setattr(audit_log_view.file_dialogs, "save_file", lambda *a, **kw: str(cert_out))
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        staticmethod(lambda _parent, title, text: dialogs.append((title, text)) or QMessageBox.Ok),
+    )
+
+    window._audit_log._generate_certificate()
+    worker = window._audit_log._cert_worker
+    assert worker is not None
+    qtbot.waitUntil(lambda: worker.isFinished() and len(dialogs) == 1, timeout=5000)
+
+    cert = json.loads(cert_out.read_text(encoding="utf-8"))
+    anchor = cert["certificate"]["ledger_checkpoint"]["external_anchor"]
+    assert anchor["status"] == "not_anchored"
+    limitations = " ".join(cert["certificate"]["limitations"])
+    assert "locally signed only" in limitations
+    assert "unavailable" in dialogs[0][1].lower()
+    assert "network unreachable" in dialogs[0][1].lower()
 
 
 def test_audit_log_export_ledger_writes_pdf_and_json_via_worker(window, qtbot, monkeypatch):

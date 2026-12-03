@@ -15,6 +15,7 @@ hiddenimports += ['PySide6.QtSvg']  # icons are rendered with QSvgRenderer
 
 datas = [
     ('app/gui/assets', 'app/gui/assets'),  # Include GUI assets (fonts, icons)
+    ('app/config/tsa/digicert_tsa_ca.pem', 'app/config/tsa'),  # Bundled DigiCert TSA root CA
 ]
 datas += collect_data_files('magika')
 

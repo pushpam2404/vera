@@ -40,11 +40,21 @@ SIMULATION_MODE_DEFAULT = True
 
 LOG_LEVEL = os.environ.get("APP_LOG_LEVEL", "INFO")
 
-# Optional RFC 3161 Time-Stamping Authority configuration. Leave unset for
-# explicit offline mode; anchoring requires both a reachable TSA URL and a
-# trusted CA certificate bundle for signature verification.
-TSA_URL = os.environ.get("APP_TSA_URL", "")
-TSA_CA_FILE = os.environ.get("APP_TSA_CA_FILE", "")
+def _bundled_root() -> Path:
+    """Base path for bundled read-only assets (repo root from source, _MEIPASS when frozen)."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return PROJECT_ROOT
+
+
+DEFAULT_TSA_URL = "http://timestamp.digicert.com"
+DEFAULT_TSA_CA_FILE = _bundled_root() / "app" / "config" / "tsa" / "digicert_tsa_ca.pem"
+
+# RFC 3161 Time-Stamping Authority configuration. Enabled by default against
+# DigiCert's public TSA with the bundled DigiCert Trusted Root G4 PEM.
+# Override via APP_TSA_URL / APP_TSA_CA_FILE, or set APP_TSA_URL="" to disable.
+TSA_URL = os.environ.get("APP_TSA_URL", DEFAULT_TSA_URL)
+TSA_CA_FILE = os.environ.get("APP_TSA_CA_FILE", str(DEFAULT_TSA_CA_FILE))
 
 
 def ensure_data_dirs() -> None:

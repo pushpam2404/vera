@@ -104,11 +104,11 @@ general wipe method for two reasons:
 | Ed25519-signed head checkpoint (`checkpoint.py`) | Stores `{entry_count, head_hash, issued_at}` signed with Ed25519 outside SQLite (`keystore.py`); detects ledger truncation and strip-all-and-rewrite attacks, and travels inside exported certificates. Since 2026-12-03 a new checkpoint is only signed if the previous one still matches the ledger, so the next ordinary action can no longer re-sign over a truncation (before this fix it did, which hid the deletion; regression test `test_exporting_a_truncated_ledger_does_not_re_approve_it`) | Same-machine keystore/fallback caveat applies; once tampering is detected the checkpoint stops advancing, so the ledger stays reported as broken until a human investigates; a reinstall or new machine loses the local keystore checkpoint (the exported certificate copy survives). |
 | SQLite triggers blocking `UPDATE`/`DELETE` | Stops accidental edits and edits made through ordinary SQL | Anyone with file access can drop the triggers or edit the file directly. The chain + MAC + checkpoint checks detect tampering after the fact. |
 | Whole-ledger PDF/JSON export (`build_ledger_report`) | Exports every entry plus the `verify_chain()` result and checkpoint status; a broken chain is labelled BROKEN, never intact; the export logs itself after taking the snapshot | Same-machine software reporting on itself; not a third-party attestation |
-| Trusted timestamping (`timestamping.py`) | **Opt-in only.** `AuditLedger.anchor_checkpoint()` requests an RFC 3161 token over the signed checkpoint when `APP_TSA_URL` is configured, and `verify_timestamp_token()` checks signatures via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). | Disabled by default (`APP_TSA_URL` unset). Local entry timestamps still come from the system clock unless the checkpoint is externally anchored. |
+| Trusted timestamping (`timestamping.py`) | **Enabled by default** (`http://timestamp.digicert.com` with bundled `app/config/tsa/digicert_tsa_ca.pem`, DigiCert Trusted Root G4; overridable via `APP_TSA_URL` / `APP_TSA_CA_FILE`). Triggered automatically in the Audit Log GUI before generating a certificate (`AuditLedger.anchor_checkpoint()`). `get_timestamp_token()` validates HTTP `200`, `Content-Type: application/timestamp-reply`, PKIStatus `Granted`/`Granted with modifications`, and SHA-256 message imprint equality; `verify_timestamp_token()` verifies via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). **Verified live 2026-12-03** against `http://timestamp.digicert.com` and verified with `scripts/verify_certificate.py --ca-file app/config/tsa/digicert_tsa_ca.pem` (`scripts/tsa_live_check.py`). | Proves only that the checkpoint digest existed by the TSA-stated time, **not** who created it; requires network access at certificate generation time (falls back to `status="unavailable"` and "locally signed only" when offline or unreachable); local entry timestamps still come from the system clock. |
 
 "Blockchain & Cybersecurity" theme: this is a single-machine hash chain with
-an optional external RFC 3161 checkpoint anchor. There is no distributed ledger
-or consensus.
+a best-effort external RFC 3161 checkpoint anchor (enabled by default when
+online). There is no distributed ledger or consensus.
 
 ### Independent Post-Erase Verification
 
@@ -141,6 +141,13 @@ embedded `limitations` list.
 - The operator types the wipe status. The tool does not derive it
   automatically, but the underlying audit entries (with PASS/FAIL and the
   standard used) are included so a reviewer can check it.
+- In the GUI (`audit_log_view.py`), "Generate certificate" runs
+  `AuditLedger.anchor_checkpoint()` in a background `Worker` before building the
+  certificate so the embedded `ledger_checkpoint` carries the external RFC 3161
+  timestamp token when `http://timestamp.digicert.com` (or `APP_TSA_URL`) is
+  reachable. If the TSA is unreachable or disabled (`APP_TSA_URL=""`), the
+  certificate is still generated and explicitly states in `limitations` that the
+  checkpoint is locally signed only.
 - `integrity_digest` (a SHA-384 digest of the certificate) is now signed
   with **Ed25519** (`signature_ed25519`, `public_key_ed25519` — see
   `signing.py`). The private key lives in the OS keystore (same mechanism

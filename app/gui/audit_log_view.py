@@ -27,11 +27,38 @@ from app.gui.workers import Worker
 _COLUMNS = ["ID", "Timestamp (UTC)", "Actor", "Action", "Target", "Entry Hash"]
 
 
+def _anchor_and_generate_certificate(
+    ledger: AuditLedger,
+    operator_name: str,
+    org_name: str,
+    target: str,
+    wipe_status: str,
+    out_path: str,
+    *,
+    progress_cb=None,
+) -> tuple[str, dict]:
+    """Anchor the signed checkpoint with the configured TSA, then build the certificate.
+
+    Runs inside ``Worker`` off the UI thread. Anchoring happens immediately before
+    ``generate_json_certificate()`` (with no ``append_entry()`` in between) so the
+    certificate reads the freshly anchored checkpoint.
+    """
+    if progress_cb:
+        progress_cb("Requesting external RFC 3161 timestamp anchor...")
+    anchor_result = ledger.anchor_checkpoint()
+    if progress_cb:
+        progress_cb("Generating signed JSON certificate...")
+    generator = CertificateGenerator(ledger, operator_name, org_name)
+    generator.generate_json_certificate(target, wipe_status, out_path)
+    return out_path, anchor_result
+
+
 class AuditLogView(QWidget):
     def __init__(self, ledger: AuditLedger, parent=None):
         super().__init__(parent)
         self._ledger = ledger
         self._export_worker: Worker | None = None
+        self._cert_worker: Worker | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -49,9 +76,9 @@ class AuditLogView(QWidget):
         verify_btn.clicked.connect(self._verify_chain)
         page.header_actions.addWidget(verify_btn)
 
-        cert_btn = button("Generate certificate (Sec. 63-style)", icon_name="certificate")
-        cert_btn.clicked.connect(self._generate_certificate)
-        page.header_actions.addWidget(cert_btn)
+        self._cert_btn = button("Generate certificate (Sec. 63-style)", icon_name="certificate")
+        self._cert_btn.clicked.connect(self._generate_certificate)
+        page.header_actions.addWidget(self._cert_btn)
 
         self._export_btn = button("Export ledger", icon_name="file-output")
         self._export_btn.clicked.connect(self._export_ledger)
@@ -159,6 +186,9 @@ class AuditLogView(QWidget):
         )
 
     def _generate_certificate(self) -> None:
+        if self._cert_worker is not None and self._cert_worker.isRunning():
+            return
+
         entries = self._ledger.get_entries()
         if not entries:
             QMessageBox.warning(self, "No entries", "The audit log is empty.")
@@ -193,12 +223,43 @@ class AuditLogView(QWidget):
         if not out_path:
             return
 
-        try:
-            generator = CertificateGenerator(self._ledger, operator_name, org_name)
-            generator.generate_json_certificate(target, wipe_status, out_path)
-            QMessageBox.information(self, "Success", f"Certificate generated and saved to:\n{out_path}")
-        except Exception as exc:
-            QMessageBox.critical(self, "Error", f"Failed to generate certificate:\n{exc}")
+        self._cert_btn.setEnabled(False)
+        self._cert_worker = Worker(
+            _anchor_and_generate_certificate,
+            ledger=self._ledger,
+            operator_name=operator_name,
+            org_name=org_name,
+            target=target,
+            wipe_status=wipe_status,
+            out_path=out_path,
+        )
+        self._cert_worker.succeeded.connect(self._on_cert_success)
+        self._cert_worker.failed.connect(self._on_cert_failure)
+        self._cert_worker.start()
+
+    def _on_cert_success(self, result: tuple[str, dict]) -> None:
+        self._cert_btn.setEnabled(True)
+        out_path, anchor_result = result
+        status = anchor_result.get("status", "unavailable")
+        if status == "granted":
+            tsa_url = anchor_result.get("tsa_url")
+            anchor_line = (
+                f"External RFC 3161 timestamp anchor: granted ({tsa_url})"
+                if tsa_url
+                else "External RFC 3161 timestamp anchor: granted"
+            )
+        else:
+            reason = anchor_result.get("reason") or "unknown reason"
+            anchor_line = f"External RFC 3161 timestamp anchor: unavailable ({reason})"
+        QMessageBox.information(
+            self,
+            "Success",
+            f"Certificate generated and saved to:\n{out_path}\n\n{anchor_line}",
+        )
+
+    def _on_cert_failure(self, error: str) -> None:
+        self._cert_btn.setEnabled(True)
+        QMessageBox.critical(self, "Error", f"Failed to generate certificate:\n{error}")
 
     def _export_ledger(self) -> None:
         if self._export_worker is not None and self._export_worker.isRunning():
