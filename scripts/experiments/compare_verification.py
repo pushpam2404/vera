@@ -199,8 +199,9 @@ def _run_sampling_trials(
         "m1_entropy_detection_rate": round(m1_hits / trials, 4),
         "m2_exact_sampled_detected": m2_hits,
         "m2_exact_sampled_detection_rate": round(m2_hits / trials, 4),
-        "analytical_detection_prob": round(
-            _analytical_detection_prob(total_blocks, fix.dirty_blocks, sample_count), 4
+        # Unrounded: rounding here and again at display time turned 16.945% into 17.0%.
+        "analytical_detection_prob": _analytical_detection_prob(
+            total_blocks, fix.dirty_blocks, sample_count
         ),
     }
 
