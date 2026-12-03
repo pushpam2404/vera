@@ -82,14 +82,10 @@ def _plant_on_image(device_path: Path, count: int) -> list[dict]:
 
 
 def _scan_payload_summary(summary) -> dict:
-    if not summary.check_performed:
-        verdict = "not_performed"
-    elif summary.candidates:
-        verdict = "data_found"
-    else:
-        verdict = "clean"
     return {
-        "verdict": verdict,
+        # Same rule as the app: only file-recovery engines decide; bulk_extractor
+        # PII features are logged but never make the verdict "data_found".
+        "verdict": summary.erase_verdict,
         "check_performed": summary.check_performed,
         "candidates_found": len(summary.candidates),
         "engines_used": summary.engines_used,
