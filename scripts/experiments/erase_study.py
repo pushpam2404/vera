@@ -117,6 +117,7 @@ def run_study(
     plant: int = 0,
     replug_prompt: bool = True,
     hermetic: bool = False,
+    random_seed: bytes | None = None,
 ) -> dict:
     std_id = _STANDARD_ALIASES.get(standard, standard)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -179,6 +180,7 @@ def run_study(
             simulation_mode=False,
             user_confirmed=True,
             verify_fraction=(1.0 if full_verify else None),
+            random_seed=random_seed,
         )
 
         # Step 6: replug (physical devices) + image AFTER

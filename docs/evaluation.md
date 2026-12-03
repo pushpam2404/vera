@@ -300,6 +300,17 @@ Across all `33/33` fixture scans (`16 MiB`, `512 MiB`, `2 GiB` in the **2026-12-
   2. **Repeated all-zero `16 MiB` pages (`duplicates.txt`):** `positive_control_fat16_plaintext`, `positive_control_unwiped`, `partial_wipe_50pct`, and `partial_wipe_10pct` each triggered `1` hit (`duplicates.txt`) at `512 MiB` and `2 GiB`.
 - **Verdict rule (`ScanSummary.erase_verdict`):** Only file-recovery engines (`pytsk3`, `PhotoRec`, `PngGapEngine`) decide `CLEAN`/`DIRTY` for post-erase verification and `compare_verification.py`'s `M3` column; `bulk_extractor` artifacts remain logged as `pii_artifacts_found` without flipping `erase_verdict`. Thus `clean_control_wiped` and `encrypted_residue` both evaluate to `M3 = CLEAN` (`encrypted_residue` remains the blind spot only M2 exact keystream comparison catches), while all 9 fixtures with recoverable data evaluate to `M3 = DIRTY`.
 
+### 5b. Measured `PhotoRec 7.2` Random-Fill False-Positive Rate
+
+Measured **2026-12-03** on **Apple M4** (`macOS-27.2.1-arm64-arm-64bit`, `arm64`, Python `3.12.16`, `PhotoRec 7.2` at `/opt/homebrew/bin/photorec`) across independent `16 MiB` images filled with fresh `32`-byte-seeded `aes-ctr` keystream (`scripts/experiments/photorec_random_fp.py`):
+
+- **Primary 5,000-trial run** (`.venv/bin/python -m scripts.experiments.photorec_random_fp --trials 5000`, `89.03 s`): **`1/5000`** images (`0.02%`, 95% Wilson CI: **`0.00%–0.11%`**) produced `>= 1` carved candidate (`swf`: `1` candidate across `1/5000` images).
+- **Additional runs observed on the same machine/date:**
+  - Prior `5,000`-trial run (`87.10 s`): **`3/5000`** (`0.06%`, 95% Wilson CI: `0.02%–0.18%`), carving `swf` (`2` candidates across `2/5000` images) and `diskimage` (`1` candidate across `1/5000` images).
+  - `1,000`-trial run (`16.96 s`): **`1/1000`** (`0.1%`, 95% Wilson CI: `0.0%–0.6%`), carving `swf` (`1` candidate).
+  - Default `100`-trial run (`.venv/bin/python -m scripts.experiments.photorec_random_fp`, `1.59 s`): `0/100` (`0.00%`, 95% Wilson CI: `0.00%–3.70%`).
+- **Operational implication:** Because `PhotoRec` decides `erase_verdict`, a genuinely clean random-fill wipe (such as DoD 5220.22-M pass 3) can occasionally receive a false `"data_found"` verdict when random keystream bytes happen to match a carved signature (reproduced end-to-end in `erase_study.py::run_study()` with seed `ca74c55aebb0af9735696d4b82621468aeaba20325164c1b6499bf65f1d377f6`, yielding `erase_ok=True` and `after_scan.verdict="data_found"` with `photorec` `candidates_found=1`). Exact keystream verification (`verification_mode="exact"`) remains the authoritative proof for random passes, while `tests/integration/test_erase_study.py::test_erase_study_end_to_end_on_disk_image` passes a verified-clean fixed seed (`b"vera-experiment-wipe-seed-0001"`).
+
 ---
 
 ## 6. Statistical Coverage Bounds (`app/core/erasure/coverage.py`)

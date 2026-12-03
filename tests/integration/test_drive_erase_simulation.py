@@ -178,3 +178,44 @@ def test_prepare_for_raw_write_called_only_for_real_device(tmp_path):
         assert len(entry.payload["passes"][0]["offsets_checked"]) >= 1
     finally:
         ledger.close()
+
+
+def test_random_seed_controls_determinism_without_changing_default(tmp_path):
+    import pytest
+
+    img_a = tmp_path / "a.img"
+    img_b = tmp_path / "b.img"
+    img_c = tmp_path / "c.img"
+    for p in (img_a, img_b, img_c):
+        p.write_bytes(b"\x00" * (256 * 1024))
+
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key-not-for-production")
+    backend = MacOSDeviceBackend()
+    fixed_seed = b"vera-deterministic-erase-seed-01"
+    try:
+        res_a = run_drive_erase(
+            disk_image_info(str(img_a)), backend, standard_id="single_pass_random",
+            ledger=ledger, simulation_mode=False, user_confirmed=True, random_seed=fixed_seed,
+        )
+        res_b = run_drive_erase(
+            disk_image_info(str(img_b)), backend, standard_id="single_pass_random",
+            ledger=ledger, simulation_mode=False, user_confirmed=True, random_seed=fixed_seed,
+        )
+        res_c = run_drive_erase(
+            disk_image_info(str(img_c)), backend, standard_id="single_pass_random",
+            ledger=ledger, simulation_mode=False, user_confirmed=True,
+        )
+        assert res_a.ok and res_b.ok and res_c.ok
+        assert res_a.pass_results[0].seed_hex == fixed_seed.hex()
+        assert res_b.pass_results[0].seed_hex == fixed_seed.hex()
+        assert img_a.read_bytes() == img_b.read_bytes()
+        assert res_c.pass_results[0].seed_hex is not None
+        assert res_c.pass_results[0].seed_hex != fixed_seed.hex()
+
+        with pytest.raises(ValueError, match="random_seed"):
+            run_drive_erase(
+                disk_image_info(str(img_c)), backend, standard_id="single_pass_random",
+                ledger=ledger, simulation_mode=False, user_confirmed=True, random_seed=b"",
+            )
+    finally:
+        ledger.close()

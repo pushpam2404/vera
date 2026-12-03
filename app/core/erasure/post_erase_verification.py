@@ -106,6 +106,7 @@ def run_verified_drive_erase(
     target_upper_bound: float | None = None,
     image_before_scan: bool = False,
     image_dir: Path | None = None,
+    random_seed: bytes | None = None,
 ) -> VerifiedDriveEraseResult:
     erase_result = run_drive_erase(
         info,
@@ -119,6 +120,7 @@ def run_verified_drive_erase(
         verify_fraction=verify_fraction,
         sampling_policy=sampling_policy,
         target_upper_bound=target_upper_bound,
+        random_seed=random_seed,
     )
 
     if simulation_mode:

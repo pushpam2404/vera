@@ -52,6 +52,10 @@ def test_erase_study_end_to_end_on_disk_image(tmp_path: Path) -> None:
     target_img.write_bytes(b"\x00" * (16 * 1024 * 1024))
     out_dir = tmp_path / "study_out"
 
+    # Fixed random-pass seed verified clean under PhotoRec + bulk_extractor so
+    # this end-to-end pipeline test does not flake on chance signature collisions
+    # in fresh random keystreams (see docs/evaluation.md).
+    fixed_seed = b"vera-experiment-wipe-seed-0001"
     run_data = run_study(
         device_path=str(target_img),
         standard="dod",
@@ -61,11 +65,12 @@ def test_erase_study_end_to_end_on_disk_image(tmp_path: Path) -> None:
         plant=1,
         replug_prompt=False,
         hermetic=True,
+        random_seed=fixed_seed,
     )
 
     assert run_data["erase"]["ok"] is True
     assert [p["verification_mode"] for p in run_data["erase"]["passes"]] == ["constant", "constant", "exact"]
-    assert run_data["erase"]["passes"][2]["seed_hex"] is not None
+    assert run_data["erase"]["passes"][2]["seed_hex"] == fixed_seed.hex()
     assert run_data["before_scan"]["check_performed"] is True
     assert run_data["before_scan"]["candidates_found"] >= 1
     assert len(run_data["before_scan"]["planted_deleted_recovered"]) >= 1

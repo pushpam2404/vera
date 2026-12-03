@@ -124,6 +124,15 @@ as `pii_artifacts_found` but excluded, because its email/domain patterns match
 random bytes by chance (measured: false hits on every random-filled image of
 512 MiB and above; see [evaluation.md](evaluation.md)). A `bulk_extractor`
 non-zero exit is recorded as `crashed`, not as "ran, found nothing".
+**Random-fill false-positive limitation:** PhotoRec itself can also match a
+file signature by chance in uniform random-fill bytes — on 5,000 independent
+16 MiB AES-CTR keystream images (`scripts/experiments/photorec_random_fp.py`,
+2026-12-03), PhotoRec carved false candidates on `1/5000` images (`0.02%`,
+95% Wilson CI `0.00%–0.11%`, type `swf`; an earlier 5,000-trial run hit
+`3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
+Consequently, a clean random-fill wipe can occasionally receive a false
+`"data_found"` post-erase verdict from PhotoRec; exact keystream verification
+(`verification_mode="exact"`) remains authoritative for random passes.
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software

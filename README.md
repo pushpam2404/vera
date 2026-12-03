@@ -115,6 +115,7 @@ Run all commands from the repository root after setup:
 | Full automated suite (`201` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
 | Drive, file, and recovery benchmarks | `.venv/bin/python -m scripts.experiments.benchmark` | Markdown tables on stdout (`docs/evaluation.md` Part I) |
 | M1 / M2 / M3 comparison + 200-trial curves | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --trials 200 --out-dir ./study/compare` | `comparison_results.json` and `comparison_results.md` (`docs/evaluation.md` Part II) |
+| PhotoRec random-fill false-positive rate (16 MiB AES-CTR) | `.venv/bin/python -m scripts.experiments.photorec_random_fp --trials 5000` | Hit count, carved file types, and 95% Wilson CI (`docs/evaluation.md` §5b) |
 | Detection-threshold figure (SVG + PNG) | `.venv/bin/python -m scripts.experiments.plot_detection_threshold --input ./study/compare/comparison_results.json` | `docs/figures/detection_threshold.svg` and `.png` |
 | Live RFC 3161 TSA anchor + offline check | `.venv/bin/python -m scripts.experiments.tsa_live_check` | Sends only SHA-256 digest to DigiCert TSA; verifies cert offline |
 | Offline certificate verification | `.venv/bin/python -m scripts.tools.verify_certificate path/to/cert.json --ca-file app/config/tsa/digicert_tsa_ca.pem` | Verifies SHA-384 digest, Ed25519 signature, checkpoint, and TSA anchor |

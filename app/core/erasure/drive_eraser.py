@@ -8,6 +8,7 @@ data back.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import random
 import shutil
@@ -88,7 +89,10 @@ def run_drive_erase(
     verify_fraction: float | None = None,
     sampling_policy: str | None = None,
     target_upper_bound: float | None = None,
+    random_seed: bytes | None = None,
 ) -> DriveEraseResult:
+    if random_seed is not None and not random_seed:
+        raise ValueError("random_seed must not be empty")
     if not user_confirmed:
         raise ConfirmationRequiredError(
             "drive erase refused: explicit user confirmation was not provided"
@@ -126,9 +130,23 @@ def run_drive_erase(
     try:
         raw_context = open(effective_path, "r+b") if info.is_disk_image else backend.open_raw(info, "r+b")
         with raw_context as f:
+            random_pass_idx = 0
             for wipe_pass in standard.passes:
-                # Fresh random seed per random pass so passes are never identical.
-                pass_seed = os.urandom(32) if wipe_pass.fill == "random" else None
+                if wipe_pass.fill == "random":
+                    if random_seed is not None:
+                        pass_seed = (
+                            random_seed
+                            if random_pass_idx == 0
+                            else hashlib.sha256(
+                                random_seed + f":pass:{random_pass_idx}".encode("ascii")
+                            ).digest()
+                        )
+                    else:
+                        # Fresh random seed per random pass so passes are never identical.
+                        pass_seed = os.urandom(32)
+                    random_pass_idx += 1
+                else:
+                    pass_seed = None
                 f.seek(0)
                 algo = write_pass(
                     f,
