@@ -2,7 +2,7 @@
 
 Only overwrite-based ("Clear"-level) standards are implemented for this
 MVP — true NIST 800-88 "Purge" (ATA Secure Erase/Sanitize firmware
-commands) is out of scope; see docs/compliance_mapping.md for why.
+commands) is out of scope; see docs/claims.md for why.
 """
 from __future__ import annotations
 

@@ -5,10 +5,10 @@ checkpoint store, and an ephemeral Ed25519 test signer — never touches the OS
 keystore), appends one synthetic entry, anchors the signed checkpoint against
 the default TSA (only the SHA-256 checkpoint digest leaves the machine),
 generates a JSON certificate, and verifies it offline via
-``scripts/verify_certificate.py --ca-file <bundled PEM>``.
+``scripts/tools/verify_certificate.py --ca-file <bundled PEM>``.
 
 Usage:
-    .venv/bin/python -m scripts.tsa_live_check
+    .venv/bin/python -m scripts.experiments.tsa_live_check
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def main() -> int:
     print(f"TSA_URL: {settings.TSA_URL}")
     print(f"TSA_CA_FILE: {ca_file} (exists={ca_file.is_file()})")
 
-    with tempfile.TemporaryDirectory(prefix="sih149_tsa_live_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="vera_tsa_live_") as tmp:
         tmp_dir = Path(tmp)
         db_path = tmp_dir / "audit_live_check.sqlite3"
         cert_path = tmp_dir / "live_check_certificate.json"
@@ -69,7 +69,7 @@ def main() -> int:
             cert = CertificateGenerator(
                 ledger,
                 "Live Check Operator",
-                "SIH 149 Live Check",
+                "VERA Live Check",
                 signer=signer,
             ).generate_json_certificate(
                 "synthetic-live-check-target",
@@ -85,7 +85,7 @@ def main() -> int:
             [
                 sys.executable,
                 "-m",
-                "scripts.verify_certificate",
+                "scripts.tools.verify_certificate",
                 str(cert_path),
                 "--ca-file",
                 str(ca_file),

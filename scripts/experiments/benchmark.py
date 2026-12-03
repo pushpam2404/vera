@@ -1,6 +1,6 @@
-"""Reproducible benchmarks for docs/performance_evaluation.md.
+"""Reproducible benchmarks for docs/evaluation.md.
 
-Usage: .venv/bin/python -m scripts.benchmark
+Usage: .venv/bin/python -m scripts.experiments.benchmark
 All work happens in a temporary directory; nothing outside it is touched.
 """
 from __future__ import annotations
@@ -142,7 +142,7 @@ def bench_recovery(work: Path) -> None:
 
 def main() -> None:
     print(f"Machine: {platform.machine()} {platform.platform()} / Python {platform.python_version()}")
-    with tempfile.TemporaryDirectory(prefix="sih149_bench_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="vera_bench_") as tmp:
         work = Path(tmp)
         bench_drive_erase(work)
         bench_file_erase(work)

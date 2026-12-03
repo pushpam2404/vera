@@ -4,7 +4,7 @@ Caveat documented for the report/GUI rather than hidden: in-place
 overwrite is "logical erasure, best-effort" — on SSDs and copy-on-write
 filesystems (e.g. APFS) it does not guarantee the original physical
 blocks were overwritten, because wear-leveling/CoW may have relocated
-data. See docs/compliance_mapping.md.
+data. See docs/claims.md.
 """
 from __future__ import annotations
 

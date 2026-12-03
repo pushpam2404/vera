@@ -1,6 +1,6 @@
 name: build
 
-# Builds the PyInstaller bundle (sih149.spec) on each OS and runs the packaged
+# Builds the PyInstaller bundle (vera.spec) on each OS and runs the packaged
 # app's --self-check: which optional forensics libraries load inside the build,
 # and whether the main window can be built. Results are published as
 # annotations (readable via the public check-runs API, no login needed).
@@ -26,10 +26,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Setup (Windows, scripts/setup_env.ps1)
+      - name: Setup (Windows, scripts/tools/setup_env.ps1)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\tools\setup_env.ps1
       - name: Setup (Ubuntu)
         if: runner.os == 'Linux'
         run: |
@@ -45,20 +45,20 @@ jobs:
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        run: .venv\Scripts\pyinstaller.exe sih149.spec --clean --noconfirm
+        run: .venv\Scripts\pyinstaller.exe vera.spec --clean --noconfirm
       - name: Build (Linux / macOS)
         if: runner.os != 'Windows'
-        run: .venv/bin/pyinstaller sih149.spec --clean --noconfirm
+        run: .venv/bin/pyinstaller vera.spec --clean --noconfirm
 
       - name: Packaged self-check (Windows)
         if: runner.os == 'Windows'
-        run: .venv\Scripts\python.exe .github\ci_report.py selfcheck dist\SIH_149_Data_Recovery_and_Erasure.exe
+        run: .venv\Scripts\python.exe .github\ci_report.py selfcheck dist\VERA.exe
       - name: Packaged self-check (Linux / macOS)
         if: runner.os != 'Windows'
-        run: .venv/bin/python .github/ci_report.py selfcheck dist/SIH_149_Data_Recovery_and_Erasure
+        run: .venv/bin/python .github/ci_report.py selfcheck dist/VERA
 
       - name: Bundle size
         shell: bash
         run: |
-          f=$(ls dist/SIH_149_Data_Recovery_and_Erasure*)
+          f=$(ls dist/VERA*)
           echo "::notice title=bundle size on ${RUNNER_OS}::$(du -h "$f" | cut -f1) ($f)"

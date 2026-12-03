@@ -1,7 +1,7 @@
 """Repeatable before/after erasure measurement study harness (M8).
 
 Usage:
-    .venv/bin/python -m scripts.erase_study \\
+    .venv/bin/python -m scripts.experiments.erase_study \\
         --device /dev/disk4 \\
         --standard nist_800_88_clear \\
         --out-dir ./study/run-01 \\
@@ -242,7 +242,7 @@ def run_study(
 
             signer = CertificateSigner()
 
-        CertificateGenerator(ledger, "Study Operator", "SIH-149 Study", signer=signer).generate_json_certificate(
+        CertificateGenerator(ledger, "Study Operator", "VERA Study", signer=signer).generate_json_certificate(
             target_label,
             f"{std_id} - {after_scan_info['verdict']}",
             cert_path,

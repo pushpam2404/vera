@@ -1,10 +1,10 @@
-"""scripts/make_practice_image.py: the image it builds must give the photo back byte-exact."""
+"""scripts/tools/make_practice_image.py: the image it builds must give the photo back byte-exact."""
 import sys
 
 import pytest
 
 from app.core.recovery.tsk_engine import TskEngine
-from scripts import make_practice_image
+from scripts.tools import make_practice_image
 
 pytestmark = pytest.mark.skipif(not TskEngine().is_available(), reason="pytsk3 is not installed")
 

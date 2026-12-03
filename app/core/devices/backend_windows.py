@@ -21,7 +21,7 @@ write and restores the previous online/read-only state afterwards.
 STATUS: parsing and safety classification are covered by unit tests with
 recorded PowerShell output; enumeration runs in CI on a Windows runner.
 A real erase of a physical USB drive on Windows has NOT been performed —
-see docs/technical_documentation.md, Platform Support Matrix.
+see docs/methods.md, Platform Support Matrix.
 """
 from __future__ import annotations
 

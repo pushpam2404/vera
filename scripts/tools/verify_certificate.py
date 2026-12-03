@@ -5,7 +5,7 @@ Verifies `integrity_digest`, `signature_ed25519`, and (when present)
 `cryptography`. Optional `--ca-file` also verifies an attached RFC 3161 anchor.
 
 Usage:
-    .venv/bin/python -m scripts.verify_certificate path/to/certificate.json
+    .venv/bin/python -m scripts.tools.verify_certificate path/to/certificate.json
 """
 from __future__ import annotations
 

@@ -79,7 +79,7 @@ def test_tampered_certificate_fails_signature_verification(tmp_path, signer):
 
 def test_certificate_embeds_checkpoint_and_standalone_verifier_roundtrip(tmp_path, signer):
     from app.core.audit.checkpoint import InMemoryCheckpointStore
-    from scripts.verify_certificate import verify_certificate_file
+    from scripts.tools.verify_certificate import verify_certificate_file
 
     store = InMemoryCheckpointStore()
     ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=_TEST_KEY, signer=signer, checkpoints=store)

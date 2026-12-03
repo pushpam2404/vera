@@ -181,7 +181,7 @@ def build_file_erase_report(batch: BatchEraseResult) -> Report:
         notice=(
             "In-place overwrite is best-effort logical erasure. On SSDs and "
             "copy-on-write filesystems (e.g. APFS), wear-leveling/CoW may mean the "
-            "original physical blocks were not overwritten — see compliance_mapping.md."
+            "original physical blocks were not overwritten — see docs/claims.md."
         ),
     )
 

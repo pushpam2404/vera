@@ -1,7 +1,7 @@
 """Create a practice disk image with a deleted photo — works on Windows, Linux and macOS.
 
-    python -m scripts.make_practice_image my_photo.jpg
-    python -m scripts.make_practice_image my_photo.jpg --out practice.img
+    python -m scripts.tools.make_practice_image my_photo.jpg
+    python -m scripts.tools.make_practice_image my_photo.jpg --out practice.img
 
 The image is a 16 MiB FAT16 volume containing a deleted copy of your photo
 (recoverable) and one normal file. Nothing needs to be mounted, and no
@@ -10,7 +10,7 @@ admin rights are needed. Scan the result in the app's Recovery page.
 The photo is deleted the way a FAT driver deletes a file (directory entry
 marked deleted, cluster chain freed, data left in place). It is NOT erased
 with the app's File & Folder Eraser — for that comparison, use the disk
-image walkthrough in docs/walkthrough.md (macOS) or a USB stick.
+image walkthrough in docs/user_guide.md (macOS) or a USB stick.
 """
 from __future__ import annotations
 

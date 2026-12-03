@@ -15,7 +15,7 @@ from app.utils.subprocess_utils import run, which_any
 
 
 def test_run_missing_binary_returns_failed_result_instead_of_raising():
-    result = run(["definitely-not-a-real-binary-sih149"])
+    result = run(["definitely-not-a-real-binary-vera"])
     assert not result.ok
     assert result.returncode == 127
 

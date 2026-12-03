@@ -3,7 +3,7 @@ GitHub Actions annotations (visible on the run page and via the public
 check-runs API, unlike raw logs which need a login).
 
     python .github/ci_report.py tests    -> pytest, annotates summary + skip reasons
-    python .github/ci_report.py platform -> scripts.check_platform --gui, annotates device verdicts
+    python .github/ci_report.py platform -> scripts.tools.check_platform --gui, annotates device verdicts
 """
 import platform
 import subprocess
@@ -11,7 +11,7 @@ import sys
 
 COMMANDS = {
     "tests": [sys.executable, "-m", "pytest", "-v", "-rfs", "--tb=line"],
-    "platform": [sys.executable, "-m", "scripts.check_platform", "--gui"],
+    "platform": [sys.executable, "-m", "scripts.tools.check_platform", "--gui"],
     # packaged build: python .github/ci_report.py selfcheck <path-to-built-exe>
     "selfcheck": sys.argv[2:3] + ["--self-check"],
 }
@@ -29,8 +29,8 @@ def main() -> int:
         import os
         import tempfile
 
-        out_file = os.path.join(tempfile.gettempdir(), "sih149_selfcheck.txt")
-        env = {**os.environ, "SIH149_SELFCHECK_OUT": out_file, "QT_QPA_PLATFORM": "offscreen"}
+        out_file = os.path.join(tempfile.gettempdir(), "vera_selfcheck.txt")
+        env = {**os.environ, "VERA_SELFCHECK_OUT": out_file, "QT_QPA_PLATFORM": "offscreen"}
     proc = subprocess.run(COMMANDS[kind], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env, timeout=600)
     if kind == "selfcheck":
         try:

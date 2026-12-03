@@ -1,4 +1,4 @@
-"""Tests for M8: image-before-scan verification and scripts/erase_study.py."""
+"""Tests for M8: image-before-scan verification and scripts/experiments/erase_study.py."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from app.core.audit.ledger import AuditLedger
 from app.core.devices.enumerator import disk_image_info, get_backend
 from app.core.erasure.post_erase_verification import run_verified_drive_erase
 from app.core.recovery.tsk_engine import TskEngine
-from scripts.erase_study import run_study
+from scripts.experiments.erase_study import run_study
 from tests.fixtures.fat_image import make_fat16_image_with_deleted_file
 
 

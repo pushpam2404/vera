@@ -1,7 +1,7 @@
 """Render every page and the main dialogs to PNG files, to compare the UI
 across Windows, Linux and macOS.
 
-    python -m scripts.render_screenshots out_dir
+    python -m scripts.tools.render_screenshots out_dir
 
 Uses a throwaway audit DB and reports folder and real device enumeration
 (read-only). Nothing is erased or scanned. Run it with the platform's normal
@@ -20,7 +20,7 @@ from pathlib import Path
 def main() -> int:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "screenshots")
     out.mkdir(parents=True, exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix="sih149_shots_")
+    tmp = tempfile.mkdtemp(prefix="vera_shots_")
     os.environ["APP_DATA_DIR"] = tmp
     os.environ["APP_REPORTS_DIR"] = os.path.join(tmp, "reports")
     os.environ["APP_AUDIT_DB"] = os.path.join(tmp, "audit.sqlite3")
@@ -52,7 +52,7 @@ def main() -> int:
 
     dialog = file_dialogs._dialog(window, "Select disk image file", QFileDialog.ExistingFile,
                                   "Disk images (*.img *.dd *.dmg);;All files (*)")
-    dialog.setDirectory(str(Path(__file__).resolve().parents[1]))
+    dialog.setDirectory(str(Path(__file__).resolve().parents[2]))
     dialog.show()
     settle()
     dialog.grab().save(str(out / f"{tag}_file_dialog.png"))

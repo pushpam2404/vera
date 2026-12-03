@@ -5,7 +5,7 @@ documented scriptable flags — but the installed build (PhotoRec 7.2 via
 the `testdisk` package) supports an undocumented `/cmd <image> search`
 mode that runs non-interactively and writes a parseable DFXML
 (report.xml) describing every recovered file. This was verified against
-a real test image before being relied on here (see docs/technical_documentation.md,
+a real test image before being relied on here (see docs/methods.md,
 "Recovery Engine Design").
 
 Requires stdin to be explicitly closed (DEVNULL) — with an inherited TTY

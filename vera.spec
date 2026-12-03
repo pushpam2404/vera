@@ -43,7 +43,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='SIH_149_Data_Recovery_and_Erasure',
+    name='VERA',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

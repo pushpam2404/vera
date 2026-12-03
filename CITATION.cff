@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use VERA in your research, please cite it as below."
+title: "VERA: Verified Erasure and Recovery Audit"
+type: software
+authors:
+  - family-names: Satyarthi
+    given-names: Pushpam Raj
+    affiliation: "GITAM (Deemed to be University), Visakhapatnam"
+  - family-names: Kasturi
+    given-names: N V
+    affiliation: "GITAM (Deemed to be University), Visakhapatnam"
+repository-code: "https://github.com/pushpam2404/vera"
+license: MIT
+date-released: "2026-12-03"
+abstract: >-
+  VERA is a cross-platform desktop prototype combining NIST SP 800-88 /
+  DoD 5220.22-M logical drive and file erasure, capacity-aware deterministic
+  keystream verification, multi-engine forensic file recovery (pytsk3, PhotoRec,
+  pure-Python PNG bifragment gap carving, bulk_extractor), and a hash-chained,
+  HMAC-tagged, Ed25519-checkpointed, RFC 3161-anchorable SQLite audit ledger.
+keywords:
+  - secure data erasure
+  - digital forensics
+  - file carving
+  - post-erase verification
+  - tamper-evident audit log

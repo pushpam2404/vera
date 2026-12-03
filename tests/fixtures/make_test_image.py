@@ -1,7 +1,7 @@
 """Builds a small FAT disk image with a known deleted file, for reproducible
 recovery-module tests and demos.
 
-macOS-only for now (uses hdiutil/diskutil) — see docs/technical_documentation.md,
+macOS-only for now (uses hdiutil/diskutil) — see docs/methods.md,
 "Known Limitations". A Linux equivalent would use losetup + mkfs.vfat + mount.
 """
 from __future__ import annotations

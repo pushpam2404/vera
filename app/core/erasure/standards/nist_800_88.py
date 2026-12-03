@@ -10,7 +10,7 @@ class NIST80088Clear(WipeStandard):
     NOTE: this implements "Clear" only. "Purge" requires media-native
     commands (ATA Secure Erase/Sanitize, NVMe Format/Sanitize) that act
     below the filesystem/OS write path and are out of scope for this
-    MVP — see docs/compliance_mapping.md.
+    MVP — see docs/claims.md.
     """
 
     id = STANDARD_NIST_800_88_CLEAR

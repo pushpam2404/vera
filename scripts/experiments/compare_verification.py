@@ -6,7 +6,7 @@ Runs across 16 MiB, 512 MiB, and 2 GiB raw disk images (no physical hardware):
   3. Recovery-engine scan (run_recovery_scan() across pytsk3, PhotoRec, bulk_extractor)
 
 Usage:
-    .venv/bin/python -m scripts.compare_verification --out-dir ./study/compare
+    .venv/bin/python -m scripts.experiments.compare_verification --out-dir ./study/compare
 """
 from __future__ import annotations
 
@@ -719,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
     sizes = [parse_size_arg(part) for part in args.sizes.split(",") if part.strip()]
 
     if args.out_dir is None:
-        with tempfile.TemporaryDirectory(prefix="sih149_compare_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="vera_compare_") as tmp:
             payload = run_comparison(
                 Path(tmp),
                 sizes=sizes,

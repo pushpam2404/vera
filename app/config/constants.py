@@ -1,6 +1,6 @@
 """Shared constants used across erasure, recovery, and audit modules."""
 
-APP_NAME = "Integrated Secure Erasure & Recovery Tool"
+APP_NAME = "VERA — Verified Erasure and Recovery Audit"
 APP_VERSION = "0.1.0-mvp"
 
 # I/O chunk size for erasure writers and verification readers.

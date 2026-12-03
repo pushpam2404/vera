@@ -22,8 +22,8 @@ from tests.fixtures.fat_image import (
 
 DEFAULT_IMAGE_SIZE = TOTAL_SECTORS * SECTOR  # 16 MiB (4096 blocks of 4 KiB)
 DEFAULT_BLOCK_SIZE = 4096
-DEFAULT_WIPE_SEED = b"sih149-experiment-wipe-seed-0001"
-DEFAULT_ENC_SEED = b"sih149-foreign-aes-ctr-key--0002"
+DEFAULT_WIPE_SEED = b"vera-experiment-wipe-seed-0001"
+DEFAULT_ENC_SEED = b"vera-foreign-aes-ctr-key--0002"
 _STREAM_CHUNK = 4 * 1024 * 1024  # 4 MiB streaming write buffer
 
 
@@ -64,7 +64,7 @@ class NegativeControlFixture:
     planted_type: str | None = None
 
 
-def build_minimal_pdf(message: bytes = b"SIH149 FORENSIC RESIDUE") -> bytes:
+def build_minimal_pdf(message: bytes = b"VERA FORENSIC RESIDUE") -> bytes:
     """Return a minimal valid single-page PDF 1.4 (< 512 bytes) for carving tests."""
     objects = [
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
@@ -107,7 +107,7 @@ def make_positive_control_image(
     block_size: int = DEFAULT_BLOCK_SIZE,
 ) -> NegativeControlFixture:
     """Unwiped FAT16 image containing a deleted PDF (both pytsk3 and PhotoRec detect)."""
-    pdf = build_minimal_pdf(b"SIH149 POSITIVE CONTROL")
+    pdf = build_minimal_pdf(b"VERA POSITIVE CONTROL")
     res = make_fat16_image_with_deleted_file(
         image_path,
         deleted_content=pdf,
@@ -224,7 +224,7 @@ def make_partial_wipe_image(
     wiped_blocks = total_blocks - surviving_blocks
     wiped_bytes = wiped_blocks * block_size
 
-    pdf = build_minimal_pdf(f"SIH149 PARTIAL WIPE SURVIVOR f={surviving_fraction}".encode("ascii"))
+    pdf = build_minimal_pdf(f"VERA PARTIAL WIPE SURVIVOR f={surviving_fraction}".encode("ascii"))
     if len(pdf) > size_bytes - wiped_bytes:
         raise ValueError("surviving tail is smaller than the planted PDF fixture")
 
@@ -272,7 +272,7 @@ def make_tail_only_survivor_image(
 
     wiped_blocks = total_blocks - tail_blocks
     wiped_bytes = wiped_blocks * block_size
-    pdf = build_minimal_pdf(b"SIH149 TAIL-ONLY SURVIVOR")
+    pdf = build_minimal_pdf(b"VERA TAIL-ONLY SURVIVOR")
 
     out = Path(image_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -308,7 +308,7 @@ def make_metadata_only_survivor_image(
     algorithm: str | None = None,
 ) -> NegativeControlFixture:
     """Case 4: Data clusters wiped with real keystream; FAT16 boot/FAT/root metadata intact."""
-    pdf = build_minimal_pdf(b"SIH149 METADATA-ONLY SURVIVOR")
+    pdf = build_minimal_pdf(b"VERA METADATA-ONLY SURVIVOR")
     res = make_fat16_image_with_deleted_file(
         image_path,
         deleted_content=pdf,

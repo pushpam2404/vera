@@ -3,14 +3,14 @@ Windows setup: creates .venv, installs Python dependencies, and checks for
 the optional PhotoRec binary.
 
 Usage (from the project folder, in PowerShell):
-    powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\tools\setup_env.ps1
 
 pytsk3 ships as a prebuilt wheel with libtsk included, so no Sleuth Kit
 install is needed. python-magic is skipped on Windows (see requirements.txt).
 The Windows CI job runs this script, so it is exercised on every push.
 #>
 $ErrorActionPreference = 'Stop'
-Set-Location (Split-Path -Parent $PSScriptRoot)
+Set-Location (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 
 function Test-PythonCommand([string]$exe, [string[]]$prefix) {
     # Returns $true if the interpreter exists and is Python 3.10-3.13.

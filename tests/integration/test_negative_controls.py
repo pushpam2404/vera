@@ -75,7 +75,8 @@ def test_encrypted_residue_fools_entropy_but_fails_exact_keystream(tmp_path: Pat
     assert len(exact_res.failures) == exact_res.samples_checked
 
     assert scan.check_performed is True
-    assert len(scan.candidates) == 0
+    assert scan.file_candidates == []
+    assert scan.erase_verdict == "clean"
 
 
 @pytest.mark.parametrize("fraction", [0.50, 0.10, 0.01, 0.001])
@@ -234,4 +235,5 @@ def test_clean_wiped_control_passes_all_three_methods(tmp_path: Path) -> None:
     assert m1.ok is True
     assert m2.ok is True and m2.coverage_upper_bound == 0.0
     assert scan.check_performed is True
-    assert len(scan.candidates) == 0
+    assert scan.file_candidates == []
+    assert scan.erase_verdict == "clean"

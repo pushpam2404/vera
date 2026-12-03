@@ -6,11 +6,33 @@ ledger, generated reports, and demo images stay out of the source tree
 """
 from __future__ import annotations
 
+import logging
 import os
+import shutil
+import stat
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+LEGACY_APP_DIR_NAME = "SIH149-SecureEraseRecovery"
+APP_DIR_NAME = "VERA"
+
+_logger = logging.getLogger(__name__)
+
+
+def _platform_app_data_root() -> Path:
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
+def legacy_base_dir() -> Path | None:
+    """Previous SIH149 app-data folder when running as a frozen bundle, else None."""
+    if not getattr(sys, "frozen", False):
+        return None
+    return _platform_app_data_root() / LEGACY_APP_DIR_NAME
 
 
 def _default_base_dir() -> Path:
@@ -19,13 +41,37 @@ def _default_base_dir() -> Path:
     own directory is a temporary extraction folder that is deleted on exit."""
     if not getattr(sys, "frozen", False):
         return PROJECT_ROOT
-    if sys.platform == "win32":
-        root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    elif sys.platform == "darwin":
-        root = Path.home() / "Library" / "Application Support"
-    else:
-        root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return root / "SIH149-SecureEraseRecovery"
+    return _platform_app_data_root() / APP_DIR_NAME
+
+
+def _enforce_private_permissions(root: Path) -> None:
+    """Best-effort 0600 on migrated key/blob fallback files."""
+    for pattern in ("*.key", "*.blob"):
+        for path in root.rglob(pattern):
+            try:
+                os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+            except OSError:
+                pass
+
+
+def migrate_legacy_data_dir(
+    old_base: Path | None = None,
+    new_base: Path | None = None,
+) -> bool:
+    """Copy the legacy app-data directory to the VERA location once if missing.
+
+    Never moves or deletes the legacy directory. Returns True if copied.
+    """
+    src = old_base if old_base is not None else legacy_base_dir()
+    dst = new_base if new_base is not None else BASE_DIR
+    if src is None or src == dst:
+        return False
+    if dst.exists() or not src.exists():
+        return False
+    shutil.copytree(src, dst)
+    _enforce_private_permissions(dst)
+    _logger.info("Migrated legacy data directory from '%s' to '%s' (legacy copy kept)", src, dst)
+    return True
 
 
 BASE_DIR = _default_base_dir()

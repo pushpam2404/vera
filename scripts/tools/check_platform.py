@@ -1,8 +1,8 @@
 """Platform self-check: run on a real machine (or CI runner) to confirm the
 parts that unit tests can only simulate.
 
-    python -m scripts.check_platform            # enumeration + safety + fs detection
-    python -m scripts.check_platform --gui      # also build the main window headless
+    python -m scripts.tools.check_platform            # enumeration + safety + fs detection
+    python -m scripts.tools.check_platform --gui      # also build the main window headless
 
 Checks, and exits non-zero if any fails:
   1. The OS device backend enumerates at least one disk.
@@ -28,7 +28,7 @@ def main() -> int:
     if "--gui" in sys.argv:
         # Must happen before any app module is imported: settings read these at import time.
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        tmp = tempfile.mkdtemp(prefix="sih149_gui_")
+        tmp = tempfile.mkdtemp(prefix="vera_gui_")
         os.environ["APP_DATA_DIR"] = tmp
         os.environ["APP_REPORTS_DIR"] = os.path.join(tmp, "reports")
         os.environ["APP_AUDIT_DB"] = os.path.join(tmp, "audit.sqlite3")

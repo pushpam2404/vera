@@ -1,8 +1,8 @@
-# Compliance Mapping & Claims Register
+# VERA Claims & Limitations Register
 
-This document states plainly what this tool does and does not claim. It
+This document states plainly what VERA (*Verified Erasure and Recovery Audit*) does and does not claim. It
 exists so the gap between "a standard's procedure is implemented" and
-"certified compliant" is never ambiguous to a user, judge, or auditor.
+"certified compliant" is never ambiguous to a user, reviewer, or auditor.
 
 **Ground rules we hold ourselves to:**
 - We say "implements the procedure of X", never "certified/compliant with X",
@@ -20,7 +20,7 @@ exists so the gap between "a standard's procedure is implemented" and
 | File eraser overwrites content, renames to a random name, clears extended attributes, then unlinks | Removal of every trace: journal entries, snapshots, filesystem free-space remnants, backups, cloud copies |
 | The audit log is hash-chained, MAC-tagged, and anchored by an Ed25519-signed head checkpoint; `verify_chain()` detects modified, stripped-tag, truncated, deleted, or reordered entries | That tampering is *impossible* or that the ratchet provides forward security — someone who can read the keystore or fallback key files can rebuild a valid chain and checkpoint |
 | Recovered files are SHA-256 hashed at recovery time | Formal forensic certification (ISO/IEC 27037, NIST CFTT), hardware write-blocker enforcement |
-| Certificates are *structured after* the BSA 2023 Section 63 certificate and signed with Ed25519 (`scripts/verify_certificate.py` verifies offline) | Legal admissibility, legal review, or PKI identity binding |
+| Certificates are *structured after* the BSA 2023 Section 63 certificate and signed with Ed25519 (`scripts/tools/verify_certificate.py` verifies offline) | Legal admissibility, legal review, or PKI identity binding |
 | Confidence score ranks candidates within one scan | That the score is a calibrated probability |
 
 ## NIST SP 800-88 Rev.1
@@ -104,7 +104,7 @@ general wipe method for two reasons:
 | Ed25519-signed head checkpoint (`checkpoint.py`) | Stores `{entry_count, head_hash, issued_at}` signed with Ed25519 outside SQLite (`keystore.py`); detects ledger truncation and strip-all-and-rewrite attacks, and travels inside exported certificates. Since 2026-12-03 a new checkpoint is only signed if the previous one still matches the ledger, so the next ordinary action can no longer re-sign over a truncation (before this fix it did, which hid the deletion; regression test `test_exporting_a_truncated_ledger_does_not_re_approve_it`) | Same-machine keystore/fallback caveat applies; once tampering is detected the checkpoint stops advancing, so the ledger stays reported as broken until a human investigates; a reinstall or new machine loses the local keystore checkpoint (the exported certificate copy survives). |
 | SQLite triggers blocking `UPDATE`/`DELETE` | Stops accidental edits and edits made through ordinary SQL | Anyone with file access can drop the triggers or edit the file directly. The chain + MAC + checkpoint checks detect tampering after the fact. |
 | Whole-ledger PDF/JSON export (`build_ledger_report`) | Exports every entry plus the `verify_chain()` result and checkpoint status; a broken chain is labelled BROKEN, never intact; the export logs itself after taking the snapshot | Same-machine software reporting on itself; not a third-party attestation |
-| Trusted timestamping (`timestamping.py`) | **Enabled by default** (`http://timestamp.digicert.com` with bundled `app/config/tsa/digicert_tsa_ca.pem`, DigiCert Trusted Root G4; overridable via `APP_TSA_URL` / `APP_TSA_CA_FILE`). Triggered automatically in the Audit Log GUI before generating a certificate (`AuditLedger.anchor_checkpoint()`). `get_timestamp_token()` validates HTTP `200`, `Content-Type: application/timestamp-reply`, PKIStatus `Granted`/`Granted with modifications`, and SHA-256 message imprint equality; `verify_timestamp_token()` verifies via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). **Verified live 2026-12-03** against `http://timestamp.digicert.com` and verified with `scripts/verify_certificate.py --ca-file app/config/tsa/digicert_tsa_ca.pem` (`scripts/tsa_live_check.py`). | Proves only that the checkpoint digest existed by the TSA-stated time, **not** who created it; requires network access at certificate generation time (falls back to `status="unavailable"` and "locally signed only" when offline or unreachable); local entry timestamps still come from the system clock. |
+| Trusted timestamping (`timestamping.py`) | **Enabled by default** (`http://timestamp.digicert.com` with bundled `app/config/tsa/digicert_tsa_ca.pem`, DigiCert Trusted Root G4; overridable via `APP_TSA_URL` / `APP_TSA_CA_FILE`). Triggered automatically in the Audit Log GUI before generating a certificate (`AuditLedger.anchor_checkpoint()`). `get_timestamp_token()` validates HTTP `200`, `Content-Type: application/timestamp-reply`, PKIStatus `Granted`/`Granted with modifications`, and SHA-256 message imprint equality; `verify_timestamp_token()` verifies via `openssl ts -verify -CAfile ...` (never accepts unverified/offline tokens). **Verified live 2026-12-03** against `http://timestamp.digicert.com` and verified with `scripts/tools/verify_certificate.py --ca-file app/config/tsa/digicert_tsa_ca.pem` (`scripts/experiments/tsa_live_check.py`). | Proves only that the checkpoint digest existed by the TSA-stated time, **not** who created it; requires network access at certificate generation time (falls back to `status="unavailable"` and "locally signed only" when offline or unreachable); local entry timestamps still come from the system clock. |
 
 "Blockchain & Cybersecurity" theme: this is a single-machine hash chain with
 a best-effort external RFC 3161 checkpoint anchor (enabled by default when
@@ -122,9 +122,9 @@ engines crash or are unavailable, the verdict is `not_performed`, never `clean`.
 Only file-recovery engines decide the verdict: `bulk_extractor` hits are logged
 as `pii_artifacts_found` but excluded, because its email/domain patterns match
 random bytes by chance (measured: false hits on every random-filled image of
-512 MiB and above; see `docs/preliminary_results.md` §5a). A `bulk_extractor`
+512 MiB and above; see [evaluation.md](evaluation.md)). A `bulk_extractor`
 non-zero exit is recorded as `crashed`, not as "ran, found nothing".
-When `image_before_scan=True` (and in `scripts/erase_study.py`), the target is
+When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software
 checking itself, not a third party.
@@ -171,14 +171,14 @@ embedded `limitations` list.
   `carve_png_bifragment_gap()`, which accepts a result only if every chunk
   CRC, the compressed image stream and scanline lengths validate. Other
   formats and files in three or more pieces are not reassembled. See
-  CLAUDE.md "Known gaps" for whether it is wired into the scan pipeline.
+  [methods.md](methods.md) for how `PngGapEngine` is wired into the scan pipeline.
 - Every candidate is SHA-256 hashed when recovered, and reports carry a
   "do not modify" notice.
 - The tool has **not** been validated against ISO/IEC 27037 or NIST CFTT.
   Those require process controls (write-blockers, custody procedures,
   examiner qualification) beyond a software tool.
 
-## Summary Against the Problem Statement
+## Summary Against Core Objectives
 
 | Requirement | Status |
 |---|---|

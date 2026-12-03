@@ -1,12 +1,12 @@
 """Generate single-column B&W-legible detection-threshold figure (SVG + PNG).
 
-Reads `comparison_results.json` produced by `scripts.compare_verification`
+Reads `comparison_results.json` produced by `scripts.experiments.compare_verification`
 (or runs `compare_verification` if `--input` is omitted) and writes:
   - `docs/figures/detection_threshold.svg`
   - `docs/figures/detection_threshold.png` (when PySide6 QtSvg is available)
 
 Usage:
-    .venv/bin/python -m scripts.plot_detection_threshold --input path/to/comparison_results.json
+    .venv/bin/python -m scripts.experiments.plot_detection_threshold --input path/to/comparison_results.json
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from scripts.compare_verification import run_comparison
+from scripts.experiments.compare_verification import run_comparison
 
 PARTIAL_CASES = (
     "partial_wipe_0_05pct",
@@ -439,7 +439,7 @@ def generate_figures(
     if input_json is not None:
         payload = json.loads(input_json.read_text(encoding="utf-8"))
     else:
-        with tempfile.TemporaryDirectory(prefix="sih149_plot_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="vera_plot_") as tmp:
             payload = run_comparison(Path(tmp), trials=200)
 
     svg_text = render_svg(payload)

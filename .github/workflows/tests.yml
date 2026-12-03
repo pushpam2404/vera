@@ -25,10 +25,10 @@ jobs:
           python-version: "3.12"
 
       # ---- Windows: exercise the same setup script users run ----
-      - name: Setup (Windows, scripts/setup_env.ps1)
+      - name: Setup (Windows, scripts/tools/setup_env.ps1)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\tools\setup_env.ps1
 
       # ---- Linux / macOS: system packages, then pip ----
       - name: System packages (Ubuntu)
@@ -63,15 +63,13 @@ jobs:
         run: .venv/bin/python .github/ci_report.py platform
 
   # Renders every page and dialog with each OS's real display system (not
-  # offscreen) and publishes the PNGs to the orphan branch ci-screenshots-<os>,
-  # so the UI can be compared across platforms without a GitHub login.
+  # offscreen) and uploads the PNGs as workflow artifacts so the UI can be
+  # inspected across platforms.
   screenshots:
     name: screenshots ${{ matrix.os }}
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -84,7 +82,7 @@ jobs:
       - name: Setup (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\tools\setup_env.ps1
       - name: Setup (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -98,20 +96,15 @@ jobs:
         run: python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
       - name: Render (Windows)
         if: runner.os == 'Windows'
-        run: .venv\Scripts\python.exe -m scripts.render_screenshots shots
+        run: .venv\Scripts\python.exe -m scripts.tools.render_screenshots shots
       - name: Render (Linux, X11 via Xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" .venv/bin/python -m scripts.render_screenshots shots
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" .venv/bin/python -m scripts.tools.render_screenshots shots
       - name: Render (macOS)
         if: runner.os == 'macOS'
-        run: .venv/bin/python -m scripts.render_screenshots shots
-      - name: Publish to branch ci-screenshots-${{ runner.os }}
-        shell: bash
-        run: |
-          cd shots
-          git init -q -b main
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add .
-          git commit -q -m "Screenshots for ${GITHUB_SHA::7} on ${RUNNER_OS}"
-          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:ci-screenshots-$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+        run: .venv/bin/python -m scripts.tools.render_screenshots shots
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: vera-screenshots-${{ matrix.os }}
+          path: shots/

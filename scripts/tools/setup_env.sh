@@ -30,7 +30,7 @@ elif [ "$OS" = "Linux" ]; then
         echo "Unknown package manager. Install testdisk and libmagic manually." >&2
     fi
 else
-    echo "Unsupported OS: $OS. On Windows, run: powershell -ExecutionPolicy Bypass -File scripts\\setup_env.ps1" >&2
+    echo "Unsupported OS: $OS. On Windows, run: powershell -ExecutionPolicy Bypass -File scripts\\tools\\setup_env.ps1" >&2
     exit 1
 fi
 

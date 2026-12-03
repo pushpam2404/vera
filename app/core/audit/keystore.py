@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import os
 import secrets
+import shutil
 import stat
 from pathlib import Path
 
@@ -26,7 +27,11 @@ from app.utils.logging_setup import get_logger
 
 logger = get_logger(__name__)
 
-_SERVICE_NAME = "SIH149-SecureEraseRecovery"
+_LEGACY_SERVICE_NAME = "SIH149-SecureEraseRecovery"
+_SERVICE_NAME = "VERA"
+
+KNOWN_SECRET_KEYS = ("hmac-ratchet-key", "ed25519-signing-seed")
+KNOWN_BLOB_KEYS = ("ledger-head-checkpoint",)
 
 # Set by get_or_create_secret() to record which backend served the most
 # recent call — surfaced via used_keystore() so callers (and docs/certs)
@@ -159,3 +164,72 @@ def get_blob(name: str) -> str | None:
     except OSError as file_exc:
         logger.warning("Failed to read fallback blob '%s': %s", name, file_exc)
     return None
+
+
+def _copy_fallback_file(old_path: Path, new_path: Path) -> bool:
+    """Copy a private fallback key/blob file if absent at destination, keeping mode 0600."""
+    if not old_path.is_file() or new_path.exists():
+        return False
+    new_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(old_path, new_path)
+    try:
+        os.chmod(new_path, stat.S_IRUSR | stat.S_IWUSR)
+    except OSError:
+        pass
+    return True
+
+
+def migrate_legacy_keystore(
+    old_data_dir: Path | None = None,
+    new_data_dir: Path | None = None,
+    *,
+    keyring_module=None,
+) -> list[str]:
+    """One-time, idempotent copy of secrets and blobs from legacy storage to VERA.
+
+    Copies from the legacy OS keyring service and/or legacy DATA_DIR fallback
+    files whenever the VERA target lacks an item. Never deletes old copies.
+    Returns identifiers of items copied during this call.
+    """
+    migrated: list[str] = []
+    all_items = KNOWN_SECRET_KEYS + KNOWN_BLOB_KEYS
+
+    try:
+        if keyring_module is not None:
+            kr = keyring_module
+        else:
+            import keyring as kr  # type: ignore[no-redef]
+            import keyring.errors  # noqa: F401
+        for item in all_items:
+            if kr.get_password(_SERVICE_NAME, item) is not None:
+                continue
+            legacy_val = kr.get_password(_LEGACY_SERVICE_NAME, item)
+            if legacy_val is not None:
+                kr.set_password(_SERVICE_NAME, item, legacy_val)
+                logger.info(
+                    "Migrated keystore item '%s' from '%s' to '%s' (legacy copy kept)",
+                    item,
+                    _LEGACY_SERVICE_NAME,
+                    _SERVICE_NAME,
+                )
+                migrated.append(f"keyring:{item}")
+    except Exception as exc:  # noqa: BLE001 - unavailable or locked keyring backend
+        logger.debug("Keyring migration skipped/unavailable (%s)", exc)
+
+    if old_data_dir is not None and new_data_dir is not None and old_data_dir != new_data_dir:
+        fallback_names = [f".{k}.key" for k in KNOWN_SECRET_KEYS] + [f".{b}.blob" for b in KNOWN_BLOB_KEYS]
+        for fname in fallback_names:
+            old_file = old_data_dir / fname
+            new_file = new_data_dir / fname
+            try:
+                if _copy_fallback_file(old_file, new_file):
+                    logger.info(
+                        "Migrated fallback keystore file '%s' to '%s' (mode 0600, legacy copy kept)",
+                        old_file,
+                        new_file,
+                    )
+                    migrated.append(f"fallback:{fname}")
+            except OSError as exc:
+                logger.warning("Failed to migrate fallback file '%s': %s", old_file, exc)
+
+    return migrated

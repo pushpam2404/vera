@@ -1,217 +1,236 @@
-# Integrated Secure Data Erasure & Advanced File Recovery Tool
+# VERA: Verified Erasure and Recovery Audit
 
-[![tests](https://github.com/pushpam2404/SIH_149/actions/workflows/tests.yml/badge.svg)](https://github.com/pushpam2404/SIH_149/actions/workflows/tests.yml)
+[![tests](https://github.com/pushpam2404/vera/actions/workflows/tests.yml/badge.svg)](https://github.com/pushpam2404/vera/actions/workflows/tests.yml)
+[![build](https://github.com/pushpam2404/vera/actions/workflows/build.yml/badge.svg)](https://github.com/pushpam2404/vera/actions/workflows/build.yml)
 
-SIH Problem Statement 26149 (NTRO) — one desktop app that combines secure
-drive/file erasure with forensic file carving and recovery. Every action is
-recorded in a tamper-evident, hash-chained audit log and exported as PDF/JSON
-reports. Runs on Windows, Linux and macOS.
+**VERA** (*Verified Erasure and Recovery Audit*) is a cross-platform PySide6
+desktop prototype that combines logical drive and file erasure, deterministic
+post-wipe read-back verification, multi-engine forensic file recovery, and a
+hash-chained audit ledger in one application. Erasure targets are restricted by
+a deny-list-first safety policy that blocks internal and system drives, and every
+erasure or recovery action is logged to an append-protected SQLite ledger
+backed by OS-keystore HMAC keys, an external Ed25519-signed head checkpoint,
+RFC 3161 timestamp anchoring (on by default; needs network), and BSA 2023
+Section 63-style JSON/PDF reports.
 
-**This is a hackathon prototype, not a certified product.** We've tried to
-state exactly what works, what doesn't, and what we haven't tested. See
-[What works and what doesn't](#what-works-and-what-doesnt) and
-[docs/compliance_mapping.md](docs/compliance_mapping.md).
+VERA began as Smart India Hackathon 2025 problem statement 26149 (NTRO). It
+cleared the college round and was continued beyond the hackathon as independent
+research.
 
-## The problem
+## Research Question and Contributions
 
-Investigators currently use one tool to destroy data and a different one to
-recover it, with no shared, verifiable record connecting the two. This tool
-puts both workflows behind one hash-chained audit log, so every erase and
-every recovery scan can be checked afterwards. It can also produce a
-certificate structured after India's BSA 2023 Section 63 electronic-evidence
-certificate.
+**Research question:** How can host-side software combine logical data
+destruction and forensic recovery auditing so that incomplete, simulated, or
+high-entropy-mimicking wipes are detected and recorded in a tamper-evident,
+independently verifiable log without overclaiming hardware-level destruction?
 
-![Drive Eraser page: device table with blocked system disks, wipe options, progress log](docs/screenshots/drive_eraser.png)
+Supported contributions (see [docs/claims.md](docs/claims.md) for exact claim
+boundaries):
 
-## Modules
+- **Deterministic keystream verification and capacity-aware sampling
+  (`app/core/erasure/`):** Random-pass overwrites stream from a recorded 32-byte
+  seed (`aes-ctr`, or `sha256-ctr` fallback) so `verify_pass()` compares bytes
+  exactly (`verification_mode="exact"`) rather than relying on Shannon entropy,
+  which mistakes un-wiped foreign ciphertext for a random wipe. Default
+  `capacity_aware` sampling enforces at most a 5% 95%-confidence finite-population
+  hypergeometric upper bound (`coverage.py`) and scales linearly at 1% up to
+  `131,072` blocks (`512 MiB` at 4 KiB) before transitioning to `sqrt(n)`
+  growth.
+- **Multi-engine recovery and post-erase verification (`app/core/recovery/`,
+  `post_erase_verification.py`):** Combines `pytsk3` (filesystem metadata),
+  `PhotoRec` (signature carving via `/cmd <image> search`), a pure-Python
+  streaming PNG bifragment gap carver (`PngGapEngine` with CRC-32 and `IDAT`
+  zlib validation), and `bulk_extractor` (PII/metadata extraction, excluded
+  from `erase_verdict` to avoid false-positive `DIRTY` verdicts on random
+  ciphertext). Non-simulation erases run post-erase recovery automatically and
+  record `clean`, `data_found`, or `not_performed`.
+- **Tamper-evident audit ledger and offline-verifiable certificates
+  (`app/core/audit/`):** Links entries via SHA-256 hash chaining, per-entry
+  ratcheted HMAC tags, SQLite `UPDATE`/`DELETE` triggers, an external
+  Ed25519-signed head checkpoint stored in the OS keystore (`keyring` service
+  `"VERA"`, with mode-0600 file fallback), and RFC 3161 TSA checkpoint
+  anchoring (on by default, requested when a certificate is generated) (`http://timestamp.digicert.com`). Exported JSON certificates embed
+  the Ed25519 public key and explicit machine-readable `limitations`.
+- **Deny-list-first target safety and filesystem warnings (`app/core/devices/`,
+  `fs_aware.py`):** Normalizes Windows (`Get-Disk`), Linux (`lsblk`), and macOS
+  (`diskutil`) metadata into one `DeviceInfo` model, blocks all system/internal
+  disks, defaults to simulation mode on scratch copies, and emits non-destructive
+  filesystem warnings (APFS/Btrfs/ReFS copy-on-write, NTFS resident MFT/VSS,
+  ext3/4 journals, FAT deleted directory names).
 
-1. **Secure Drive Eraser** — wipes disk images and external/removable drives
-   (the system drive is always blocked) using single-pass, NIST 800-88 Clear,
-   or DoD 5220.22-M overwrite, with sampled read-back verification after each
-   pass. Simulation mode is on by default.
-2. **Secure File & Folder Eraser** — overwrite, rename to a random name, clear
-   extended attributes, unlink; batch and folder support; filesystem-specific
-   warnings (APFS/ReFS/Btrfs copy-on-write, NTFS MFT and shadow copies, ext4
-   journal, FAT file names).
-3. **File Carving & Recovery** — pytsk3 (filesystem-aware), PhotoRec
-   (signature carving) and bulk_extractor (PII/metadata artifacts), with file
-   type classification (signature table, libmagic, Magika), a 0–100
-   confidence score, SHA-256 and fuzzy hashes, and cross-engine agreement.
-4. **Audit & Reporting** — SHA-256 hash chain with per-entry HMAC tags and
-   append-only database triggers, a chain verification button, PDF/JSON
-   reports, and JSON certificates.
+## Key Results
 
-## Platform support
+All timing and detection figures below were measured on **2026-12-03** on an
+**Apple M4** (`macOS 27.2.1`, 16 GiB RAM, internal SSD, Python 3.12.16) against
+disk-image files — not physical HDDs, SSDs, or USB flash drives. The only
+exceptions are the labelled *pre-fix* baselines (`43.06 s`, `50.36 MB/s`), which
+come from an earlier run dated in the evaluation doc. Full tables,
+methodology, and hardware caveats are in [docs/evaluation.md](docs/evaluation.md).
 
-Runs on Windows 10/11, Linux and macOS, with the same look on all three:
-the app draws its own theme, fonts, icons and file picker, so only the
-window's title bar differs.
+- **Exact keystream vs. sampled entropy (`compare_verification.py`, `2 GiB`,
+  `4 KiB` blocks):** On `encrypted_residue` (foreign `aes-ctr` ciphertext,
+  entropy ~8.0 bits/byte), sampled entropy (`M1`) and file recovery (`M3`)
+  both falsely report `CLEAN`, whereas exact keystream verification (`M2`,
+  sampled and full) detects `DIRTY` (`27.8 ms` sampled, `3.30 s` full).
+- **Skipping `shannon_entropy()` in `exact` mode:** On `2 GiB` (`524,288`
+  blocks), full read-back mean time drops from `43.06 s` (`50.36 MB/s`, pre-fix)
+  to **`2.83 s`** (**`765.09 MB/s`**), a **15.2×** speedup (`2.60 s` /
+  `824.6 MB/s` on `clean_control_wiped`). Under `capacity_aware` sampling
+  (`k = 2,622`), `M2 Exact Sampled` (`19.45 ms` mean) runs **9.5× faster**
+  than `M1 Sampled Entropy` (`183.81 ms` mean).
+- **Capacity-aware vs. legacy 512-block cap (`200` Monte Carlo trials):**
+  Replacing `legacy_capped` (`k = 512` at 2 GiB) with `capacity_aware`
+  (`k = 2,622` at 2 GiB) raises empirical partial-wipe detection from
+  `45.0%` to **`93.5%`** at `0.1%` dirty and from `26.5%` to **`74.5%`** at
+  `0.05%` dirty, while reducing `1 TB` random seeks ~43× relative to uncapped 1%
+  (`56,569` vs. `2,441,407` seeks; 95% upper bound `0.005%`).
+- **Disk-image benchmarks (`benchmark.py`, median of 3 runs):** `512 MB`
+  simulation-mode NIST 800-88 Clear finishes in **`0.42 s`** (`1,213 MB/s`) and
+  DoD 5220.22-M in **`1.11 s`** (`461 MB/s`); file erasure of `100 × 64 KB`
+  files takes **`0.04 s`**; recovery on a `128 MB` FAT image takes **`0.02 s`**
+  with `pytsk3` (`3/3` deleted plain-text recovered) and **`0.33 s`** with
+  `PhotoRec` (`0/3` on plain text, which lacks a file signature).
+- **Bulk Extractor blind spots:** On synthetic non-PII images at `512 MiB` and
+  `2 GiB`, `bulk_extractor 2.2.0` produced `5` regex matches on random AES-CTR
+  ciphertext (`encrypted_residue`) and `duplicates.txt` hits on repeated zero
+  pages, motivating `ScanSummary.erase_verdict` separation.
 
-| | Windows | Linux | macOS |
-|---|---|---|---|
-| Erase disk images, recover deleted files | yes | yes | yes |
-| System disk always blocked | yes | yes | yes |
-| Erase or scan a **physical** drive | untested | untested | untested |
-| Rights needed for a physical drive | Administrator | root (`sudo`) | root (`sudo`) |
-
-## What works and what doesn't
-
-Tested (automated tests on Windows, Linux and macOS):
-
-- Simulation-mode erase of disk images, with read-back verification.
-- The system drive is blocked from erasure (also checked by hand on real Windows, Linux and macOS machines).
-- File overwrite, rename, extended-attribute clear and unlink.
-- Byte-exact recovery of deleted files from FAT images through pytsk3.
-- Hash-chain tamper detection.
-
-Works, with caveats:
-
-- Erase verification reads a sample of blocks: 100% at 64 MB, 6% at 1 GB, 0.2% at 1 TB.
-- Overwriting does not guarantee physical erasure on SSDs, flash, APFS or other copy-on-write filesystems.
-- NIST 800-88 Purge (ATA Secure Erase / NVMe Sanitize) is implemented and gated to external/removable drives with a double confirmation. It is Linux only (hdparm / nvme-cli) and has not been run on physical hardware.
-- A post-erase recovery check (PhotoRec / pytsk3 against the just-wiped target) runs automatically on real erases. It is still our own software checking itself, through a different engine.
-- The audit HMAC key and the certificate signing key come from the OS keystore, with a private file as fallback. This is not a PKI, and whoever can read that key can forge a chain.
-- The log is tamper-evident: it detects edits and cannot prevent them.
-- Certificates are Ed25519-signed and not legally reviewed. No CA binds the key to an identity.
-- Confidence scores are uncalibrated heuristics.
-- Bifragment gap carving exists (`reassembly.py`) but is called with `attempt_gap_carving=False`.
-- Fuzzy hashes are skipped for files over 4 MiB, because pure-Python hashing is too slow.
-- bulk_extractor is untested (not installed on our dev machine or CI).
-
-Not done:
-
-- A recorded erase test on a physical drive, on any OS.
-- Partition-table recovery (TestDisk is not wired in).
-- Trusted (RFC 3161) timestamping in the app flow.
-- Recovery-rate measurement on a real forensic corpus.
-- A test showing a deleted file carved without filesystem metadata.
-- Windows code signing and an installer.
-
-## Benchmarks (Apple M4, disk images on internal SSD)
-
-Median of 3 runs, measured 2026-09-17 (macOS only):
-
-| Operation | Result |
-|---|---|
-| NIST 800-88 Clear, 512 MB image (incl. verification) | 1.2 s (first run: 2.2 s — see docs) |
-| DoD 5220.22-M, 512 MB image | 6.1 s (first run: 11.4 s) |
-| File eraser, 100 × 64 KB files | 0.05 s (was 23.4 s before per-volume caching) |
-| Recovery scan, 128 MB FAT image — pytsk3 | 0.02 s, deleted file recovered 3/3 |
-| Recovery scan, 128 MB FAT image — PhotoRec | 0.28 s, deleted text file recovered **0/3** (no signature to carve) |
-
-These measure software overhead on a fast internal SSD. A physical USB
-drive will be limited by its own write speed. Full tables, methodology and
-caveats: [docs/performance_evaluation.md](docs/performance_evaluation.md).
-
-## Setup
-
-You need Python 3.10–3.13 (3.12 recommended) and git.
-
-### Windows
-
-```powershell
-git clone https://github.com/pushpam2404/SIH_149.git
-cd SIH_149
-powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
-```
-
-The script creates `.venv` and installs the Python packages (pytsk3 comes
-as a prebuilt package, no Sleuth Kit install needed). **Optional:** for
-PhotoRec signature carving, download *TestDisk & PhotoRec* for Windows from
-[cgsecurity.org](https://www.cgsecurity.org/wiki/TestDisk_Download), unzip
-it, and add the folder containing `photorec_win.exe` to your PATH.
-
-### Linux
-
-```bash
-git clone https://github.com/pushpam2404/SIH_149.git
-cd SIH_149
-./scripts/setup_env.sh            # testdisk (PhotoRec), libmagic, Qt runtime libs (apt or dnf)
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-### macOS
-
-```bash
-git clone https://github.com/pushpam2404/SIH_149.git
-cd SIH_149
-./scripts/setup_env.sh            # testdisk (PhotoRec), libmagic, sleuthkit via Homebrew
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-
-## Run
-
-| | Command |
-|---|---|
-| Windows | `.venv\Scripts\python.exe -m app.main` |
-| Linux / macOS | `.venv/bin/python -m app.main` |
-
-The audit log and reports are stored in `data/` and `reports/` inside the
-project folder (a packaged build stores them in the user's app-data folder
-instead). To scan or erase a **physical** drive, start the app from an
-Administrator terminal (Windows) or with `sudo` (Linux/macOS); disk image
-files need no special rights.
-
-## See it working
-
-Follow **[docs/walkthrough.md](docs/walkthrough.md)** — a step-by-step,
-plain-English walkthrough of the whole app. You'll start it, tour every
-page, then do the core demo yourself: securely erase one photo, delete
-another the normal way, scan the disk, and see which one comes back.
-
-- **macOS:** the full erase-vs-recover exercise on a throwaway disk image.
-- **Windows / Linux:** a recovery demo with a practice image built from
-  your own photo (no admin rights needed), and the full exercise on a spare
-  USB stick.
-
-Developers: how the code is tested, and what isn't, is in
-[docs/validation_testing.md](docs/validation_testing.md).
-
-## Safety notes
-
-- Drive erasure defaults to **simulation mode**, which wipes a scratch copy of
-  a disk image. Simulation mode cannot target a real device.
-- Only disk images and drives the OS reports as external/removable can be
-  selected. The system drive never can. **Any external drive can be**, so
-  check the name and size before confirming.
-- On Windows, erasing a physical drive takes that disk **offline** for the
-  duration of the erase (Windows blocks raw writes to mounted volumes) and
-  brings it back online afterwards.
-- Firmware sanitize (ATA Secure Erase / NVMe Sanitize) really runs `hdparm` /
-  `nvme sanitize`, on Linux and only for external/removable drives, after a
-  confirmation. It has not been tried on physical hardware. Use a spare drive.
-
-## Documentation
-
-- [Walkthrough](docs/walkthrough.md) — start here: run the app and see erase vs. recover in action
-- [User manual](docs/user_manual.md)
-- [Technical documentation](docs/technical_documentation.md) — architecture, per-component status, platform matrix
-- [Validation & testing](docs/validation_testing.md) — what is and isn't tested
-- [Performance evaluation](docs/performance_evaluation.md) — measured benchmarks
-- [Compliance mapping](docs/compliance_mapping.md) — claims register
-
-Bundled third-party assets: Fira Sans / Fira Code fonts (SIL Open Font
-License, `app/gui/assets/fonts/OFL.txt`) and Lucide icons (ISC License,
-`app/gui/assets/icons/LUCIDE_LICENSE.txt`).
+![Detection probability vs. surviving unwiped fraction](docs/figures/detection_threshold.svg)
 
 ## Screenshots
 
-Rendered with `python -m scripts.render_screenshots` on macOS (dark theme, 1280x820 window).
+Rendered on macOS (dark theme, 1280×820 window) via
+`scripts/tools/render_screenshots.py`:
 
-| Dashboard | Recovery |
-|---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Recovery](docs/screenshots/recovery.png) |
+| Dashboard | Drive Eraser | Recovery |
+|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Drive Eraser](docs/screenshots/drive_eraser.png) | ![Recovery](docs/screenshots/recovery.png) |
 
-## Tests
+## Reproduce
 
-```bash
-QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest tests
+Run all commands from the repository root after setup:
+
+| Claim / Figure | Command | Output |
+|---|---|---|
+| Full automated suite (`201` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
+| Drive, file, and recovery benchmarks | `.venv/bin/python -m scripts.experiments.benchmark` | Markdown tables on stdout (`docs/evaluation.md` Part I) |
+| M1 / M2 / M3 comparison + 200-trial curves | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --trials 200 --out-dir ./study/compare` | `comparison_results.json` and `comparison_results.md` (`docs/evaluation.md` Part II) |
+| Detection-threshold figure (SVG + PNG) | `.venv/bin/python -m scripts.experiments.plot_detection_threshold --input ./study/compare/comparison_results.json` | `docs/figures/detection_threshold.svg` and `.png` |
+| Live RFC 3161 TSA anchor + offline check | `.venv/bin/python -m scripts.experiments.tsa_live_check` | Sends only SHA-256 digest to DigiCert TSA; verifies cert offline |
+| Offline certificate verification | `.venv/bin/python -m scripts.tools.verify_certificate path/to/cert.json --ca-file app/config/tsa/digicert_tsa_ca.pem` | Verifies SHA-384 digest, Ed25519 signature, checkpoint, and TSA anchor |
+| Host platform & safety self-check | `.venv/bin/python -m scripts.tools.check_platform --gui` | Lists devices, confirms system disk `BLOCKED`, builds GUI offscreen |
+| Packaged executable + `--self-check` | `.venv/bin/pyinstaller vera.spec --clean --noconfirm && QT_QPA_PLATFORM=offscreen dist/VERA --self-check` | `dist/VERA` binary + module load and offscreen window report |
+
+## Project Status
+
+Labels: **Done and tested**, **Done, not tested on real hardware**, **Gap**, **Not done**.
+
+| Feature / Area | Status | Notes |
+|---|---|---|
+| Deny-list-first target safety & system-disk block | Done and tested | Unit-tested across mocked backends (`test_safety.py`, `test_backend_*.py`) and verified on CI VMs |
+| Simulation-mode drive erasure & exact keystream verification | Done and tested | Tested on disk images (`aes-ctr` / `sha256-ctr`, `capacity_aware` + `verify_fraction=1.0`) |
+| Secure file & folder erasure + filesystem warnings | Done and tested | Overwrite, rename, xattr clear, unlink, and warning detection tested; logical erasure only |
+| `pytsk3` + `PhotoRec` recovery & PNG bifragment gap carving (`PngGapEngine`) | Done and tested | Tested on synthetic FAT/FAT16 images and split PNGs; not benchmarked on DFRWS/CFReDS corpora |
+| Hash-chained audit ledger, HMAC, checkpoint & migration | Done and tested | Tamper/truncation detection and legacy `SIH149-SecureEraseRecovery` → `VERA` migration unit-tested |
+| PDF/JSON reports & Ed25519-signed Sec. 63-style certificates | Done and tested | Structure modelled on BSA 2023 Sec. 63; not legally reviewed |
+| Real USB wipe / recovery | Done, not tested on real hardware | real USB wipe/recovery: never tested (no physical USB run recorded on any OS) |
+| Windows PC / Linux desktop execution | Done, not tested on real hardware | real Windows PC / Linux desktop: only CI VMs (`windows-latest`, `ubuntu-latest` VMs + PyInstaller `--self-check`) |
+| Firmware Purge (Linux `hdparm` / `nvme sanitize`) | Done, not tested on real hardware | firmware purge: never run on hardware (unit-tested with mocked subprocesses only) |
+| Keystore-backed Ed25519 certificate signing | Done and tested | Offline-verifiable with `scripts/tools/verify_certificate.py` |
+| Binding the signing key to a person or organization (PKI) | Gap | signing: not a PKI (no CA binds the embedded public key to an operator or organization) |
+| RFC 3161 trusted timestamping (DigiCert default) | Done and tested | Verified live against DigiCert on 2026-12-03. Limits: needs network; proves time, not identity (falls back to `"locally signed only"` offline) |
+| Non-PNG bifragment gap carving | Not done | non-PNG bifragment carving: not supported (`carve_bifragment_gap()` returns `None` for non-PNGs) |
+| Partition-table recovery (`TestDiskEngine`) | Not done | TestDisk: not wired (`analyze_partitions()` exists but has no caller in the scan pipeline or GUI) |
+
+## Installation
+
+Python 3.10–3.13 (3.12 recommended) and `git` are required.
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/pushpam2404/vera.git
+cd vera
+powershell -ExecutionPolicy Bypass -File scripts\tools\setup_env.ps1
 ```
 
-109 tests, about five minutes on an M4 Mac (the erase and recovery tests write real image files). CI runs them on all three OSes.
+`pytsk3` installs as a prebuilt wheel with `libtsk` included. Optional: for
+PhotoRec carving on Windows, download *TestDisk & PhotoRec* from
+[cgsecurity.org](https://www.cgsecurity.org/wiki/TestDisk_Download) and add
+the folder containing `photorec_win.exe` to `PATH`.
+
+### Linux / macOS
+
+```bash
+git clone https://github.com/pushpam2404/vera.git
+cd vera
+./scripts/tools/setup_env.sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+## Quick Start
+
+```bash
+# Linux / macOS
+.venv/bin/python -m app.main
+
+# Windows
+.venv\Scripts\python.exe -m app.main
+```
+
+From source, runtime data and reports are written to `data/` and `reports/` in
+the repository root (packaged builds use the per-user app-data folder under
+`VERA` and copy legacy `SIH149-SecureEraseRecovery` state automatically on
+startup). Physical-drive access requires Administrator (Windows) or `sudo`
+(Linux/macOS); disk-image workflows need no elevated privileges. See
+[docs/user_guide.md](docs/user_guide.md) for the full GUI walkthrough and
+[docs/methods.md](docs/methods.md) for architecture details.
+
+## Project Layout
+
+```text
+app/
+  config/       Runtime settings, constants, legacy migration, DigiCert TSA CA PEM
+  core/
+    devices/    Cross-platform device enumeration and deny-list-first safety
+    erasure/    Standards (NIST Clear, DoD, single-pass), keystream verifier,
+                coverage bounds, fs_aware warnings, post-erase verification, firmware purge
+    recovery/   pytsk3, PhotoRec, PngGapEngine, bulk_extractor, classifier, confidence
+    audit/      Hash-chained SQLite ledger, HMAC ratchet, keystore, checkpoint, TSA, certs
+    reporting/  PDF (reportlab) and JSON report builders
+  gui/          PySide6 views, theme, non-native dialogs, QThread workers
+scripts/
+  experiments/  benchmark.py, compare_verification.py, erase_study.py,
+                plot_detection_threshold.py, tsa_live_check.py
+  tools/        setup_env.sh, setup_env.ps1, check_platform.py,
+                make_practice_image.py, render_screenshots.py, verify_certificate.py
+tests/          Unit, integration, and headless Qt GUI tests
+docs/           methods.md, evaluation.md, claims.md, user_guide.md, figures/, screenshots/
+vera.spec       PyInstaller spec producing dist/VERA
+```
+
+## Authors & Affiliation
+
+- **Pushpam Raj Satyarthi** — GITAM (Deemed to be University), Visakhapatnam
+- **N V Kasturi** — GITAM (Deemed to be University), Visakhapatnam
+
+## How to Cite
+
+See [CITATION.cff](CITATION.cff) or cite as:
+
+```bibtex
+@software{satyarthi2026vera,
+  author    = {Satyarthi, Pushpam Raj and Kasturi, N V},
+  title     = {{VERA: Verified Erasure and Recovery Audit}},
+  year      = {2026},
+  url       = {https://github.com/pushpam2404/vera},
+  note      = {GITAM (Deemed to be University), Visakhapatnam}
+}
+```
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Bundled third-party assets: Fira Sans / Fira Code
+fonts (SIL Open Font License, `app/gui/assets/fonts/OFL.txt`) and Lucide icons
+(ISC License, `app/gui/assets/icons/LUCIDE_LICENSE.txt`).
