@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
-from typing import BinaryIO
+from typing import BinaryIO, Callable
 
 from app.config.constants import (
     CHUNK_SIZE,
@@ -28,6 +28,8 @@ from app.core.erasure.coverage import compute_coverage_bound, required_samples_f
 from app.core.erasure.keystream import current_algorithm, keystream_with_algorithm
 from app.core.erasure.standards.base import FillMode
 from app.utils.entropy import DEFAULT_MIN_ENTROPY, is_constant_fill, shannon_entropy
+
+ProgressCallback = Callable[[int, int], None]  # (checked_blocks, total_blocks_to_check)
 
 
 @dataclass
@@ -218,6 +220,7 @@ def verify_pass(
     target_upper_bound: float | None = None,
     confidence: float = VERIFY_DEFAULT_CONFIDENCE,
     compute_entropy: bool = False,
+    progress_cb: ProgressCallback | None = None,
 ) -> VerificationResult:
     plan = resolve_sampling_plan(
         total_size,
@@ -250,7 +253,9 @@ def verify_pass(
         used_algo = None
 
     failures: list[SampleResult] = []
-    for offset in offsets:
+    total_to_check = len(offsets)
+    bytes_since_report = 0
+    for idx, offset in enumerate(offsets, start=1):
         file_obj.seek(offset)
         length = min(block_size, total_size - offset)
         data = file_obj.read(length)
@@ -258,47 +263,52 @@ def verify_pass(
         if len(data) != length:
             entropy = shannon_entropy(data) if (verification_mode == "entropy" or compute_entropy) else None
             failures.append(SampleResult(offset=offset, passed=False, entropy=entropy))
-            continue
+        else:
+            entropy: float | None = None
+            if fill == "zero":
+                passed = is_constant_fill(data, 0x00)
+            elif fill == "ones":
+                passed = is_constant_fill(data, 0xFF)
+            else:  # random
+                if seed is not None:
+                    try:
+                        expected, used_algo = keystream_with_algorithm(
+                            seed, offset, length, algorithm=expected_algorithm
+                        )
+                    except RuntimeError as exc:
+                        return VerificationResult(
+                            ok=False,
+                            fill_mode=fill,
+                            samples_checked=0,
+                            failures=failures,
+                            offsets_checked=offsets,
+                            seed_hex=seed_hex,
+                            keystream_algorithm=expected_algorithm,
+                            verification_mode="unavailable",
+                            error=str(exc),
+                            total_blocks=num_blocks,
+                            sampled_fraction=0.0,
+                            coverage_upper_bound=None,
+                            coverage_confidence=confidence,
+                            coverage_statement="Verification unavailable; no coverage bound computed.",
+                            sampling_policy=plan.policy,
+                            target_upper_bound=plan.target_upper_bound,
+                        )
+                    passed = data == expected
+                else:
+                    entropy = shannon_entropy(data)
+                    passed = entropy >= DEFAULT_MIN_ENTROPY
 
-        entropy: float | None = None
-        if fill == "zero":
-            passed = is_constant_fill(data, 0x00)
-        elif fill == "ones":
-            passed = is_constant_fill(data, 0xFF)
-        else:  # random
-            if seed is not None:
-                try:
-                    expected, used_algo = keystream_with_algorithm(
-                        seed, offset, length, algorithm=expected_algorithm
-                    )
-                except RuntimeError as exc:
-                    return VerificationResult(
-                        ok=False,
-                        fill_mode=fill,
-                        samples_checked=0,
-                        failures=failures,
-                        offsets_checked=offsets,
-                        seed_hex=seed_hex,
-                        keystream_algorithm=expected_algorithm,
-                        verification_mode="unavailable",
-                        error=str(exc),
-                        total_blocks=num_blocks,
-                        sampled_fraction=0.0,
-                        coverage_upper_bound=None,
-                        coverage_confidence=confidence,
-                        coverage_statement="Verification unavailable; no coverage bound computed.",
-                        sampling_policy=plan.policy,
-                        target_upper_bound=plan.target_upper_bound,
-                    )
-                passed = data == expected
-            else:
-                entropy = shannon_entropy(data)
-                passed = entropy >= DEFAULT_MIN_ENTROPY
+            if not passed:
+                if entropy is None and compute_entropy:
+                    entropy = shannon_entropy(data)
+                failures.append(SampleResult(offset=offset, passed=False, entropy=entropy))
 
-        if not passed:
-            if entropy is None and compute_entropy:
-                entropy = shannon_entropy(data)
-            failures.append(SampleResult(offset=offset, passed=False, entropy=entropy))
+        if progress_cb is not None:
+            bytes_since_report += length
+            if total_to_check <= 64 or bytes_since_report >= CHUNK_SIZE or idx == total_to_check:
+                progress_cb(idx, total_to_check)
+                bytes_since_report = 0
 
     samples_checked = len(offsets)
     sampled_fraction = (

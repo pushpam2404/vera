@@ -12,12 +12,14 @@ import hashlib
 import os
 import random
 import shutil
+import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from app.config.constants import ACTION_DRIVE_ERASE
+from app.config.constants import ACTION_DRIVE_ERASE, ACTION_DRIVE_ERASE_STARTED
 from app.config.settings import DATA_DIR
 from app.core.audit.ledger import AuditLedger
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
@@ -41,6 +43,44 @@ class SimulationModeMismatchError(Exception):
     """Raised when simulation-mode/target-type combination is unsafe or nonsensical."""
 
 
+class _EraseCancelled(Exception):
+    """Internal control-flow signal raised between chunks/blocks when cancel_event is set."""
+
+    def __init__(self, phase: str, bytes_written: int, total_bytes: int) -> None:
+        self.phase = phase
+        self.bytes_written = bytes_written
+        self.total_bytes = total_bytes
+        super().__init__(
+            f"erase cancelled before completion ({phase}, {bytes_written} of {total_bytes} written)"
+        )
+
+
+class _PercentThrottle:
+    """Forwards (label, done, total) progress only when crossing a new whole percent,
+    always emitting the first update and the final (100%) update."""
+
+    def __init__(self, cb: ProgressCallback | None) -> None:
+        self._cb = cb
+        self._last_pct: int | None = None
+        self._final_emitted = False
+
+    def __call__(self, label: str, done: int, total: int) -> None:
+        if self._cb is None:
+            return
+        if total <= 0:
+            pct = 100
+            is_final = True
+        else:
+            pct = min(100, max(0, (done * 100) // total))
+            is_final = done >= total
+
+        if self._last_pct is None or pct > self._last_pct or (is_final and not self._final_emitted):
+            self._last_pct = pct
+            if is_final:
+                self._final_emitted = True
+            self._cb(label, done, total)
+
+
 @dataclass
 class DriveEraseResult:
     ok: bool
@@ -52,6 +92,7 @@ class DriveEraseResult:
     error: str | None = None
     audit_entry_id: int | None = None
     prepare_actions: list[str] = field(default_factory=list)
+    cancelled: bool = False
 
 
 def _flush_and_drop_cache(file_obj) -> None:
@@ -90,6 +131,7 @@ def run_drive_erase(
     sampling_policy: str | None = None,
     target_upper_bound: float | None = None,
     random_seed: bytes | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> DriveEraseResult:
     if random_seed is not None and not random_seed:
         raise ValueError("random_seed must not be empty")
@@ -108,6 +150,21 @@ def run_drive_erase(
 
     standard: WipeStandard = get_standard(standard_id)
     dev_fingerprint = fingerprint(info)
+    target_label = f"{info.display_name} ({dev_fingerprint})"
+    started_at = datetime.now(timezone.utc).isoformat()
+    erase_t0 = time.monotonic()
+
+    started_entry = ledger.append_entry(
+        action=ACTION_DRIVE_ERASE_STARTED,
+        target=target_label,
+        payload={
+            "standard": standard.id,
+            "simulation_mode": simulation_mode,
+            "size_bytes": info.size_bytes,
+            "target_path": info.path,
+            "started_at": started_at,
+        },
+    )
 
     prepare_actions: list[str] = []
     if not info.is_disk_image and not simulation_mode:
@@ -126,12 +183,16 @@ def run_drive_erase(
         logger.info("simulation mode: wiping scratch copy %s (original untouched)", effective_path)
 
     pass_results: list[VerificationResult] = []
+    pass_timings: list[tuple[float, float]] = []
     error: str | None = None
+    cancelled = False
     try:
         raw_context = open(effective_path, "r+b") if info.is_disk_image else backend.open_raw(info, "r+b")
         with raw_context as f:
             random_pass_idx = 0
             for wipe_pass in standard.passes:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _EraseCancelled(wipe_pass.label, 0, info.size_bytes)
                 if wipe_pass.fill == "random":
                     if random_seed is not None:
                         pass_seed = (
@@ -148,20 +209,59 @@ def run_drive_erase(
                 else:
                     pass_seed = None
                 f.seek(0)
+                write_t0 = time.monotonic()
+                bytes_written_in_pass = 0
+                write_throttle = _PercentThrottle(progress_cb)
+
+                def _on_write_progress(
+                    written: int,
+                    total: int,
+                    label: str = wipe_pass.label,
+                    throttle: _PercentThrottle = write_throttle,
+                ) -> None:
+                    nonlocal bytes_written_in_pass
+                    bytes_written_in_pass = written
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written, total)
+                    throttle(label, written, total)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written, total)
+
                 algo = write_pass(
                     f,
                     info.size_bytes,
                     wipe_pass.fill,
                     progress_cb=(
-                        (lambda written, total, label=wipe_pass.label: progress_cb(label, written, total))
-                        if progress_cb
-                        else None
+                        _on_write_progress if (progress_cb is not None or cancel_event is not None) else None
                     ),
                     seed=pass_seed,
                 )
+                bytes_written_in_pass = info.size_bytes
                 _flush_and_drop_cache(f)
+                write_s = round(time.monotonic() - write_t0, 1)
+
+                verify_label = f"verify {wipe_pass.label}"
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _EraseCancelled(verify_label, bytes_written_in_pass, info.size_bytes)
+
                 f.seek(0)
                 pass_rng = random.Random(int.from_bytes(os.urandom(8), "big"))
+                verify_t0 = time.monotonic()
+                verify_throttle = _PercentThrottle(progress_cb)
+
+                def _on_verify_progress(
+                    checked: int,
+                    total: int,
+                    label: str = verify_label,
+                    throttle: _PercentThrottle = verify_throttle,
+                    written_bytes: int = bytes_written_in_pass,
+                ) -> None:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written_bytes, info.size_bytes)
+                    throttle(label, checked, total)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written_bytes, info.size_bytes)
+
                 verification = verify_pass(
                     f,
                     info.size_bytes,
@@ -172,12 +272,20 @@ def run_drive_erase(
                     verify_fraction=verify_fraction,
                     sampling_policy=sampling_policy,
                     target_upper_bound=target_upper_bound,
+                    progress_cb=(
+                        _on_verify_progress if (progress_cb is not None or cancel_event is not None) else None
+                    ),
                 )
+                verify_s = round(time.monotonic() - verify_t0, 1)
                 pass_results.append(verification)
+                pass_timings.append((write_s, verify_s))
                 if not verification.ok:
                     detail = f": {verification.error}" if verification.error else ""
                     error = f"verification failed for pass {wipe_pass.label!r}{detail}"
                     break
+    except _EraseCancelled as exc:
+        cancelled = True
+        error = str(exc)
     except PermissionError as exc:
         error = (
             f"permission denied during erasure: {exc}. Raw device writes need elevated rights "
@@ -186,20 +294,27 @@ def run_drive_erase(
     except OSError as exc:
         error = f"I/O error during erasure: {exc}"
 
+    finished_at = datetime.now(timezone.utc).isoformat()
+    duration_s = round(time.monotonic() - erase_t0, 1)
     ok = error is None
+    result_label = "CANCELLED" if cancelled else ("PASS" if ok else "FAIL")
 
     effective_policy = pass_results[0].sampling_policy if pass_results else (sampling_policy or "capacity_aware")
     effective_target_bound = pass_results[0].target_upper_bound if pass_results else target_upper_bound
 
     persisted = ledger.append_entry(
         action=ACTION_DRIVE_ERASE,
-        target=f"{info.display_name} ({dev_fingerprint})",
+        target=target_label,
         payload={
             "standard": standard.id,
             "standard_reference": standard.reference,
             "simulation_mode": simulation_mode,
             "effective_target_path": effective_path,
             "size_bytes": info.size_bytes,
+            "started_entry_id": started_entry.entry_id,
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "duration_s": duration_s,
             "verify_fraction": verify_fraction,
             "sampling_policy": effective_policy,
             "target_upper_bound": effective_target_bound,
@@ -221,10 +336,12 @@ def run_drive_erase(
                     "coverage_upper_bound": r.coverage_upper_bound,
                     "coverage_confidence": r.coverage_confidence,
                     "coverage_statement": r.coverage_statement,
+                    "write_s": write_s,
+                    "verify_s": verify_s,
                 }
-                for r in pass_results
+                for r, (write_s, verify_s) in zip(pass_results, pass_timings, strict=True)
             ],
-            "result": "PASS" if ok else "FAIL",
+            "result": result_label,
             "error": error,
         },
     )
@@ -239,4 +356,5 @@ def run_drive_erase(
         error=error,
         audit_entry_id=persisted.entry_id,
         prepare_actions=prepare_actions,
+        cancelled=cancelled,
     )

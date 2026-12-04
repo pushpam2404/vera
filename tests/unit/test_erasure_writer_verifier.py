@@ -213,3 +213,54 @@ def test_exact_and_constant_modes_skip_entropy_unless_opted_in(tmp_path, monkeyp
         )
         assert not res_fail_optin.ok and calls == 16
         assert res_fail_optin.failures[0].entropy == 0.0
+
+
+def test_verify_pass_reports_increasing_progress_counts(tmp_path):
+    path = tmp_path / "progress.bin"
+    size = 512 * 1024
+    path.write_bytes(b"\x00" * size)
+
+    updates: list[tuple[int, int]] = []
+    with open(path, "rb") as f:
+        res_with_cb = verify_pass(
+            f,
+            size,
+            "zero",
+            block_size=64 * 1024,
+            verify_fraction=1.0,
+            progress_cb=lambda checked, total: updates.append((checked, total)),
+        )
+    with open(path, "rb") as f:
+        res_without_cb = verify_pass(f, size, "zero", block_size=64 * 1024, verify_fraction=1.0)
+
+    assert res_with_cb == res_without_cb
+    assert len(updates) == 8
+    assert [u[0] for u in updates] == list(range(1, 9))
+    assert all(u[1] == 8 for u in updates)
+
+
+def test_verify_pass_throttles_progress_on_small_blocks(tmp_path):
+    path = tmp_path / "throttled.bin"
+    size = 8 * 1024 * 1024
+    with open(path, "wb") as f:
+        f.truncate(size)
+
+    updates: list[tuple[int, int]] = []
+    with open(path, "rb") as f:
+        res = verify_pass(
+            f,
+            size,
+            "zero",
+            block_size=4096,
+            verify_fraction=1.0,
+            progress_cb=lambda checked, total: updates.append((checked, total)),
+        )
+
+    assert res.ok
+    assert res.samples_checked == 2048
+    # Throttled to ~1 update per 4 MiB chunk rather than 2048 calls.
+    assert 2 <= len(updates) <= 4
+    checked_counts = [u[0] for u in updates]
+    assert checked_counts == sorted(checked_counts)
+    assert len(set(checked_counts)) == len(checked_counts)
+    assert updates[-1] == (2048, 2048)

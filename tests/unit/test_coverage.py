@@ -151,7 +151,9 @@ def test_verification_result_and_report_and_certificate_surface_coverage(tmp_pat
             "Clear",
             cert_path,
         )
-        pass_cert = cert["certificate"]["audit_trail"][0]["passes"][0]
+        erase_trail = [t for t in cert["certificate"]["audit_trail"] if t["action"] == "drive_erase"]
+        assert len(erase_trail) == 1
+        pass_cert = erase_trail[0]["passes"][0]
         assert pass_cert["sampled_fraction"] == 1.0
         assert pass_cert["coverage_upper_bound"] == 0.0
         assert pass_cert["sampling_policy"] == VERIFY_POLICY_FULL

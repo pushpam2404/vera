@@ -41,9 +41,14 @@ def test_simulation_mode_wipes_a_copy_and_leaves_original_untouched(tmp_path):
     scratch_bytes = open(result.effective_target_path, "rb").read()
     assert scratch_bytes == b"\x00" * len(scratch_bytes)
 
+    from app.config.constants import ACTION_DRIVE_ERASE, ACTION_DRIVE_ERASE_STARTED
+
     entries = ledger.get_entries()
-    assert len(entries) == 1
-    assert entries[0].payload["result"] == "PASS"
+    assert len(entries) == 2
+    assert entries[0].action == ACTION_DRIVE_ERASE_STARTED
+    assert entries[1].action == ACTION_DRIVE_ERASE
+    assert entries[1].payload["result"] == "PASS"
+    assert entries[1].payload["started_entry_id"] == entries[0].entry_id
 
     report = build_drive_erase_report(result, info)
     assert "SIMULATION MODE" in (report.notice or "")

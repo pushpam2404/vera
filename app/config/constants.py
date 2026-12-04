@@ -37,6 +37,7 @@ ALL_STANDARDS = (
 
 # Audit action names — kept as constants so ledger entries stay consistent.
 ACTION_DRIVE_ERASE = "drive_erase"
+ACTION_DRIVE_ERASE_STARTED = "drive_erase_started"
 ACTION_FILE_ERASE = "file_erase"
 ACTION_RECOVERY_SCAN = "recovery_scan"
 ACTION_POST_ERASE_VERIFICATION = "post_erase_verification"
