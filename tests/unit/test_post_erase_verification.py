@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -315,3 +316,321 @@ def test_missing_audit_entry_id_is_not_guessed_from_target_string(tmp_path: Path
         assert pev.payload["erase_entry_link_status"] == "missing"
     finally:
         ledger.close()
+
+
+def test_verdict_incomplete_when_file_engine_crashes_with_zero_candidates(tmp_path: Path) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    image_path = tmp_path / "incomplete.img"
+    image_path.write_bytes(b"\x00" * (256 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+
+    try:
+        summary = ScanSummary(
+            source_path=str(image_path),
+            candidates=[],
+            engines_used=["pytsk3", "png_gap_carver"],
+            engines_unavailable=[],
+            engine_runs=[
+                EngineRun("pytsk3", "ran", 0),
+                EngineRun("photorec", "crashed", 0, "timed out"),
+                EngineRun("png_gap_carver", "ran", 0),
+            ],
+        )
+        assert summary.erase_verdict == "incomplete"
+
+        with patch("app.core.erasure.post_erase_verification.run_recovery_scan", return_value=summary):
+            result = run_verified_drive_erase(
+                info=info,
+                backend=get_backend(),
+                standard_id="single_pass_zero",
+                ledger=ledger,
+                simulation_mode=False,
+                user_confirmed=True,
+            )
+
+        assert result.verdict == "incomplete"
+        pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+        assert pev.payload["verdict"] == "incomplete"
+        assert pev.payload["engines_crashed"] == ["photorec"]
+    finally:
+        ledger.close()
+
+
+def test_verdict_clean_when_file_engine_unavailable_with_zero_candidates(tmp_path: Path) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    summary = ScanSummary(
+        source_path=str(tmp_path / "clean.img"),
+        candidates=[],
+        engines_used=["pytsk3", "png_gap_carver"],
+        engines_unavailable=["photorec"],
+        engine_runs=[
+            EngineRun("pytsk3", "ran", 0),
+            EngineRun("photorec", "unavailable", 0),
+            EngineRun("png_gap_carver", "ran", 0),
+        ],
+    )
+    assert summary.erase_verdict == "clean"
+
+
+def test_verdict_data_found_wins_over_crashed_engine(tmp_path: Path) -> None:
+    from app.core.recovery.engine_base import RecoveredFileCandidate
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    cand = RecoveredFileCandidate("pytsk3", str(tmp_path / "secret.txt"), "secret.txt", 128)
+    summary = ScanSummary(
+        source_path=str(tmp_path / "dirty.img"),
+        candidates=[cand],
+        engines_used=["pytsk3"],
+        engines_unavailable=[],
+        engine_runs=[
+            EngineRun("pytsk3", "ran", 1),
+            EngineRun("photorec", "crashed", 0, "timed out"),
+        ],
+    )
+    assert summary.erase_verdict == "data_found"
+
+
+def test_verdict_clean_when_only_bulk_extractor_crashes(tmp_path: Path) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    summary = ScanSummary(
+        source_path=str(tmp_path / "clean_be_crash.img"),
+        candidates=[],
+        engines_used=["pytsk3"],
+        engines_unavailable=[],
+        engine_runs=[
+            EngineRun("pytsk3", "ran", 0),
+            EngineRun("bulk_extractor", "crashed", 0, "boom"),
+        ],
+    )
+    assert summary.erase_verdict == "clean"
+    assert summary.engines_crashed == ["bulk_extractor"]
+
+
+def test_image_before_scan_deletes_image_when_keep_image_false(tmp_path: Path) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    image_path = tmp_path / "target.img"
+    make_fat16_image_with_deleted_file(str(image_path))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+    imaged_dir = tmp_path / "imaged"
+
+    def _fake_scan(*, source_path: str, output_dir: str, ledger: AuditLedger, **kwargs) -> ScanSummary:
+        # Image must still exist on disk while run_recovery_scan runs.
+        assert Path(source_path).is_file()
+        return ScanSummary(
+            source_path=source_path,
+            candidates=[],
+            engines_used=["pytsk3"],
+            engines_unavailable=[],
+            engine_runs=[EngineRun("pytsk3", "ran", 0)],
+        )
+
+    try:
+        with patch("app.core.erasure.post_erase_verification.run_recovery_scan", side_effect=_fake_scan):
+            result = run_verified_drive_erase(
+                info=info,
+                backend=get_backend(),
+                standard_id="single_pass_zero",
+                ledger=ledger,
+                simulation_mode=False,
+                user_confirmed=True,
+                image_before_scan=True,
+                image_dir=imaged_dir,
+                keep_image=False,
+            )
+
+        assert result.scan_source == "image"
+        assert result.scanned_image_path is not None
+        assert not Path(result.scanned_image_path).exists()
+        assert result.scanned_image_deleted is True
+        assert result.scanned_image_sha256 and len(result.scanned_image_sha256) == 64
+
+        pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+        assert pev.payload["scan_source"] == "image"
+        assert pev.payload["scanned_image_sha256"] == result.scanned_image_sha256
+        assert pev.payload["scanned_image_deleted"] is True
+    finally:
+        ledger.close()
+
+
+def test_image_before_scan_low_disk_falls_back_to_device_scan(tmp_path: Path) -> None:
+    import shutil
+    from collections import namedtuple
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    image_path = tmp_path / "low_disk.img"
+    image_path.write_bytes(b"\x00" * (512 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+    DiskUsage = namedtuple("DiskUsage", ["total", "used", "free"])
+    messages: list[str] = []
+
+    def _fake_scan(*, source_path: str, output_dir: str, ledger: AuditLedger, **kwargs) -> ScanSummary:
+        assert source_path == str(image_path)
+        return ScanSummary(
+            source_path=source_path,
+            candidates=[],
+            engines_used=["pytsk3"],
+            engines_unavailable=[],
+            engine_runs=[EngineRun("pytsk3", "ran", 0)],
+        )
+
+    try:
+        with (
+            patch(
+                "app.core.erasure.post_erase_verification.shutil.disk_usage",
+                return_value=DiskUsage(total=10**10, used=10**10 - 1024, free=1024),
+            ),
+            patch("app.core.erasure.post_erase_verification.image_device_to_file") as mock_image,
+            patch("app.core.erasure.post_erase_verification.run_recovery_scan", side_effect=_fake_scan),
+        ):
+            result = run_verified_drive_erase(
+                info=info,
+                backend=get_backend(),
+                standard_id="single_pass_zero",
+                ledger=ledger,
+                simulation_mode=False,
+                user_confirmed=True,
+                progress_cb=lambda *args: messages.append(" ".join(str(a) for a in args)),
+                image_before_scan=True,
+                image_dir=tmp_path / "imaged",
+            )
+
+        mock_image.assert_not_called()
+        assert any("Not enough free disk space to image the drive" in m for m in messages)
+        assert result.scan_source == "device"
+        assert result.scanned_image_path is None
+        assert result.scanned_image_deleted is False
+
+        pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+        assert pev.payload["scan_source"] == "device"
+        assert "imaging_skipped_reason" in pev.payload
+        assert "scanned_image_sha256" not in pev.payload
+    finally:
+        ledger.close()
+
+
+def test_image_device_to_file_emits_progress_messages(tmp_path: Path, monkeypatch) -> None:
+    from app.core.erasure import post_erase_verification as pev_mod
+
+    src = tmp_path / "src.img"
+    dst = tmp_path / "dst.img"
+    src.write_bytes(b"\x55" * (2 * 1024 * 1024))
+    messages: list[str] = []
+
+    monkeypatch.setattr(pev_mod, "_IMAGING_PROGRESS_STEP_BYTES", 512 * 1024)
+    monkeypatch.setattr(pev_mod, "CHUNK_SIZE", 256 * 1024)
+    monkeypatch.setattr(pev_mod.shutil, "which", lambda _name: None)
+
+    out_path, sha = pev_mod.image_device_to_file(
+        str(src),
+        dst,
+        src.stat().st_size,
+        progress_cb=messages.append,
+    )
+    assert out_path == dst
+    assert len(sha) == 64
+    assert any(m.startswith("imaging ") and m.endswith("/2 MiB") for m in messages)
+
+
+def test_verified_erase_skips_scan_when_cancelled_during_erase(tmp_path: Path) -> None:
+    image_path = tmp_path / "cancel_erase.img"
+    image_path.write_bytes(b"\xAA" * (8 * 1024 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+    cancel_event = threading.Event()
+
+    def _on_progress(*args) -> None:
+        if args and str(args[0]) == "zero-fill":
+            cancel_event.set()
+
+    try:
+        with patch("app.core.erasure.post_erase_verification.run_recovery_scan") as mock_scan:
+            result = run_verified_drive_erase(
+                info=info,
+                backend=get_backend(),
+                standard_id="single_pass_zero",
+                ledger=ledger,
+                simulation_mode=False,
+                user_confirmed=True,
+                progress_cb=_on_progress,
+                cancel_event=cancel_event,
+            )
+
+        mock_scan.assert_not_called()
+        assert result.erase.ok is False
+        assert result.erase.cancelled is True
+        assert result.recovery_check is None
+        assert result.check_performed is False
+        assert result.verdict == "not_performed"
+
+        entries = ledger.get_entries()
+        assert [e.action for e in entries] == ["drive_erase_started", "drive_erase"]
+        assert entries[1].payload["result"] == "CANCELLED"
+    finally:
+        ledger.close()
+
+
+def test_recovery_scan_cancel_between_engines_records_skipped_and_incomplete(tmp_path: Path) -> None:
+    from app.core.recovery.engine_base import RecoveryEngine
+    from app.core.recovery.scan_service import run_recovery_scan
+
+    cancel_event = threading.Event()
+    calls: list[str] = []
+
+    class _CancellingEngine(RecoveryEngine):
+        name = "pytsk3"
+
+        def is_available(self) -> bool:
+            return True
+
+        def scan(self, source_path: str, output_dir: str):
+            calls.append(self.name)
+            cancel_event.set()
+            return []
+
+    class _NeverCalledEngine(RecoveryEngine):
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def is_available(self) -> bool:
+            return True
+
+        def scan(self, source_path: str, output_dir: str):
+            calls.append(self.name)
+            return []
+
+    ledger = AuditLedger(tmp_path / "scan_cancel.sqlite3", hmac_key=b"test-only-fixed-key")
+    try:
+        summary = run_recovery_scan(
+            source_path=str(tmp_path / "img.img"),
+            output_dir=str(tmp_path / "out"),
+            ledger=ledger,
+            engines=[
+                _CancellingEngine(),
+                _NeverCalledEngine("photorec"),
+                _NeverCalledEngine("png_gap_carver"),
+                _NeverCalledEngine("bulk_extractor"),
+            ],
+            cancel_event=cancel_event,
+        )
+    finally:
+        ledger.close()
+
+    assert calls == ["pytsk3"]
+    assert summary.check_performed is True
+    assert summary.file_check_performed is True
+    assert summary.engines_used == ["pytsk3"]
+    assert summary.engines_skipped == ["photorec", "png_gap_carver", "bulk_extractor"]
+    assert [(r.name, r.status) for r in summary.engine_runs] == [
+        ("pytsk3", "ran"),
+        ("photorec", "skipped"),
+        ("png_gap_carver", "skipped"),
+        ("bulk_extractor", "skipped"),
+    ]
+    assert summary.erase_verdict == "incomplete"

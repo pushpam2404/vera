@@ -9,6 +9,7 @@ from pathlib import Path
 from app.config.constants import ACTION_FIRMWARE_SANITIZE, ACTION_POST_ERASE_VERIFICATION
 from app.core.audit.ledger import AuditLedger
 from app.core.audit.signing import CertificateSigner
+from app.core.recovery.scan_service import ScanSummary
 
 _BASE_LIMITATIONS_COMMON = [
     "Structure is modelled on the BSA 2023 Section 63 certificate (custodian + "
@@ -103,8 +104,16 @@ class CertificateGenerator:
                 item["verdict"] = e.payload.get("verdict", "unknown")
                 item["check_performed"] = e.payload.get("check_performed")
                 item["engine_runs"] = e.payload.get("engine_runs")
-                if "scanned_image_sha256" in e.payload:
-                    item["scanned_image_sha256"] = e.payload.get("scanned_image_sha256")
+                for optional_key in (
+                    "engines_crashed",
+                    "engines_skipped",
+                    "scan_source",
+                    "imaging_skipped_reason",
+                    "scanned_image_sha256",
+                    "scanned_image_deleted",
+                ):
+                    if optional_key in e.payload:
+                        item[optional_key] = e.payload.get(optional_key)
             if e.action == ACTION_FIRMWARE_SANITIZE:
                 item["method"] = e.payload.get("method")
                 item["sanitize_log"] = e.payload.get("sanitize_log")
@@ -208,6 +217,39 @@ class CertificateGenerator:
             limitations.append(
                 "Post-erase recovery verification could not be performed (no recovery "
                 "engine completed successfully); zero candidates is not evidence of erasure."
+            )
+
+        incomplete_entries = [
+            e
+            for e in device_entries
+            if e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "incomplete"
+        ]
+        if incomplete_entries:
+            crashed_names: list[str] = []
+            for e in incomplete_entries:
+                names = [
+                    r.get("name")
+                    for r in (e.payload.get("engine_runs") or [])
+                    if isinstance(r, dict)
+                    and r.get("status") in ("crashed", "skipped")
+                    and r.get("name") not in ScanSummary._NON_VERDICT_ENGINES
+                ]
+                if not names:
+                    names = [
+                        n
+                        for n in (
+                            list(e.payload.get("engines_crashed") or [])
+                            + list(e.payload.get("engines_skipped") or [])
+                        )
+                        if n not in ScanSummary._NON_VERDICT_ENGINES
+                    ]
+                for n in names:
+                    if n and n not in crashed_names:
+                        crashed_names.append(n)
+            engine_list = ", ".join(crashed_names) if crashed_names else "one or more recovery engines"
+            limitations.append(
+                f"Post-erase check incomplete: {engine_list} did not finish; "
+                "zero candidates from remaining engines is not evidence of a clean wipe across all engines."
             )
 
         if not self._signer.available:

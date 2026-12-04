@@ -31,6 +31,7 @@ def test_verified_erase_with_image_before_scan_records_sha256(tmp_path: Path) ->
             user_confirmed=True,
             image_before_scan=True,
             image_dir=tmp_path / "imaged",
+            keep_image=True,
         )
         assert result.erase.ok
         assert result.scanned_image_path is not None
@@ -40,6 +41,8 @@ def test_verified_erase_with_image_before_scan_records_sha256(tmp_path: Path) ->
         pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
         assert pev.payload["scanned_image_sha256"] == result.scanned_image_sha256
         assert pev.payload["scanned_image_path"] == result.scanned_image_path
+        assert pev.payload["scan_source"] == "image"
+        assert pev.payload["scanned_image_deleted"] is False
     finally:
         ledger.close()
 

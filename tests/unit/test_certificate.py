@@ -132,3 +132,36 @@ def test_certificate_limitations_reflect_firmware_purge_status(tmp_path, signer)
     assert "No Purge-level or firmware sanitize command" not in lim2
     assert "nvme_sanitize" in lim2
     assert "reported completion" in lim2
+
+
+def test_certificate_limitations_flag_incomplete_verification(tmp_path, signer):
+    led = AuditLedger(tmp_path / "a_inc.sqlite3", hmac_key=_TEST_KEY)
+    erase_entry = led.append_entry("drive_erase", "diskC", {"standard": "single_pass_random", "result": "PASS"})
+    led.append_entry(
+        "post_erase_verification",
+        "diskC",
+        {
+            "erase_entry_id": erase_entry.entry_id,
+            "verdict": "incomplete",
+            "check_performed": True,
+            "candidates_found": 0,
+            "engines_used": ["pytsk3", "png_gap_carver"],
+            "engines_crashed": ["photorec"],
+            "engine_runs": [
+                {"name": "pytsk3", "status": "ran", "candidates_found": 0, "error": None},
+                {"name": "photorec", "status": "crashed", "candidates_found": 0, "error": "timeout"},
+                {"name": "png_gap_carver", "status": "ran", "candidates_found": 0, "error": None},
+            ],
+        },
+    )
+    cert = CertificateGenerator(led, "Op", "Org", signer=signer).generate_json_certificate(
+        "diskC", "Clear", tmp_path / "c_inc.json"
+    )
+    led.close()
+
+    trail_pev = cert["certificate"]["audit_trail"][1]
+    assert trail_pev["verdict"] == "incomplete"
+    assert trail_pev["engines_crashed"] == ["photorec"]
+    limitations = " ".join(cert["certificate"]["limitations"])
+    assert "incomplete" in limitations.lower()
+    assert "photorec" in limitations

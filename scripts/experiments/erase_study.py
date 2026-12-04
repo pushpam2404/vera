@@ -239,6 +239,7 @@ def _scan_payload_summary(summary) -> dict:
         "candidates_found": len(summary.candidates),
         "engines_used": summary.engines_used,
         "engines_unavailable": summary.engines_unavailable,
+        "engines_crashed": summary.engines_crashed,
         "engine_runs": [
             {
                 "name": r.name,
@@ -390,6 +391,7 @@ def run_study(
                 "candidates_found": after_scan_info["candidates_found"],
                 "engines_used": after_scan_info["engines_used"],
                 "engines_unavailable": after_scan_info["engines_unavailable"],
+                "engines_crashed": after_scan_info["engines_crashed"],
                 "engine_runs": after_scan_info["engine_runs"],
                 "scanned_image_path": after_scan_source if not no_image else None,
                 "scanned_image_sha256": after_sha,

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable
@@ -41,7 +42,7 @@ _FUZZY_HASH_MAX_BYTES = 4 * 1024 * 1024
 @dataclass
 class EngineRun:
     name: str
-    status: str  # "ran" | "crashed" | "unavailable"
+    status: str  # "ran" | "crashed" | "unavailable" | "skipped"
     candidates_found: int
     error: str | None = None
 
@@ -63,7 +64,7 @@ class ScanSummary:
     # Erasure verdict rule. bulk_extractor's regex scanners match random bytes by
     # chance (measured: false email/domain hits on every random-filled image
     # >= 512 MiB), so it cannot tell a clean random-fill wipe from a dirty one.
-    # Only file-recovery engines decide "clean" vs "data_found".
+    # Only file-recovery engines decide "clean" vs "data_found" vs "incomplete".
     _NON_VERDICT_ENGINES = frozenset({"bulk_extractor"})
 
     @property
@@ -75,10 +76,38 @@ class ScanSummary:
         return [c for c in self.candidates if c.source_engine not in self._NON_VERDICT_ENGINES]
 
     @property
+    def engines_crashed(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == "crashed"]
+
+    @property
+    def file_engines_crashed(self) -> list[str]:
+        return [
+            r.name
+            for r in self.engine_runs
+            if r.status == "crashed" and r.name not in self._NON_VERDICT_ENGINES
+        ]
+
+    @property
+    def engines_skipped(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == "skipped"]
+
+    @property
+    def file_engines_skipped(self) -> list[str]:
+        return [
+            r.name
+            for r in self.engine_runs
+            if r.status == "skipped" and r.name not in self._NON_VERDICT_ENGINES
+        ]
+
+    @property
     def erase_verdict(self) -> str:
         if not self.file_check_performed:
             return "not_performed"
-        return "data_found" if self.file_candidates else "clean"
+        if self.file_candidates:
+            return "data_found"
+        if self.file_engines_crashed or self.file_engines_skipped:
+            return "incomplete"
+        return "clean"
 
 
 def _default_engines() -> list[RecoveryEngine]:
@@ -116,6 +145,7 @@ def run_recovery_scan(
     engines: list[RecoveryEngine] | None = None,
     progress_cb: ProgressCallback | None = None,
     target_label: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> ScanSummary:
     engines = engines if engines is not None else _default_engines()
     engines_used, engines_unavailable = [], []
@@ -123,6 +153,9 @@ def run_recovery_scan(
     all_candidates: list[RecoveredFileCandidate] = []
 
     for engine in engines:
+        if cancel_event is not None and cancel_event.is_set():
+            engine_runs.append(EngineRun(engine.name, "skipped", 0))
+            continue
         if not engine.is_available():
             engines_unavailable.append(engine.name)
             engine_runs.append(EngineRun(engine.name, "unavailable", 0))

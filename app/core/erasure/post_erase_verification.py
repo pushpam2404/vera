@@ -13,8 +13,12 @@ from __future__ import annotations
 import os
 import platform
 import shutil
+import subprocess
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from app.config.constants import ACTION_POST_ERASE_VERIFICATION, CHUNK_SIZE
 from app.config.settings import DATA_DIR
@@ -24,9 +28,12 @@ from app.core.devices.fingerprint import fingerprint
 from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, run_drive_erase
 from app.core.recovery.scan_service import ScanSummary, _hash_file, run_recovery_scan
 from app.utils.logging_setup import get_logger
-from app.utils.subprocess_utils import run
+from app.utils.subprocess_utils import _NO_WINDOW_FLAGS, run
 
 logger = get_logger(__name__)
+
+_IMAGING_HEADROOM_BYTES = 512 * 1024 * 1024
+_IMAGING_PROGRESS_STEP_BYTES = 256 * 1024 * 1024
 
 
 @dataclass
@@ -35,9 +42,11 @@ class VerifiedDriveEraseResult:
     recovery_check: ScanSummary | None
     recovery_candidates_found: int
     check_performed: bool = False
-    verdict: str = "not_performed"  # "clean" | "data_found" | "not_performed"
+    verdict: str = "not_performed"  # "clean" | "data_found" | "incomplete" | "not_performed"
     scanned_image_path: str | None = None
     scanned_image_sha256: str | None = None
+    scan_source: str = "device"
+    scanned_image_deleted: bool = False
 
 
 def _dd_block_size_arg(expected_size: int) -> str:
@@ -54,28 +63,101 @@ def _dd_block_size_arg(expected_size: int) -> str:
     return "512"
 
 
-def image_device_to_file(source_path: str, dest_path: Path, expected_size: int) -> tuple[Path, str]:
+def _run_dd_with_progress(
+    cmd: list[str],
+    raw_source: str,
+    dest_path: Path,
+    report_bytes: Callable[[int], None],
+    timeout: float = 3600.0,
+) -> None:
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=_NO_WINDOW_FLAGS,
+    )
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                proc.kill()
+                proc.wait()
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            try:
+                proc.wait(timeout=min(0.5, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                try:
+                    if dest_path.exists():
+                        report_bytes(dest_path.stat().st_size)
+                except OSError:
+                    pass
+        try:
+            if dest_path.exists():
+                report_bytes(dest_path.stat().st_size)
+        except OSError:
+            pass
+        stderr = proc.stderr.read() if proc.stderr is not None else ""
+    finally:
+        if proc.stderr is not None:
+            proc.stderr.close()
+    if proc.returncode != 0:
+        raise RuntimeError(f"dd imaging failed for {raw_source}: {stderr.strip()}")
+
+
+def image_device_to_file(
+    source_path: str,
+    dest_path: Path,
+    expected_size: int,
+    progress_cb: ProgressCallback | None = None,
+) -> tuple[Path, str]:
     """Image `source_path` to `dest_path`, verify size, and return `(dest_path, sha256)`."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     raw_source = source_path
     if platform.system() == "Darwin" and raw_source.startswith("/dev/disk"):
         raw_source = raw_source.replace("/dev/disk", "/dev/rdisk", 1)
 
+    mib = 1024 * 1024
+    total_mib = max(1, expected_size // mib) if expected_size > 0 else 0
+    last_reported_step = 0
+
+    def _maybe_report(written_bytes: int) -> None:
+        nonlocal last_reported_step
+        if progress_cb is None or written_bytes <= 0:
+            return
+        step = written_bytes // _IMAGING_PROGRESS_STEP_BYTES
+        if step > last_reported_step:
+            last_reported_step = step
+            done_mib = written_bytes // mib
+            if total_mib > 0:
+                progress_cb(f"imaging {done_mib}/{total_mib} MiB")
+            else:
+                progress_cb(f"imaging {done_mib} MiB")
+
     if shutil.which("dd") is not None:
         bs_arg = _dd_block_size_arg(expected_size)
-        result = run(
-            ["dd", f"if={raw_source}", f"of={dest_path}", f"bs={bs_arg}", "conv=noerror,sync"],
-            timeout=3600.0,
-        )
-        if not result.ok:
-            raise RuntimeError(f"dd imaging failed for {raw_source}: {result.stderr.strip()}")
+        cmd = ["dd", f"if={raw_source}", f"of={dest_path}", f"bs={bs_arg}", "conv=noerror,sync"]
+        if progress_cb is None:
+            result = run(cmd, timeout=3600.0)
+            if not result.ok:
+                raise RuntimeError(f"dd imaging failed for {raw_source}: {result.stderr.strip()}")
+        else:
+            _run_dd_with_progress(cmd, raw_source, dest_path, _maybe_report, timeout=3600.0)
     else:
+        written = 0
         with open(raw_source, "rb") as src, open(dest_path, "wb") as dst:
             while True:
                 buf = src.read(CHUNK_SIZE)
                 if not buf:
                     break
                 dst.write(buf)
+                written += len(buf)
+                _maybe_report(written)
             dst.flush()
             os.fsync(dst.fileno())
 
@@ -106,7 +188,9 @@ def run_verified_drive_erase(
     target_upper_bound: float | None = None,
     image_before_scan: bool = False,
     image_dir: Path | None = None,
+    keep_image: bool = False,
     random_seed: bytes | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> VerifiedDriveEraseResult:
     erase_result = run_drive_erase(
         info,
@@ -121,9 +205,10 @@ def run_verified_drive_erase(
         sampling_policy=sampling_policy,
         target_upper_bound=target_upper_bound,
         random_seed=random_seed,
+        cancel_event=cancel_event,
     )
 
-    if simulation_mode:
+    if simulation_mode or erase_result.cancelled:
         return VerifiedDriveEraseResult(
             erase=erase_result,
             recovery_check=None,
@@ -149,29 +234,53 @@ def run_verified_drive_erase(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     scan_source = erase_result.effective_target_path
+    scan_source_kind = "device"
+    imaged_file: Path | None = None
     scanned_image_path: str | None = None
     scanned_image_sha256: str | None = None
+    scanned_image_deleted = False
+    imaging_skipped_reason: str | None = None
 
-    if image_before_scan:
-        if progress_cb:
-            progress_cb("Imaging target before recovery scan...")
+    if image_before_scan and not (cancel_event is not None and cancel_event.is_set()):
         target_img_dir = image_dir or (output_dir / "images")
-        imaged_file, img_sha = image_device_to_file(
-            erase_result.effective_target_path,
-            target_img_dir / f"{dev_fingerprint}_after.img",
-            info.size_bytes,
-        )
-        scan_source = str(imaged_file)
-        scanned_image_path = scan_source
-        scanned_image_sha256 = img_sha
+        target_img_dir.mkdir(parents=True, exist_ok=True)
+        required_bytes = info.size_bytes + _IMAGING_HEADROOM_BYTES
+        free_bytes = shutil.disk_usage(target_img_dir).free
+        if free_bytes < required_bytes:
+            imaging_skipped_reason = (
+                f"insufficient free disk space ({free_bytes} bytes free, need {required_bytes} bytes)"
+            )
+            if progress_cb:
+                progress_cb(
+                    "Not enough free disk space to image the drive; scanning it directly (slower, PhotoRec may time out)"
+                )
+        else:
+            if progress_cb:
+                progress_cb("Imaging target before recovery scan...")
+            imaged_file, img_sha = image_device_to_file(
+                erase_result.effective_target_path,
+                target_img_dir / f"{dev_fingerprint}_after.img",
+                info.size_bytes,
+                progress_cb=progress_cb,
+            )
+            scan_source = str(imaged_file)
+            scan_source_kind = "image"
+            scanned_image_path = scan_source
+            scanned_image_sha256 = img_sha
 
-    scan_summary = run_recovery_scan(
-        source_path=scan_source,
-        output_dir=str(output_dir),
-        ledger=ledger,
-        target_label=target_label,
-        progress_cb=progress_cb,
-    )
+    try:
+        scan_summary = run_recovery_scan(
+            source_path=scan_source,
+            output_dir=str(output_dir),
+            ledger=ledger,
+            target_label=target_label,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
+    finally:
+        if imaged_file is not None and not keep_image:
+            imaged_file.unlink(missing_ok=True)
+            scanned_image_deleted = True
 
     # Verdict rule lives on ScanSummary (bulk_extractor excluded; see there).
     # Its hits are still logged below as pii_artifacts_found.
@@ -185,11 +294,14 @@ def run_verified_drive_erase(
         "verdict": verdict,
         "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
         "check_performed": file_check_performed,
+        "scan_source": scan_source_kind,
         "candidates_found": len(scan_summary.candidates),
         "file_candidates_found": len(file_candidates),
         "pii_artifacts_found": len(pii_artifacts),
         "engines_used": scan_summary.engines_used,
         "engines_unavailable": scan_summary.engines_unavailable,
+        "engines_crashed": scan_summary.engines_crashed,
+        "engines_skipped": scan_summary.engines_skipped,
         "engine_runs": [
             {
                 "name": r.name,
@@ -202,9 +314,12 @@ def run_verified_drive_erase(
     }
     if erase_entry_id is None:
         payload["erase_entry_link_status"] = "missing"
+    if imaging_skipped_reason is not None:
+        payload["imaging_skipped_reason"] = imaging_skipped_reason
     if scanned_image_path is not None:
         payload["scanned_image_path"] = scanned_image_path
         payload["scanned_image_sha256"] = scanned_image_sha256
+        payload["scanned_image_deleted"] = scanned_image_deleted
 
     ledger.append_entry(
         action=ACTION_POST_ERASE_VERIFICATION,
@@ -220,4 +335,6 @@ def run_verified_drive_erase(
         verdict=verdict,
         scanned_image_path=scanned_image_path,
         scanned_image_sha256=scanned_image_sha256,
+        scan_source=scan_source_kind,
+        scanned_image_deleted=scanned_image_deleted,
     )

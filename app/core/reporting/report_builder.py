@@ -107,7 +107,7 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
             for r in result.pass_results
             if getattr(r, "coverage_statement", None)
         ],
-        "result": "PASS" if result.ok else "FAIL",
+        "result": "CANCELLED" if getattr(result, "cancelled", False) else ("PASS" if result.ok else "FAIL"),
         "error": result.error,
     }
     if recovery_check is not None:
@@ -118,6 +118,8 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
             "file_candidates_found": len(recovery_check.file_candidates),
             "engines_used": recovery_check.engines_used,
             "engines_unavailable": recovery_check.engines_unavailable,
+            "engines_crashed": recovery_check.engines_crashed,
+            "engines_skipped": recovery_check.engines_skipped,
             "engine_runs": [
                 {
                     "name": r.name,
@@ -141,6 +143,16 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         extra = (
             "Post-erase recovery verification could not be performed (no recovery "
             "engine completed successfully); zero candidates found is NOT evidence of erasure."
+        )
+        notice = f"{notice} {extra}" if notice else extra
+    elif recovery_check is not None and recovery_check.erase_verdict == "incomplete":
+        unfinished = (
+            recovery_check.file_engines_crashed + recovery_check.file_engines_skipped
+        )
+        crashed = ", ".join(unfinished) or "one or more recovery engines"
+        extra = (
+            f"Post-erase recovery verification was INCOMPLETE ({crashed} did not finish); "
+            "remaining engines found no files, so clean erasure is NOT confirmed across all engines."
         )
         notice = f"{notice} {extra}" if notice else extra
 
