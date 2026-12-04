@@ -40,7 +40,7 @@ class DeviceTable(QTableWidget):
         for row, info in enumerate(devices):
             verdict = classify_target(info, backend)
             kind = "Disk Image" if info.is_disk_image else ("Removable" if info.is_removable else "Internal")
-            size_gb = info.size_bytes / (1024**3)
+            size_gb = info.size_bytes / (1000**3)  # decimal GB, as diskutil and drive labels report
             values = [
                 info.display_name,
                 info.path,

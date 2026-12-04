@@ -29,7 +29,7 @@ class BulkExtractorEngine(RecoveryEngine):
             logger.warning("bulk_extractor not installed — skipping this engine")
             return []
 
-        out_dir = Path(output_dir) / "bulk_extractor_out"
+        out_dir = Path(output_dir).resolve() / "bulk_extractor_out"
         out_dir.mkdir(parents=True, exist_ok=True)
         abs_source = source_path if source_path.startswith(("\\\\.\\", "/dev/")) else str(Path(source_path).resolve())
 

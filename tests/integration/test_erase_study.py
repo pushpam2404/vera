@@ -74,6 +74,11 @@ def test_erase_study_end_to_end_on_disk_image(tmp_path: Path) -> None:
     assert run_data["before_scan"]["check_performed"] is True
     assert run_data["before_scan"]["candidates_found"] >= 1
     assert len(run_data["before_scan"]["planted_deleted_recovered"]) >= 1
+    by_engine = run_data["before_scan"]["planted_deleted_by_engine"]["by_engine"]
+    assert by_engine["pytsk3"]["count"] >= 1
+    assert run_data["after_scan"]["planted_deleted_by_engine"]["recovered_any"] == []
+    assert run_data["device"]["path_before_replug"] == run_data["device"]["path_after_replug"]
+    assert run_data["device"]["replugged"] is False
 
     assert run_data["after_scan"]["check_performed"] is True
     assert run_data["after_scan"]["verdict"] == "clean"

@@ -46,7 +46,7 @@ def main() -> int:
     for info in devices:
         verdict = classify_target(info, backend)
         print(
-            f"  {info.path:<22} {info.size_bytes / 1024**3:8.1f} GB  "
+            f"  {info.path:<22} {info.size_bytes / 1000**3:8.1f} GB  "
             f"removable={info.is_removable!s:<5} system={info.is_system_container!s:<5} "
             f"-> {'SAFE' if verdict.allowed else 'BLOCKED'} ({verdict.reason}) [{info.display_name}]"
         )

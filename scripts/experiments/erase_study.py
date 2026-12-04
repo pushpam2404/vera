@@ -5,7 +5,26 @@ Usage:
         --device /dev/disk4 \\
         --standard nist_800_88_clear \\
         --out-dir ./study/run-01 \\
-        [--full-verify] [--no-image] [--plant N]
+        [--full-verify] [--no-image] [--plant N] \\
+        [--ground-truth MANIFEST.json] [--replug-timeout 600] [--no-replug-prompt]
+
+Replug wait: on physical targets the study prints a prompt (to stderr) and
+polls `list_devices()` until the stick disappears and a device with the same
+display_name/model/size_bytes reappears. No keyboard input is needed, so it
+works under `sudo -S` (stdin at EOF, no TTY). The disk number may change
+(disk4 -> disk5); the re-resolved path is used afterwards and both paths are
+recorded in run.json (`device.path_before_replug` / `device.path_after_replug`).
+Tested only against a fake backend and disk images; this replug wait has not
+yet run against physical hardware.
+
+Ground truth: `--plant N` builds a FAT16 image (disk-image targets only).
+For physical sticks, copy files onto the stick first (see
+`scripts/tools/make_ground_truth_set.py`) and pass `--ground-truth
+OUT/manifest.json`. run.json then lists, for the before and after scans,
+which manifest sha256s each engine recovered. Matching is exact SHA-256 of
+the recovered bytes only (`match_rule: "exact_sha256"`): a carve that is
+padded or truncated (common for PhotoRec on .txt) counts as NOT recovered,
+so these numbers are a lower bound.
 
 NOTE: Study output directories contain forensic disk images (`before.img` /
 `after.img`). Keep study directories out of git — `./study/` is listed in
@@ -17,8 +36,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
+import time
 from pathlib import Path
+from typing import Callable
 
 from app.config.constants import (
     ACTION_POST_ERASE_VERIFICATION,
@@ -81,6 +103,133 @@ def _plant_on_image(device_path: Path, count: int) -> list[dict]:
     ]
 
 
+class ReplugError(RuntimeError):
+    """The replug wait could not identify the target device unambiguously."""
+
+
+def _same_device(candidate, info) -> bool:
+    if candidate.size_bytes != info.size_bytes:
+        return False
+    if candidate.model != info.model:
+        return False
+    # macOS falls back to the bare identifier ("disk4") when diskutil reports no
+    # MediaName; that name changes on replug, so it can't be used for identity.
+    if info.display_name != Path(info.path).name and candidate.display_name != info.display_name:
+        return False
+    if candidate.serial and info.serial and candidate.serial != info.serial:
+        return False
+    return True
+
+
+def wait_for_replug(
+    backend,
+    info,
+    *,
+    timeout_s: float = 600.0,
+    poll_interval_s: float = 1.0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    log=None,
+):
+    """Wait until `info` disappears and then reappears; return the re-resolved DeviceInfo.
+
+    Identity = same display_name, model and size_bytes (and serial when both
+    sides report one). Fails loudly when more than one matching device is
+    present before unplugging or after replugging, and when `timeout_s`
+    elapses (one deadline covering both phases). Transient `list_devices()`
+    errors (diskutil mid-replug) are treated as "not yet".
+    """
+    log = log or sys.stderr
+
+    def _matches() -> list | None:
+        try:
+            return [d for d in backend.list_devices() if _same_device(d, info)]
+        except Exception:  # noqa: BLE001 - enumeration can fail while the bus settles
+            return None
+
+    initial = _matches()
+    if initial is not None and len(initial) > 1:
+        raise ReplugError(
+            f"{len(initial)} devices match {info.display_name!r} ({info.size_bytes} bytes) "
+            "before unplugging; remove the others so the replug can be identified."
+        )
+
+    print(
+        f"[erase_study] Unplug {info.path} ({info.display_name}, {info.size_bytes} bytes) now, "
+        f"then plug it back in. Waiting up to {int(timeout_s)} s...",
+        file=log,
+        flush=True,
+    )
+    deadline = clock() + timeout_s
+    gone = False
+    while True:
+        found = _matches()
+        if found is not None:
+            if not gone:
+                if not found:
+                    gone = True
+                    print("[erase_study] Device gone; waiting for it to come back...", file=log, flush=True)
+            elif len(found) > 1:
+                raise ReplugError(
+                    f"{len(found)} devices matching {info.display_name!r} ({info.size_bytes} bytes) "
+                    f"reappeared: {[d.path for d in found]}; refusing to guess."
+                )
+            elif len(found) == 1:
+                print(f"[erase_study] Device back as {found[0].path}.", file=log, flush=True)
+                return found[0]
+        if clock() >= deadline:
+            phase = "reappear" if gone else "disappear"
+            raise ReplugError(f"timed out after {timeout_s} s waiting for {info.path} to {phase}")
+        sleep(poll_interval_s)
+
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def load_ground_truth_manifest(path: Path) -> list[dict]:
+    """Load and validate a ground-truth manifest: [{"name","sha256","size","kind"}, ...]."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict) and "files" in data:
+        data = data["files"]
+    if not isinstance(data, list) or not data:
+        raise ValueError(f"{path}: manifest must be a non-empty JSON list of file entries")
+    out = []
+    for i, entry in enumerate(data):
+        missing = {"name", "sha256", "size", "kind"} - set(entry)
+        if missing:
+            raise ValueError(f"{path}: entry {i} missing keys {sorted(missing)}")
+        sha = str(entry["sha256"]).lower()
+        if not _SHA256_RE.match(sha):
+            raise ValueError(f"{path}: entry {i} sha256 is not 64 hex chars")
+        out.append({"name": entry["name"], "sha256": sha, "size": int(entry["size"]), "kind": entry["kind"]})
+    return out
+
+
+def ground_truth_report(summary, wanted_sha256s: set[str]) -> dict:
+    """Which of `wanted_sha256s` each engine recovered (exact SHA-256 match).
+
+    Every engine in `summary.engine_runs` appears with its status, so "ran,
+    recovered nothing" and "never ran" stay distinguishable.
+    """
+    by_engine: dict[str, dict] = {
+        r.name: {"status": r.status, "recovered": set()} for r in summary.engine_runs
+    }
+    for c in summary.candidates:
+        if c.sha256 and c.sha256 in wanted_sha256s:
+            by_engine.setdefault(c.source_engine, {"status": "ran", "recovered": set()})["recovered"].add(c.sha256)
+    any_engine = set().union(*(v["recovered"] for v in by_engine.values())) if by_engine else set()
+    return {
+        "match_rule": "exact_sha256",
+        "expected": len(wanted_sha256s),
+        "recovered_any": sorted(any_engine),
+        "not_recovered": sorted(wanted_sha256s - any_engine),
+        "by_engine": {
+            name: {"status": v["status"], "recovered": sorted(v["recovered"]), "count": len(v["recovered"])}
+            for name, v in by_engine.items()
+        },
+    }
+
+
 def _scan_payload_summary(summary) -> dict:
     return {
         # Same rule as the app: only file-recovery engines decide; bulk_extractor
@@ -114,6 +263,8 @@ def run_study(
     replug_prompt: bool = True,
     hermetic: bool = False,
     random_seed: bytes | None = None,
+    ground_truth: Path | None = None,
+    replug_timeout_s: float = 600.0,
 ) -> dict:
     std_id = _STANDARD_ALIASES.get(standard, standard)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -125,6 +276,14 @@ def run_study(
     info = disk_image_info(str(target)) if is_image_target else backend.get_device_info(device_path)
     assert_safe(info, backend)
 
+    # Validate --ground-truth before anything is written.
+    manifest_files: list[dict] = []
+    if ground_truth is not None:
+        if plant > 0:
+            raise ValueError("use either --plant or --ground-truth, not both")
+        manifest_files = load_ground_truth_manifest(ground_truth)
+    manifest_hashes = {m["sha256"] for m in manifest_files}
+
     # Step 2: plant ground truth (disk-image targets only; real USB sticks must
     # be populated/unmounted by the operator or mounted volume before run)
     planted_files: list[dict] = []
@@ -132,10 +291,13 @@ def run_study(
         if not is_image_target:
             raise RuntimeError(
                 "--plant is supported directly on disk image targets; for physical USB "
-                "sticks, plant files on the mounted volume and sync before running the study."
+                "sticks, copy files onto the stick (scripts/tools/make_ground_truth_set.py), "
+                "eject it cleanly, and pass --ground-truth MANIFEST.json instead."
             )
         planted_files = _plant_on_image(target, plant)
         info = disk_image_info(str(target))
+
+    planted_deleted_hashes = {p["sha256"] for p in planted_files if p.get("deleted")}
 
     hmac_key = b"study-hermetic-key-not-for-prod" if hermetic else None
     ledger = AuditLedger(out_dir / "audit.sqlite3", hmac_key=hmac_key)
@@ -163,9 +325,11 @@ def run_study(
         )
         before_scan_info = _scan_payload_summary(before_summary)
         if planted_files:
-            planted_hashes = {p["sha256"] for p in planted_files if p.get("deleted")}
             recovered_hashes = set(before_scan_info["candidate_sha256s"])
-            before_scan_info["planted_deleted_recovered"] = sorted(planted_hashes & recovered_hashes)
+            before_scan_info["planted_deleted_recovered"] = sorted(planted_deleted_hashes & recovered_hashes)
+            before_scan_info["planted_deleted_by_engine"] = ground_truth_report(before_summary, planted_deleted_hashes)
+        if manifest_files:
+            before_scan_info["ground_truth"] = ground_truth_report(before_summary, manifest_hashes)
 
         # Step 5: erase (simulation_mode=False) with M5 keystream verification
         erase_result = run_drive_erase(
@@ -180,9 +344,13 @@ def run_study(
         )
 
         # Step 6: replug (physical devices) + image AFTER
+        path_before_replug = info.path
+        replug_waited_s: float | None = None
         if not is_image_target and replug_prompt:
-            input("Unplug and replug the target device to drop its DRAM cache, then press Enter...")
-            info = backend.get_device_info(device_path)
+            t0 = time.monotonic()
+            info = wait_for_replug(backend, info, timeout_s=replug_timeout_s)
+            replug_waited_s = round(time.monotonic() - t0, 1)
+            info = backend.get_device_info(info.path)
             assert_safe(info, backend)
             backend.prepare_for_raw_write(info)
 
@@ -194,7 +362,8 @@ def run_study(
             (out_dir / "after.img.sha256").write_text(f"{after_sha}  after.img\n", encoding="utf-8")
             after_scan_source = str(after_img)
         else:
-            after_scan_source = erase_result.effective_target_path
+            # Re-resolved path: the disk number may have changed on replug.
+            after_scan_source = info.path if not is_image_target else erase_result.effective_target_path
 
         # Step 7: recovery scan on after.img
         dev_fp = fingerprint(info)
@@ -206,6 +375,10 @@ def run_study(
             target_label=target_label,
         )
         after_scan_info = _scan_payload_summary(after_summary)
+        if planted_files:
+            after_scan_info["planted_deleted_by_engine"] = ground_truth_report(after_summary, planted_deleted_hashes)
+        if manifest_files:
+            after_scan_info["ground_truth"] = ground_truth_report(after_summary, manifest_hashes)
 
         ledger.append_entry(
             action=ACTION_POST_ERASE_VERIFICATION,
@@ -258,6 +431,10 @@ def run_study(
                 "topology_type": info.topology_type,
                 "is_disk_image": info.is_disk_image,
                 "fingerprint": dev_fp,
+                "path_before_replug": path_before_replug,
+                "path_after_replug": info.path,
+                "replugged": replug_waited_s is not None,
+                "replug_waited_s": replug_waited_s,
             },
             "standard": std_id,
             "full_verify": full_verify,
@@ -265,6 +442,15 @@ def run_study(
             "before_image_sha256": before_sha,
             "after_image_sha256": after_sha,
             "planted_files": planted_files,
+            "ground_truth_manifest": (
+                {
+                    "path": str(ground_truth),
+                    "sha256": hashlib.sha256(Path(ground_truth).read_bytes()).hexdigest(),
+                    "files": manifest_files,
+                }
+                if ground_truth is not None
+                else None
+            ),
             "before_scan": before_scan_info,
             "erase": {
                 "ok": erase_result.ok,
@@ -312,8 +498,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", required=True, type=Path, help="Output directory for images, scan artifacts, and run.json")
     parser.add_argument("--full-verify", action="store_true", help="Read back every block during wipe verification (verify_fraction=1.0)")
     parser.add_argument("--no-image", action="store_true", help="Skip dd before/after imaging and scan the target directly")
-    parser.add_argument("--plant", type=int, default=0, help="Plant N ground-truth files on a disk-image target before imaging")
-    parser.add_argument("--no-replug-prompt", action="store_true", help="Do not wait for physical unplug/replug confirmation")
+    parser.add_argument("--plant", type=int, default=0, help="Disk-image targets only: any N>0 REPLACES the image with a FAT16 fixture holding exactly two .txt ground-truth files (one deleted, one kept); N is recorded, not a file count. For mixed file types use --ground-truth")
+    parser.add_argument("--ground-truth", type=Path, default=None, help="Manifest JSON of files copied onto the stick before the run (from make_ground_truth_set.py)")
+    parser.add_argument("--no-replug-prompt", action="store_true", help="Do not wait for a physical unplug/replug")
+    parser.add_argument("--replug-timeout", type=float, default=600.0, help="Seconds to wait for the unplug + replug (default 600)")
     parser.add_argument("--hermetic", action="store_true", help="Use an in-memory test key instead of the OS keystore")
     args = parser.parse_args(argv)
 
@@ -326,6 +514,8 @@ def main(argv: list[str] | None = None) -> int:
         plant=args.plant,
         replug_prompt=not args.no_replug_prompt,
         hermetic=args.hermetic,
+        ground_truth=args.ground_truth,
+        replug_timeout_s=args.replug_timeout,
     )
     print(json.dumps(
         {
