@@ -15,7 +15,8 @@ exists so the gap between "a standard's procedure is implemented" and
 
 | We claim | We do NOT claim |
 |---|---|
-| Overwrite procedures of NIST SP 800-88 Rev.1 **Clear** and DoD 5220.22-M (3-pass) are implemented and verified by exact read-back (deterministic keystream for random passes, constant fill for zero/ones passes) | NIST 800-88 **Purge** or **Destroy**; IEEE 2883 sanitization; any certification |
+| Overwrite procedures of NIST SP 800-88 Rev.1 **Clear** and DoD 5220.22-M (3-pass) are implemented and verified by exact read-back (deterministic keystream for random passes, constant fill for zero/ones passes; the `single_pass_zero` and `single_pass_random` standards ran on one physical USB 2.0 stick on macOS, n=1 run each, 2026-12-04/05; the `nist_clear` and `dod` standard ids themselves have not run on hardware) | NIST 800-88 **Purge** or **Destroy**; IEEE 2883 sanitization; any certification; Windows/Linux physical-hardware validation |
+| Post-erase verification `verdict="clean"` indicates that all available non-`bulk_extractor` engines completed without crashing or being skipped and found zero file candidates (if any crashed or were skipped due to cancellation with zero candidates, `verdict="incomplete"`, and `engines_crashed`/`engines_skipped` list them; the GUI now images the target first when `>= size_bytes + 512 MiB` free space is available, then deletes the temporary image — **not yet re-tested on hardware**) | That `"clean"` rules out data invisible to these engines (e.g. flash/FTL remapped blocks, unimplemented formats), or that the new `"incomplete"` / abort / GUI image-then-scan paths have been re-validated on physical USB hardware yet (the earlier 2026-12-04 `/dev/disk4` direct-device runs hit PhotoRec's 600 s timeout before this fix) |
 | Overwrites every *logical* sector of the target | Physical destruction of data on SSDs, flash, or copy-on-write filesystems |
 | File eraser overwrites content, renames to a random name, clears extended attributes, then unlinks | Removal of every trace: journal entries, snapshots, filesystem free-space remnants, backups, cloud copies |
 | The audit log is hash-chained, MAC-tagged, and anchored by an Ed25519-signed head checkpoint; `verify_chain()` detects modified, stripped-tag, truncated, deleted, or reordered entries | That tampering is *impossible* or that the ratchet provides forward security — someone who can read the keystore or fallback key files can rebuild a valid chain and checkpoint |
@@ -27,7 +28,7 @@ exists so the gap between "a standard's procedure is implemented" and
 
 | Level | Status | Notes |
 |---|---|---|
-| **Clear** | Procedure implemented | `app/core/erasure/standards/nist_800_88.py` — one overwrite pass, verified by read-back (`app/core/erasure/verifier.py`). Zero/ones passes check exact constant bytes; random passes write a fresh 32-byte-seeded deterministic keystream (`aes-ctr` via `cryptography`, or `sha256-ctr` fallback) and verify by exact byte comparison (`verification_mode="exact"`), logging the seed and sampled offsets. Verification samples blocks under the `capacity_aware` policy by default (at least 16 blocks; 1% of blocks up to a 131,072-block knee, then square-root growth; raised further if needed so the exact 95% hypergeometric upper bound on unverified blocks is at most 5%). Blocks are the production write chunk (4 MiB), so the bound is in chunks, not sectors, and first/last blocks are not always read. The old 1%-capped-at-512 plan remains available as `legacy_capped`. Every block is read when `verify_fraction=1.0` ("Full verification" in the GUI). Real device writes unmount/offline target volumes via `prepare_for_raw_write()` first and use `/dev/rdiskN` on macOS and cache-flush/fadvise on POSIX (**raw physical-device paths are untested against physical hardware**). |
+| **Clear** | Procedure implemented | `app/core/erasure/standards/nist_800_88.py` — one overwrite pass, verified by read-back (`app/core/erasure/verifier.py`). Zero/ones passes check exact constant bytes; random passes write a fresh 32-byte-seeded deterministic keystream (`aes-ctr` via `cryptography`, or `sha256-ctr` fallback) and verify by exact byte comparison (`verification_mode="exact"`), logging the seed and sampled offsets. Verification samples blocks under the `capacity_aware` policy by default (at least 16 blocks; 1% of blocks up to a 131,072-block knee, then square-root growth; raised further if needed so the exact 95% hypergeometric upper bound on unverified blocks is at most 5%). Blocks are the production write chunk (4 MiB), so the bound is in chunks, not sectors, and first/last blocks are not always read. The old 1%-capped-at-512 plan remains available as `legacy_capped`. Every block is read when `verify_fraction=1.0` ("Full verification" in the GUI). Real device writes unmount/offline target volumes via `prepare_for_raw_write()` first and use `/dev/rdiskN` on macOS and cache-flush/fadvise on POSIX. **Hardware evidence (2026-12-04/05, macOS arm64, one 7.75 GB USB 2.0 stick `/dev/disk4`, n=1 run each):** `prepare_for_raw_write()` executed `diskutil unmountDisk disk4` with no mid-run remount; Single Pass Zero (`constant`, `0/58` blocks, ~31 min user-observed) and Single Pass Random (`exact`/`aes-ctr`, `1848/1848` blocks, `0` failures, `37.8 min` write+verify from a user-reported start) passed; a post-replug independent full raw read (`/dev/rdisk4`, `390 s`, `18.94 MiB/s`) matched the H3 keystream byte-for-byte (`7,751,073,792/7,751,073,792` bytes, `0` mismatches), agreeing with the in-app `"exact"` verdict in that run. Windows and Linux physical-hardware raw-write/USB-detection paths remain **untested**. |
 | **Purge** | Implemented on Linux for external/removable drives, gated behind explicit double-confirmation and `prepare_for_raw_write()` unmounting; ATA path via `hdparm` two-step Security Erase + `hdparm -I` post-check, NVMe path via `nvme sanitize` + structured `nvme sanitize-log -o json` polling, followed by host-side read-back verification (`post_sanitize_readback`); **not validated against physical hardware**; not available on macOS/Windows (no safe firmware-execution path exists there). | Needs drive-native commands (ATA Secure Erase/Sanitize, NVMe Format/Sanitize). |
 | **Destroy** | Not implemented | Physical destruction is outside any software tool's scope. |
 
@@ -114,11 +115,20 @@ online). There is no distributed ledger or consensus.
 
 Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
 `ACTION_POST_ERASE_VERIFICATION` entry linked directly via `erase_entry_id`,
-records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable`),
-`check_performed`, and an explicit `verdict` (`clean` / `data_found` /
-`not_performed`), and surfaces them in the report and certificate. A
-zero-candidate result is only meaningful when `check_performed` is true — if all
-engines crash or are unavailable, the verdict is `not_performed`, never `clean`.
+records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable` / `skipped`),
+`check_performed`, `scan_source` (`image` / `device`), `engines_crashed`,
+`engines_skipped`, and an
+explicit `verdict` (`clean` / `data_found` / `incomplete` / `not_performed`), and
+surfaces them in the report and certificate. A zero-candidate result is only
+`clean` when at least one non-`bulk_extractor` engine ran and **no**
+non-`bulk_extractor` engine crashed or was skipped: if all fail, are skipped, or are unavailable, `verdict` is
+`not_performed`; if at least one ran and another crashed or was skipped due to cancellation, `verdict` is
+`incomplete` (not `clean`). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). Unavailable (uninstalled) engines do not trigger
+`incomplete`. The GUI passes `image_before_scan=True` (with a
+`>= size_bytes + 512 MiB` free-space check, falling back to direct device scan
+when space is insufficient, and deleting the temporary image afterward when
+`keep_image=False`). **This new verdict, abort, and GUI image-then-scan path is tested
+in unit/integration/GUI tests and has not yet been re-tested on hardware.**
 Only file-recovery engines decide the verdict: `bulk_extractor` hits are logged
 as `pii_artifacts_found` but excluded, because its email/domain patterns match
 random bytes by chance (measured: false hits on every random-filled image of
@@ -137,6 +147,10 @@ When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software
 checking itself, not a third party.
+
+**Hardware evidence (2026-12-04/05, macOS arm64, one 7.75 GB USB 2.0 stick `/dev/disk4`, n=1 valid study run `run-02`):** On an imaged `single_pass_random` + full-verify run (`37.6 min` erase+verify), all 4 engines ran on both `before.img` and `after.img`: before erase, union exact-SHA-256 recovery was `16/20` ground-truth files (`pytsk3` `9/10` deleted, `0/10` kept; `PhotoRec` `7/10` deleted + `7/10` kept, `0/5` TXT; `png_gap_carver` `0`; `bulk_extractor` `0` GT / `9` artifacts); after erase, `0/20` were recovered by all engines (`verdict="clean"`, `bulk_extractor` `5` random-fill PII artifacts excluded).
+
+**Partial-coverage `"clean"` verdict gap (fixed in code, not yet re-tested on hardware):** Previously (`2026-12-04` `/dev/disk4` direct-device GUI scans), PhotoRec timed out at 600 s and crashed while `pytsk3` and `png_gap_carver` ran, yet `verdict` was `"clean"`. `ScanSummary.erase_verdict` now returns `"incomplete"` when any non-`bulk_extractor` engine crashes with zero candidates found, and the GUI now images the target first (`image_before_scan=True`) when disk space permits; this fix is verified by unit tests and **not yet re-tested on hardware**.
 
 ## Certificates (BSA 2023 Section 63-style)
 
@@ -183,6 +197,7 @@ embedded `limitations` list.
   [methods.md](methods.md) for how `PngGapEngine` is wired into the scan pipeline.
 - Every candidate is SHA-256 hashed when recovered, and reports carry a
   "do not modify" notice.
+- On one physical 7.75 GB USB 2.0 stick on macOS (2026-12-04/05, H5 `run-02`, n=1 valid run), `pytsk3` recovered `9/10` deleted ground-truth files (including both deleted `.txt` files) and `0/10` kept files; `PhotoRec` recovered `7/10` deleted + `7/10` kept (`0/5` `.txt`); neither recovered kept `.txt` (`003`/`011`/`019`) or `gt_000.png` (union `16/20` before erase, `0/20` after).
 - The tool has **not** been validated against ISO/IEC 27037 or NIST CFTT.
   Those require process controls (write-blockers, custody procedures,
   examiner qualification) beyond a software tool.
@@ -195,4 +210,4 @@ embedded `limitations` list.
 | Tamper-resistant reporting | **Implemented as tamper-evident** (detects, does not prevent); HMAC key and certificate signing key now come from the OS keystore, not a hardcoded literal — see the ledger table above for what that does and doesn't change |
 | Preserving evidential integrity | **Partial** — hashing and read-only access by convention; no enforced write-blocking, not certified |
 | Compliance with forensic standards | **Not claimed** |
-| Cross-platform (Windows, Linux, macOS) | **Partial** — the test suite and a real-machine self-check pass on all three in CI; physical-drive erase and USB detection on real hardware have not been tested on any of them. Packaged builds: built and self-checked on CI Windows and Linux runners and on a Mac (2026-12-03); not used on a physical Windows PC or Linux desktop |
+| Cross-platform (Windows, Linux, macOS) | **Partial** — the test suite and a real-machine self-check pass on all three in CI; physical-drive raw read/erase, real USB detection, `prepare_for_raw_write()`, and post-erase verification have been tested on **macOS only** (one 7.75 GB USB 2.0 stick, 2026-12-04/05, H1–H5, n=1 run each), and **never** on Windows or Linux physical hardware. Firmware Purge still never run on hardware. Packaged builds: built and self-checked on CI Windows and Linux runners and on a Mac (2026-12-03); not used on a physical Windows PC or Linux desktop |
