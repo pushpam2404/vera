@@ -10,6 +10,8 @@ def _tone_for_finish(status: str) -> tuple[str, str]:
     lowered = status.lower()
     if lowered.startswith("error") or "fail" in lowered:
         return "Failed", "danger"
+    if "cancel" in lowered:
+        return "Cancelled", "warning"
     return "Done", "success"
 
 

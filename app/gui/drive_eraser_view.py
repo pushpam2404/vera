@@ -1,10 +1,14 @@
 """Secure Drive Eraser tab: pick a safe target, pick a standard, confirm, erase, verify, report."""
 from __future__ import annotations
 
+import html
 from pathlib import Path
 import shutil
+import threading
+import time
 
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QHBoxLayout,
@@ -49,6 +53,8 @@ class DriveEraserView(QWidget):
         self._ledger = ledger
         self._backend = get_backend()
         self._worker: Worker | None = None
+        self._cancel_event: threading.Event | None = None
+        self._quitting: bool = False
         self._selected_image_path: str | None = None
 
         root = QVBoxLayout(self)
@@ -203,6 +209,8 @@ class DriveEraserView(QWidget):
         simulation_mode = self._simulation_checkbox.isChecked()
         verify_fraction = 1.0 if self._full_verify_checkbox.isChecked() else None
 
+        self._quitting = False
+        self._cancel_event = threading.Event()
         self._verification_callout.setVisible(False)
         self._progress.start(f"Erasing {info.display_name}...")
         self._worker = Worker(
@@ -214,17 +222,49 @@ class DriveEraserView(QWidget):
             simulation_mode=simulation_mode,
             user_confirmed=True,
             verify_fraction=verify_fraction,
+            image_before_scan=True,
+            cancel_event=self._cancel_event,
         )
         self._worker.progress.connect(self._on_progress)
         self._worker.succeeded.connect(lambda result: self._on_success(result, info))
         self._worker.failed.connect(self._on_failure)
         self._worker.start()
 
+    def erase_running(self) -> bool:
+        return self._worker is not None and self._worker.isRunning()
+
+    def request_cancel(self, *, quitting: bool = True) -> threading.Event | None:
+        if quitting:
+            self._quitting = True
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+        self._progress.log("Stopping…")
+        return self._cancel_event
+
+    def wait_for_worker(self, timeout_s: float | None = None) -> bool:
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return True
+        deadline = None if timeout_s is None else (time.monotonic() + timeout_s)
+        while worker.isRunning():
+            if worker.wait(50):
+                break
+            QApplication.processEvents()
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+        QApplication.processEvents()
+        return True
+
     def _on_progress(self, message: str) -> None:
         self._progress.log(message)
 
     def _on_success(self, result: VerifiedDriveEraseResult, info) -> None:
-        status = "PASS" if result.erase.ok else f"FAIL: {result.erase.error}"
+        if result.erase.ok:
+            status = "PASS"
+        elif getattr(result.erase, "cancelled", False):
+            status = f"CANCELLED: {result.erase.error}"
+        else:
+            status = f"FAIL: {result.erase.error}"
         self._progress.finish(f"Erase complete — {status}")
 
         report = build_drive_erase_report(result.erase, info, result.recovery_check)
@@ -233,28 +273,55 @@ class DriveEraserView(QWidget):
         render_pdf(report, str(base.with_suffix(".pdf")))
 
         msg_text = f"Verification PASSED.\nReport saved to {base}.pdf"
-        not_performed = result.recovery_check is not None and not result.check_performed
-        self._verification_callout.setVisible(not_performed)
+        not_performed = result.recovery_check is not None and (
+            result.verdict == "not_performed" or not result.check_performed
+        )
+        incomplete = result.recovery_check is not None and result.verdict == "incomplete"
+        crashed_text = ""
+        if incomplete and result.recovery_check is not None:
+            unfinished = (
+                result.recovery_check.file_engines_crashed + result.recovery_check.file_engines_skipped
+            )
+            crashed_text = ", ".join(unfinished) or "one or more recovery engines"
+        if not_performed:
+            self._verification_callout.label.setText(
+                "<b>Post-erase verification could not be performed</b> (no recovery engine completed). "
+                "Zero recovered candidates is not evidence of erasure."
+            )
+        elif incomplete:
+            self._verification_callout.label.setText(
+                f"<b>Post-erase verification incomplete</b> ({html.escape(crashed_text)} did not finish). "
+                "Zero recovered candidates from remaining engines does not confirm a clean wipe across all engines."
+            )
+        self._verification_callout.setVisible(not_performed or incomplete)
         if result.erase.ok and result.recovery_check is not None:
             if not_performed:
                 msg_text += "\n\nIndependent recovery verification: COULD NOT BE PERFORMED (no recovery engine completed)."
+            elif incomplete:
+                msg_text += f"\n\nIndependent recovery verification: INCOMPLETE ({crashed_text} did not finish)."
             elif not result.recovery_check.file_candidates:
                 msg_text += "\n\nIndependent recovery check: 0 files recoverable."
 
-        if result.erase.ok:
-            if not_performed:
-                QMessageBox.warning(self, "Erase complete (verification not performed)", msg_text)
+        if not self._quitting:
+            if result.erase.ok:
+                if not_performed:
+                    QMessageBox.warning(self, "Erase complete (verification not performed)", msg_text)
+                elif incomplete:
+                    QMessageBox.warning(self, "Erase complete (verification incomplete)", msg_text)
+                else:
+                    QMessageBox.information(self, "Erase complete", msg_text)
+            elif getattr(result.erase, "cancelled", False):
+                QMessageBox.warning(self, "Erase cancelled", f"{result.erase.error}\nReport saved to {base}.pdf")
             else:
-                QMessageBox.information(self, "Erase complete", msg_text)
-        else:
-            QMessageBox.critical(self, "Erase failed", f"{result.erase.error}\nReport saved to {base}.pdf")
+                QMessageBox.critical(self, "Erase failed", f"{result.erase.error}\nReport saved to {base}.pdf")
 
-        if result.recovery_check is not None and result.recovery_candidates_found > 0:
-            QMessageBox.warning(self, "Recovery check warning", f"Independent recovery check found {result.recovery_candidates_found} recoverable file(s) after the wipe. See the report for details.")
+            if result.recovery_check is not None and result.recovery_candidates_found > 0:
+                QMessageBox.warning(self, "Recovery check warning", f"Independent recovery check found {result.recovery_candidates_found} recoverable file(s) after the wipe. See the report for details.")
 
     def _on_failure(self, error: str) -> None:
         self._progress.finish(f"Error: {error}")
-        QMessageBox.critical(self, "Erase failed", error)
+        if not self._quitting:
+            QMessageBox.critical(self, "Erase failed", error)
 
     def _on_table_selection_changed(self) -> None:
         info = self._table.selected_device()
@@ -312,6 +379,8 @@ class DriveEraserView(QWidget):
         if not ConfirmDestructiveDialog.confirm(self, warning, confirm_token):
             return
 
+        self._quitting = False
+        self._cancel_event = None
         self._progress.start(f"Running {method} on {info.display_name}...")
         
         target_func = execute_nvme_sanitize if method == "NVMe Sanitize" else execute_ata_secure_erase

@@ -320,3 +320,109 @@ def test_audit_log_export_ledger_writes_pdf_and_json_via_worker(window, qtbot, m
     assert len(jsons) == 1 and jsons[0].stat().st_size > 0
     assert window._ledger.get_entries()[-1].action == ACTION_REPORT_EXPORT
     assert len(dialogs) == 1 and "Ledger exported" in dialogs[0][0]
+
+
+def test_drive_eraser_incomplete_verdict_shows_warning_callout(window, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from app.core.devices.enumerator import disk_image_info
+    from app.core.erasure.drive_eraser import DriveEraseResult
+    from app.core.erasure.post_erase_verification import VerifiedDriveEraseResult
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+    from app.core.reporting.report_builder import build_drive_erase_report
+
+    img = tmp_path / "fake.img"
+    img.write_bytes(b"\x00" * 4096)
+    info = disk_image_info(str(img))
+
+    warnings = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        staticmethod(lambda _parent, title, text: warnings.append((title, text)) or QMessageBox.Ok),
+    )
+
+    erase_res = DriveEraseResult(
+        ok=True,
+        device_fingerprint="fp",
+        standard_id="single_pass_zero",
+        simulation_mode=False,
+        effective_target_path=str(img),
+    )
+    scan_summary = ScanSummary(
+        source_path=str(img),
+        candidates=[],
+        engines_used=["pytsk3"],
+        engines_unavailable=[],
+        engine_runs=[EngineRun("pytsk3", "ran", 0), EngineRun("photorec", "crashed", 0, "timeout")],
+    )
+    verified = VerifiedDriveEraseResult(
+        erase=erase_res,
+        recovery_check=scan_summary,
+        recovery_candidates_found=0,
+        check_performed=True,
+        verdict="incomplete",
+    )
+
+    window._drive_eraser._on_success(verified, info)
+    callout = window._drive_eraser._verification_callout
+    assert not callout.isHidden()
+    assert callout.objectName() == "Callout"
+    assert "photorec" in callout.label.text()
+    assert len(warnings) == 1 and "incomplete" in warnings[0][0].lower()
+
+    report = build_drive_erase_report(erase_res, info, scan_summary)
+    assert report.summary["post_erase_verification"]["verdict"] == "incomplete"
+    assert "INCOMPLETE" in (report.notice or "")
+
+
+def test_close_event_with_running_fake_erase_sets_cancel_event(window, monkeypatch):
+    import threading
+    from PySide6.QtGui import QCloseEvent
+    from PySide6.QtWidgets import QMessageBox
+
+    cancel_event = threading.Event()
+
+    class _FakeWorker:
+        def __init__(self):
+            self.running = True
+
+        def isRunning(self) -> bool:
+            return self.running
+
+        def wait(self, _ms: int = 0) -> bool:
+            self.running = False
+            return True
+
+    fake_worker = _FakeWorker()
+    window._drive_eraser._worker = fake_worker
+    window._drive_eraser._cancel_event = cancel_event
+
+    prompts: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda _parent, title, text, *_args: prompts.append((title, text)) or QMessageBox.No),
+    )
+
+    no_event = QCloseEvent()
+    window.closeEvent(no_event)
+    assert not no_event.isAccepted()
+    assert not cancel_event.is_set()
+    assert fake_worker.running is True
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda _parent, title, text, *_args: prompts.append((title, text)) or QMessageBox.Yes),
+    )
+
+    yes_event = QCloseEvent()
+    window.closeEvent(yes_event)
+    assert yes_event.isAccepted()
+    assert cancel_event.is_set()
+    assert fake_worker.running is False
+    assert "Stopping…" in window._drive_eraser._progress._log.toPlainText()
+    assert any(
+        "An erase is running. Stop it and quit? The drive will be left partially erased." in text
+        for _title, text in prompts
+    )

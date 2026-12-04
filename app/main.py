@@ -1,8 +1,11 @@
 """Entry point: launches the QApplication and MainWindow."""
 from __future__ import annotations
 
+import signal
 import sys
+import threading
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from app.gui.main_window import MainWindow
@@ -73,6 +76,40 @@ def _self_check() -> int:
         return 1
 
 
+def _install_signal_handlers(app: QApplication, window: MainWindow | None = None) -> QTimer:
+    """Install SIGINT/SIGTERM handlers that cancel any running drive erase and
+    quit the Qt loop cleanly, plus a 500 ms timer so the Python interpreter wakes
+    up to run them."""
+    if threading.current_thread() is threading.main_thread():
+        shutting_down = False
+
+        def _shutdown() -> None:
+            nonlocal shutting_down
+            if shutting_down:
+                return
+            shutting_down = True
+            if window is not None:
+                window._quitting_via_signal = True
+                if window._drive_eraser.erase_running():
+                    window._drive_eraser.request_cancel(quitting=True)
+                    window._drive_eraser.wait_for_worker(timeout_s=60.0)
+            app.quit()
+
+        def _handle_signal(_signum, _frame) -> None:
+            QTimer.singleShot(0, _shutdown)
+
+        for sig_name in ("SIGINT", "SIGTERM"):
+            sig = getattr(signal, sig_name, None)
+            if sig is not None:
+                signal.signal(sig, _handle_signal)
+
+    timer = QTimer(app)
+    timer.setInterval(500)
+    timer.timeout.connect(lambda: None)
+    timer.start()
+    return timer
+
+
 def main() -> int:
     if "--self-check" in sys.argv:
         return _self_check()
@@ -83,6 +120,7 @@ def main() -> int:
     app.setApplicationName("VERA")
     apply_theme(app)
     window = MainWindow()
+    _signal_timer = _install_signal_handlers(app, window)
     window.show()
     return app.exec()
 

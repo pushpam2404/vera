@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QStackedWidget,
     QVBoxLayout,
@@ -38,6 +39,7 @@ class MainWindow(QMainWindow):
 
         ensure_data_dirs()
         self._ledger = AuditLedger(AUDIT_DB_PATH)
+        self._quitting_via_signal = False
 
         self._dashboard = DashboardView(self._ledger)
         self._drive_eraser = DriveEraserView(self._ledger)
@@ -165,5 +167,18 @@ class MainWindow(QMainWindow):
             self._reports.refresh()
 
     def closeEvent(self, event) -> None:
+        if self._drive_eraser.erase_running() and not self._quitting_via_signal:
+            reply = QMessageBox.question(
+                self,
+                "Erase in progress",
+                "An erase is running. Stop it and quit? The drive will be left partially erased.",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if reply != QMessageBox.Yes:
+                event.ignore()
+                return
+            self._drive_eraser.request_cancel(quitting=True)
+            self._drive_eraser.wait_for_worker()
         self._ledger.close()
         super().closeEvent(event)
