@@ -181,7 +181,7 @@ Measured **2026-12-03**: at `block_size = 4 MiB`, `capacity_aware` checks `4/4` 
 
 | Measurement (2 GiB, `block_size = 4,096`, `524,288` blocks) | Pre-fix (`shannon_entropy` unconditional) | Current (**2026-12-03**) | Speedup |
 |---|---:|---:|---:|
-| **11-fixture 2 GiB mean** (`M2 Exact Full`, `compare_verification.py`) | `43.06 s` (`50.36 MB/s`) | **`2.83 s`** (**`765.09 MB/s`**) | **15.2×** |
+| **11-fixture 2 GiB mean** (`M2 Exact Full`, `compare_verification.py`) | `43.06 s` (`49.9 MB/s` aggregate) | **`2.83 s`** (**`758.8 MB/s`** aggregate) | **15.2×** |
 | **`clean_control_wiped` 2 GiB** (`M2 Exact Full`) | `50.07 s` (`42.90 MB/s`) | **`2.60 s`** (**`824.6 MB/s`**) | **19.2×** |
 | **`M2 Exact Sampled` vs. `M1 Sampled Entropy` at 2 GiB** (`k = 2,622`) | `42.39 ms` vs `78.48 ms` (`k = 512`) | **`19.45 ms` vs `183.81 ms`** (`k = 2,622`) | **9.5× faster than M1** |
 
@@ -195,20 +195,20 @@ Measured **2026-12-03, Apple M4, macOS 27.2.1, Python 3.12.16** (`pytsk3`, `Phot
 
 > **Important caveat on `M3 Recovery` throughput:** Without `bulk_extractor` (measured in an earlier baseline), `pytsk3` exits immediately when no filesystem header exists and `PhotoRec` scans in C without extracting files on clean images (`1,231 ms` / `1,744.8 MB/s` on `clean_control_wiped` at 2 GiB vs. `4,284 ms` / `501.3 MB/s` when extracting a single PDF). With `bulk_extractor 2.2.0` enabled, `M3` scans the full stream (`25.5 s` / `84.1 MB/s` on `clean_control_wiped` at 2 GiB). **M3's cost on a densely populated disk image (many directories, fragments, reassembly, SHA-256 + `ppdeep`) remains unmeasured.**
 
-| Image Size | Method | `samples_checked` (`sampled_fraction`) | Wall-Clock Mean (Min–Max) | Throughput Mean (`MB/s`) | Notes |
+| Image Size | Method | `samples_checked` (`sampled_fraction`) | Wall-Clock Mean (Min–Max) | Aggregate rate (`MB/s`, total bytes / total time) | Notes |
 |---|---|---:|---:|---:|---|
-| **16 MiB** | M1 Sampled Entropy | 58 (`1.416%`) | 14.25 ms (3.86–75.02 ms) | 48.32 MB/s | Single `shannon_entropy()` pass per block |
-| **16 MiB** | M2 Exact (`capacity_aware`) | 58 (`1.416%`) | 1.23 ms (0.48–7.43 ms) | 374.95 MB/s | `<= 5%` 95% bound (`4.980%`) |
-| **16 MiB** | M2 Exact (`100%`) | 4,096 (`100.000%`) | 23.79 ms (20.30–29.71 ms) | 714.72 MB/s | Full read-back + AES-CTR |
-| **16 MiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / early-exit | 415.91 ms (345.80–679.12 ms) | 42.10 MB/s | Subprocess startup + `bulk_extractor` |
-| **512 MiB** | M1 Sampled Entropy | 1,311 (`1.000%`) | 90.09 ms (82.63–104.84 ms) | 60.06 MB/s | CPU-bound by Python `Counter` |
-| **512 MiB** | M2 Exact (`capacity_aware`) | 1,311 (`1.000%`) | 9.33 ms (7.20–12.60 ms) | 611.04 MB/s | **~9.7×** faster than M1 (`0.227%` bound) |
-| **512 MiB** | M2 Exact (`100%`) | 131,072 (`100.000%`) | 705.37 ms (655.02–818.86 ms) | 766.02 MB/s | Full read-back + AES-CTR |
-| **512 MiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / sparse early-exit | 4.98 s (0.89–6.16 s) | 166.19 MB/s | `894 ms` on sparse FAT16 vs `~6.0 s` on full-stream images |
-| **2 GiB** | M1 Sampled Entropy | 2,622 (`0.500%`) | 183.81 ms (165.33–216.30 ms) | 58.96 MB/s | CPU-bound by Python `Counter` |
-| **2 GiB** | M2 Exact (`capacity_aware`) | 2,622 (`0.500%`) | 19.45 ms (14.34–27.95 ms) | 598.99 MB/s | **9.5×** faster than M1 (`0.114%` bound) |
-| **2 GiB** | M2 Exact (`100%`) | 524,288 (`100.000%`) | **2.83 s** (2.58–3.30 s) | **765.09 MB/s** | **15.2×** faster than pre-fix (`50.36 MB/s`) |
-| **2 GiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / sparse early-exit | 20.49 s (3.05–26.26 s) | 178.63 MB/s | `3.05 s` on sparse FAT16 vs `~25.5 s` on full-stream images |
+| **16 MiB** | M1 Sampled Entropy | 58 (`1.416%`) | 14.25 ms (3.86–75.02 ms) | 16.7 MB/s | Single `shannon_entropy()` pass per block |
+| **16 MiB** | M2 Exact (`capacity_aware`) | 58 (`1.416%`) | 1.23 ms (0.48–7.43 ms) | 193.1 MB/s | `<= 5%` 95% bound (`4.980%`) |
+| **16 MiB** | M2 Exact (`100%`) | 4,096 (`100.000%`) | 23.79 ms (20.30–29.71 ms) | 705.2 MB/s | Full read-back + AES-CTR |
+| **16 MiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / early-exit | 415.91 ms (345.80–679.12 ms) | 40.3 MB/s | Subprocess startup + `bulk_extractor` |
+| **512 MiB** | M1 Sampled Entropy | 1,311 (`1.000%`) | 90.09 ms (82.63–104.84 ms) | 59.6 MB/s | CPU-bound by Python `Counter` |
+| **512 MiB** | M2 Exact (`capacity_aware`) | 1,311 (`1.000%`) | 9.33 ms (7.20–12.60 ms) | 575.5 MB/s | **~9.7×** faster than M1 (`0.227%` bound) |
+| **512 MiB** | M2 Exact (`100%`) | 131,072 (`100.000%`) | 705.37 ms (655.02–818.86 ms) | 761.1 MB/s | Full read-back + AES-CTR |
+| **512 MiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / sparse early-exit | 4.98 s (0.89–6.16 s) | 107.8 MB/s | `894 ms` on sparse FAT16 vs `~6.0 s` on full-stream images |
+| **2 GiB** | M1 Sampled Entropy | 2,622 (`0.500%`) | 183.81 ms (165.33–216.30 ms) | 58.4 MB/s | CPU-bound by Python `Counter` |
+| **2 GiB** | M2 Exact (`capacity_aware`) | 2,622 (`0.500%`) | 19.45 ms (14.34–27.95 ms) | 552.2 MB/s | **9.5×** faster than M1 (`0.114%` bound) |
+| **2 GiB** | M2 Exact (`100%`) | 524,288 (`100.000%`) | **2.83 s** (2.58–3.30 s) | **758.8 MB/s** | **15.2×** faster than pre-fix (`49.9 MB/s`) |
+| **2 GiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / sparse early-exit | 20.49 s (3.05–26.26 s) | 104.8 MB/s | `3.05 s` on sparse FAT16 vs `~25.5 s` on full-stream images |
 
 ---
 
@@ -286,6 +286,8 @@ in the `M3` total, and its findings are analysed in Section 5a).
 | `partial_wipe_0_05pct` | **8/200 (4.0%)** / 2.8% | **105/200 (52.5%)** / 48.5% | 53/200 (26.5%) / 22.6% | **149/200 (74.5%)** / 73.1% | DIRTY | `1` / `0` |
 | `tail_only_survivor` (8 KiB) | **8/200 (4.0%)** / 2.8% | **4/200 (2.0%)** / 2.0% | 1/200 (0.5%) / 0.2% | **3/200 (1.5%)** / 1.0% | DIRTY (`2` blks) | `1` / `0` |
 | `metadata_only_survivor` | **30/200 (15.0%)** / 16.9% | **71/200 (35.5%)** / 31.1% | 23/200 (11.5%) / 8.7% | **84/200 (42.0%)** / 37.3% | DIRTY (`13/37/93` blks) | `0` / `1` |
+
+*Independent-seed check (**2026-12-06**, `study/indep_seeds/run.py`): the table above reuses `Random(0..199)` for every fixture at a size, so its cells are correlated. Re-running the 200 trials with `Random(f"{case}/{size}/{i}")` (policy not in the seed, so 2 GiB legacy stays nested) put 9 of the 14 non-saturated `capacity_aware` cells above the analytical value and 5 below (mean +0.84 pp, two-sided sign test p = 0.42); 27/28 analytical values fell inside the 200-trial 95% Wilson CI (16 MiB `partial_wipe_10pct`: 198/200 vs 99.8%); and a full read-back counted exactly the nominal dirty blocks in every fixture. The earlier +1.49 pp excess came from shared draws, not a sampler bias.*
 
 **Observed limitations of Method 3 (`pytsk3` + `PhotoRec`) and sampling:**
 - **Signature dependence:** On `partial_wipe_*` and `tail_only_survivor`, the FAT16 header is wiped so `pytsk3` returns `0`; `PhotoRec` carves the `467`-byte `%PDF-1.4` fixture down to `0.0004%` (`8 KiB` on `2 GiB`). On `positive_control_fat16_plaintext`, `PhotoRec` returns `0` (does not carve plain text) while `pytsk3` returns `1`. Unindexed, non-signatured residual blocks are only reliably caught by **M2 Full (`verify_fraction=1.0`)**.

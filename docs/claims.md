@@ -118,7 +118,7 @@ Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
 records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable` / `skipped`),
 `check_performed`, `scan_source` (`image` / `device`), `engines_crashed`,
 `engines_skipped`, and an
-explicit `verdict` (`clean` / `data_found` / `incomplete` / `not_performed`), and
+explicit `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `not_performed`), and
 surfaces them in the report and certificate. A zero-candidate result is only
 `clean` when at least one non-`bulk_extractor` engine ran and **no**
 non-`bulk_extractor` engine crashed or was skipped: if all fail, are skipped, or are unavailable, `verdict` is
@@ -127,8 +127,8 @@ non-`bulk_extractor` engine crashed or was skipped: if all fail, are skipped, or
 `incomplete`. The GUI passes `image_before_scan=True` (with a
 `>= size_bytes + 512 MiB` free-space check, falling back to direct device scan
 when space is insufficient, and deleting the temporary image afterward when
-`keep_image=False`). **This new verdict, abort, and GUI image-then-scan path is tested
-in unit/integration/GUI tests and has not yet been re-tested on hardware.**
+`keep_image=False`). The verdict and image-then-scan path is unit/integration/GUI-tested and was
+re-run once on hardware: H6 (2026-12-06, `study/hw_rerun/run.py`, sudo): `run_verified_drive_erase()` on the same stick with `single_pass_random`, `verify_fraction=1.0`, `image_before_scan=True` (the GUI path): wipe PASS, `exact` 1,848/1,848 blocks, 0 failures, erase 37.6 min (write 31.0 + verify 6.5), imaging 6.5 min, all four engines `ran` on the image in 94 s (PhotoRec 10 s, bulk_extractor 79 s). PhotoRec carved one false 2,585,449,472-byte `swf` (chance `ZWS` signature at image offset 1,018,387,456) and the verdict was `triage`; bulk_extractor 5 hits; ledger chain verified. The abort path has not been run on hardware.
 Only file-recovery engines decide the verdict: `bulk_extractor` hits are logged
 as `pii_artifacts_found` but excluded, because its email/domain patterns match
 random bytes by chance (measured: false hits on every random-filled image of
@@ -140,9 +140,15 @@ file signature by chance in uniform random-fill bytes — on 5,000 independent
 2026-12-03), PhotoRec carved false candidates on `1/5000` images (`0.02%`,
 95% Wilson CI `0.00%–0.11%`, type `swf`; an earlier 5,000-trial run hit
 `3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
-Consequently, a clean random-fill wipe can occasionally receive a false
-`"data_found"` post-erase verdict from PhotoRec; exact keystream verification
-(`verification_mode="exact"`) remains authoritative for random passes.
+Consequently, `resolve_post_erase_verdict()` (`post_erase_verification.py`,
+2026-12-06) returns `"triage"` instead of `"data_found"` when PhotoRec is the
+only engine with file candidates **and** the final pass was verified on every
+block (`exact` or `constant`, `coverage_upper_bound == 0.0`, ok). The report,
+certificate limitations and GUI tell the user to review the candidates by hand.
+After a *sampled* read-back a PhotoRec hit still yields `"data_found"`
+(sampling misses small residues), so default sampled wipes can still receive a
+false `"data_found"`. If another file engine crashed or was skipped, the
+discounted hit yields `"incomplete"`.
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software
