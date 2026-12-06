@@ -18,6 +18,7 @@ from app.core.audit.ledger import AuditLedger, ChainVerificationResult
 from app.core.audit.models import AuditEntry
 from app.core.devices.backend_base import DeviceInfo
 from app.core.erasure.drive_eraser import DriveEraseResult
+from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
 from app.core.erasure.file_eraser import BatchEraseResult
 from app.core.recovery.confidence import confidence_label
 from app.core.recovery.scan_service import ScanSummary
@@ -112,7 +113,7 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
     }
     if recovery_check is not None:
         summary_dict["post_erase_verification"] = {
-            "verdict": recovery_check.erase_verdict,
+            "verdict": resolve_post_erase_verdict(recovery_check, result),
             "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
             "check_performed": recovery_check.file_check_performed,
             "file_candidates_found": len(recovery_check.file_candidates),
@@ -153,6 +154,14 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         extra = (
             f"Post-erase recovery verification was INCOMPLETE ({crashed} did not finish); "
             "remaining engines found no files, so clean erasure is NOT confirmed across all engines."
+        )
+        notice = f"{notice} {extra}" if notice else extra
+    elif recovery_check is not None and resolve_post_erase_verdict(recovery_check, result) == "triage":
+        extra = (
+            f"PhotoRec carved {len(recovery_check.file_candidates)} candidate(s), but the final pass "
+            "was read back on every block and matched the wipe pattern exactly. PhotoRec matches "
+            "signatures by chance in random fill, so review the candidates by hand (TRIAGE) before "
+            "treating this as residue."
         )
         notice = f"{notice} {extra}" if notice else extra
 

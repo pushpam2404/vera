@@ -634,3 +634,79 @@ def test_recovery_scan_cancel_between_engines_records_skipped_and_incomplete(tmp
         ("bulk_extractor", "skipped"),
     ]
     assert summary.erase_verdict == "incomplete"
+
+
+# --- F6: PhotoRec-only hits after a full exact read-back become "triage" ---
+
+def _erase_with_last_pass(*, ok=True, mode="exact", bound=0.0, checked=8, total=8) -> DriveEraseResult:
+    from app.core.erasure.verifier import VerificationResult
+
+    vr = VerificationResult(
+        ok=ok, fill_mode="random", samples_checked=checked, verification_mode=mode,
+        total_blocks=total, coverage_upper_bound=bound,
+    )
+    return DriveEraseResult(
+        ok=ok, device_fingerprint="fp", standard_id="single_pass_random", simulation_mode=False,
+        effective_target_path="/dev/null", pass_results=[vr],
+        error=None if ok else "verification failed",
+    )
+
+
+def _summary_with_hits(tmp_path: Path, engines: list[str], crashed: list[str] = ()):
+    from app.core.recovery.engine_base import RecoveredFileCandidate
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    cands = [RecoveredFileCandidate(e, str(tmp_path / f"{e}.bin"), f"{e}.bin", 64) for e in engines]
+    names = ["pytsk3", "photorec", "png_gap_carver", "bulk_extractor"]
+    runs = [
+        EngineRun(n, "crashed" if n in crashed else "ran", sum(1 for e in engines if e == n))
+        for n in names
+    ]
+    return ScanSummary(
+        source_path="img", candidates=cands, engines_used=[r.name for r in runs if r.status == "ran"],
+        engines_unavailable=[], engine_runs=runs,
+    )
+
+
+@pytest.mark.parametrize(
+    "erase_kwargs, engines, crashed, expected",
+    [
+        ({}, ["photorec"], [], "triage"),                                    # full exact + PhotoRec hit
+        ({"bound": 0.05, "checked": 2, "total": 8}, ["photorec"], [], "data_found"),  # sampled pass
+        ({}, [], [], "clean"),                                               # full, no hit
+        ({"ok": False}, ["photorec"], [], "data_found"),                     # failed verification
+        ({}, ["photorec", "pytsk3"], [], "data_found"),                      # another engine also hit
+        ({"mode": "entropy"}, ["photorec"], [], "data_found"),               # no seed: not exact
+        ({}, ["photorec"], ["pytsk3"], "incomplete"),                        # discounted hit + crash
+    ],
+)
+def test_resolve_post_erase_verdict_triage_rule(tmp_path, erase_kwargs, engines, crashed, expected) -> None:
+    from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
+
+    verdict = resolve_post_erase_verdict(
+        _summary_with_hits(tmp_path, engines, crashed), _erase_with_last_pass(**erase_kwargs)
+    )
+    assert verdict == expected
+
+
+def test_photorec_hit_after_real_full_readback_is_logged_as_triage(tmp_path: Path) -> None:
+    image_path = tmp_path / "triage.img"
+    image_path.write_bytes(b"\xAA" * (256 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+    try:
+        with patch(
+            "app.core.erasure.post_erase_verification.run_recovery_scan",
+            return_value=_summary_with_hits(tmp_path, ["photorec"]),
+        ):
+            result = run_verified_drive_erase(
+                info=info, backend=get_backend(), standard_id="single_pass_random", ledger=ledger,
+                simulation_mode=False, user_confirmed=True, verify_fraction=1.0,
+            )
+        assert result.erase.ok
+        assert result.verdict == "triage"
+        pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+        assert pev.payload["verdict"] == "triage"
+        assert pev.payload["full_readback_confirmed"] is True
+    finally:
+        ledger.close()

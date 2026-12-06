@@ -35,6 +35,41 @@ logger = get_logger(__name__)
 _IMAGING_HEADROOM_BYTES = 512 * 1024 * 1024
 _IMAGING_PROGRESS_STEP_BYTES = 256 * 1024 * 1024
 
+# PhotoRec 7.2 carves chance signatures out of uniform random fill (measured:
+# 5 of 11,100 16 MiB AES-CTR images). If the final pass was read back in full
+# and matched the expected pattern byte for byte, a hit from these engines alone
+# cannot be residue in the host-visible sectors, so it becomes "triage" (manual
+# review) instead of "data_found". Sampled read-back never qualifies: sampling
+# misses small residues.
+_TRIAGE_ONLY_ENGINES = frozenset({"photorec"})
+
+
+def full_readback_confirmed(erase_result: DriveEraseResult) -> bool:
+    """True when the erase passed and its final pass was verified on every block."""
+    if not erase_result.ok or not erase_result.pass_results:
+        return False
+    last = erase_result.pass_results[-1]
+    return (
+        last.ok
+        and last.verification_mode in ("exact", "constant")
+        and last.coverage_upper_bound == 0.0
+        and last.total_blocks > 0
+        and last.samples_checked == last.total_blocks
+    )
+
+
+def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> str:
+    """ScanSummary's verdict, except PhotoRec-only hits after full read-back become "triage"."""
+    verdict = scan_summary.erase_verdict
+    if verdict != "data_found":
+        return verdict
+    hit_engines = {c.source_engine for c in scan_summary.file_candidates}
+    if not hit_engines <= _TRIAGE_ONLY_ENGINES or not full_readback_confirmed(erase_result):
+        return verdict
+    if scan_summary.file_engines_crashed or scan_summary.file_engines_skipped:
+        return "incomplete"
+    return "triage"
+
 
 @dataclass
 class VerifiedDriveEraseResult:
@@ -42,7 +77,7 @@ class VerifiedDriveEraseResult:
     recovery_check: ScanSummary | None
     recovery_candidates_found: int
     check_performed: bool = False
-    verdict: str = "not_performed"  # "clean" | "data_found" | "incomplete" | "not_performed"
+    verdict: str = "not_performed"  # "clean" | "data_found" | "triage" | "incomplete" | "not_performed"
     scanned_image_path: str | None = None
     scanned_image_sha256: str | None = None
     scan_source: str = "device"
@@ -287,12 +322,13 @@ def run_verified_drive_erase(
     file_candidates = scan_summary.file_candidates
     pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates]
     file_check_performed = scan_summary.file_check_performed
-    verdict = scan_summary.erase_verdict
+    verdict = resolve_post_erase_verdict(scan_summary, erase_result)
 
     payload: dict = {
         "erase_entry_id": erase_entry_id,
         "verdict": verdict,
         "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
+        "full_readback_confirmed": full_readback_confirmed(erase_result),
         "check_performed": file_check_performed,
         "scan_source": scan_source_kind,
         "candidates_found": len(scan_summary.candidates),

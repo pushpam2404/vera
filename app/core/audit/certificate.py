@@ -252,6 +252,16 @@ class CertificateGenerator:
                 "zero candidates from remaining engines is not evidence of a clean wipe across all engines."
             )
 
+        if any(
+            e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "triage"
+            for e in device_entries
+        ):
+            limitations.append(
+                "Post-erase check needs triage: PhotoRec carved candidates although the final pass "
+                "was read back on every block and matched the wipe pattern; PhotoRec matches "
+                "signatures by chance in random fill, so the candidates need manual review."
+            )
+
         if not self._signer.available:
             limitations.append(_UNSIGNED_LIMITATION)
         elif self._signer.key_backed_by_os_keystore:
