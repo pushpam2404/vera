@@ -374,6 +374,24 @@ def test_drive_eraser_incomplete_verdict_shows_warning_callout(window, tmp_path,
     assert report.summary["post_erase_verification"]["verdict"] == "incomplete"
     assert "INCOMPLETE" in (report.notice or "")
 
+    unavail_summary = ScanSummary(
+        source_path=str(img),
+        candidates=[],
+        engines_used=["pytsk3"],
+        engines_unavailable=["photorec"],
+        engine_runs=[EngineRun("pytsk3", "ran", 0), EngineRun("photorec", "unavailable", 0)],
+    )
+    unavail_verified = VerifiedDriveEraseResult(
+        erase=erase_res,
+        recovery_check=unavail_summary,
+        recovery_candidates_found=0,
+        check_performed=True,
+        verdict="incomplete",
+    )
+    window._drive_eraser._on_success(unavail_verified, info)
+    assert "photorec not installed" in callout.label.text()
+    assert "photorec not installed" in warnings[-1][1]
+
 
 def test_close_event_with_running_fake_erase_sets_cancel_event(window, monkeypatch):
     import threading

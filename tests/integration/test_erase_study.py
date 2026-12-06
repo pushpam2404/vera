@@ -9,6 +9,7 @@ import pytest
 from app.core.audit.ledger import AuditLedger
 from app.core.devices.enumerator import disk_image_info, get_backend
 from app.core.erasure.post_erase_verification import run_verified_drive_erase
+from app.core.recovery.photorec_engine import PhotoRecEngine
 from app.core.recovery.tsk_engine import TskEngine
 from scripts.experiments.erase_study import run_study
 from tests.fixtures.fat_image import make_fat16_image_with_deleted_file
@@ -83,13 +84,16 @@ def test_erase_study_end_to_end_on_disk_image(tmp_path: Path) -> None:
     assert run_data["device"]["path_before_replug"] == run_data["device"]["path_after_replug"]
     assert run_data["device"]["replugged"] is False
 
+    expected_verdict = "clean" if PhotoRecEngine().is_available() else "incomplete"
     assert run_data["after_scan"]["check_performed"] is True
-    assert run_data["after_scan"]["verdict"] == "clean"
+    assert run_data["after_scan"]["verdict"] == expected_verdict
     assert run_data["after_scan"]["candidates_found"] == 0
+    if not PhotoRecEngine().is_available():
+        assert "photorec" in run_data["after_scan"]["engines_unavailable"]
 
     assert (out_dir / "before.img").is_file()
     assert (out_dir / "before.img.sha256").is_file()
     assert (out_dir / "after.img").is_file()
     assert (out_dir / "after.img.sha256").is_file()
     assert (out_dir / "certificate.json").is_file()
-    assert json.loads((out_dir / "run.json").read_text())["after_scan"]["verdict"] == "clean"
+    assert json.loads((out_dir / "run.json").read_text())["after_scan"]["verdict"] == expected_verdict

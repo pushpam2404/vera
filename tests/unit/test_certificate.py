@@ -165,3 +165,36 @@ def test_certificate_limitations_flag_incomplete_verification(tmp_path, signer):
     limitations = " ".join(cert["certificate"]["limitations"])
     assert "incomplete" in limitations.lower()
     assert "photorec" in limitations
+
+
+def test_certificate_limitations_flag_incomplete_unavailable_engine(tmp_path, signer):
+    led = AuditLedger(tmp_path / "a_unavail.sqlite3", hmac_key=_TEST_KEY)
+    erase_entry = led.append_entry("drive_erase", "diskD", {"standard": "single_pass_random", "result": "PASS"})
+    led.append_entry(
+        "post_erase_verification",
+        "diskD",
+        {
+            "erase_entry_id": erase_entry.entry_id,
+            "verdict": "incomplete",
+            "check_performed": True,
+            "candidates_found": 0,
+            "engines_used": ["pytsk3", "png_gap_carver"],
+            "engines_unavailable": ["photorec"],
+            "engine_runs": [
+                {"name": "pytsk3", "status": "ran", "candidates_found": 0, "error": None},
+                {"name": "photorec", "status": "unavailable", "candidates_found": 0, "error": None},
+                {"name": "png_gap_carver", "status": "ran", "candidates_found": 0, "error": None},
+            ],
+        },
+    )
+    cert = CertificateGenerator(led, "Op", "Org", signer=signer).generate_json_certificate(
+        "diskD", "Clear", tmp_path / "c_unavail.json"
+    )
+    led.close()
+
+    trail_pev = cert["certificate"]["audit_trail"][1]
+    assert trail_pev["verdict"] == "incomplete"
+    assert trail_pev["engines_unavailable"] == ["photorec"]
+    limitations = " ".join(cert["certificate"]["limitations"])
+    assert "incomplete" in limitations.lower()
+    assert "photorec not installed" in limitations

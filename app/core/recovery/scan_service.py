@@ -100,14 +100,36 @@ class ScanSummary:
         ]
 
     @property
+    def file_engines_unavailable(self) -> list[str]:
+        names = [
+            r.name
+            for r in self.engine_runs
+            if r.status == "unavailable" and r.name not in self._NON_VERDICT_ENGINES
+        ]
+        for name in self.engines_unavailable:
+            if name not in self._NON_VERDICT_ENGINES and name not in names:
+                names.append(name)
+        return names
+
+    @property
     def erase_verdict(self) -> str:
         if not self.file_check_performed:
             return "not_performed"
         if self.file_candidates:
             return "data_found"
-        if self.file_engines_crashed or self.file_engines_skipped:
+        if self.file_engines_crashed or self.file_engines_skipped or self.file_engines_unavailable:
             return "incomplete"
         return "clean"
+
+
+def format_incomplete_engines_detail(unfinished: list[str], unavailable: list[str]) -> str:
+    """Describe why a post-erase verification scan was incomplete."""
+    parts: list[str] = []
+    if unfinished:
+        parts.append(f"{', '.join(unfinished)} did not finish")
+    if unavailable:
+        parts.append(f"{', '.join(unavailable)} not installed")
+    return "; ".join(parts) or "one or more recovery engines did not run or finish"
 
 
 def _default_engines() -> list[RecoveryEngine]:

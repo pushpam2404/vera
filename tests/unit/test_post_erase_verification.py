@@ -358,21 +358,114 @@ def test_verdict_incomplete_when_file_engine_crashes_with_zero_candidates(tmp_pa
         ledger.close()
 
 
-def test_verdict_clean_when_file_engine_unavailable_with_zero_candidates(tmp_path: Path) -> None:
+def test_verdict_incomplete_when_file_engine_unavailable_with_zero_candidates(tmp_path: Path) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+    from app.core.reporting.report_builder import build_drive_erase_report
+
+    image_path = tmp_path / "incomplete_unavail.img"
+    image_path.write_bytes(b"\x00" * (256 * 1024))
+    info = disk_image_info(str(image_path))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
+
+    try:
+        summary = ScanSummary(
+            source_path=str(image_path),
+            candidates=[],
+            engines_used=["pytsk3", "png_gap_carver"],
+            engines_unavailable=["photorec"],
+            engine_runs=[
+                EngineRun("pytsk3", "ran", 0),
+                EngineRun("photorec", "unavailable", 0),
+                EngineRun("png_gap_carver", "ran", 0),
+            ],
+        )
+        assert summary.erase_verdict == "incomplete"
+        assert summary.file_engines_unavailable == ["photorec"]
+
+        with patch("app.core.erasure.post_erase_verification.run_recovery_scan", return_value=summary):
+            result = run_verified_drive_erase(
+                info=info,
+                backend=get_backend(),
+                standard_id="single_pass_zero",
+                ledger=ledger,
+                simulation_mode=False,
+                user_confirmed=True,
+            )
+
+        assert result.verdict == "incomplete"
+        pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
+        assert pev.payload["verdict"] == "incomplete"
+        assert pev.payload["engines_unavailable"] == ["photorec"]
+
+        report = build_drive_erase_report(result.erase, info, summary)
+        assert report.summary["post_erase_verification"]["verdict"] == "incomplete"
+        assert report.summary["post_erase_verification"]["engines_unavailable"] == ["photorec"]
+        assert "INCOMPLETE" in (report.notice or "")
+        assert "photorec not installed" in (report.notice or "")
+    finally:
+        ledger.close()
+
+
+def test_verdict_clean_when_only_bulk_extractor_unavailable(tmp_path: Path) -> None:
     from app.core.recovery.scan_service import EngineRun, ScanSummary
 
     summary = ScanSummary(
-        source_path=str(tmp_path / "clean.img"),
+        source_path=str(tmp_path / "clean_no_be.img"),
         candidates=[],
+        engines_used=["pytsk3", "photorec", "png_gap_carver"],
+        engines_unavailable=["bulk_extractor"],
+        engine_runs=[
+            EngineRun("pytsk3", "ran", 0),
+            EngineRun("photorec", "ran", 0),
+            EngineRun("png_gap_carver", "ran", 0),
+            EngineRun("bulk_extractor", "unavailable", 0),
+        ],
+    )
+    assert summary.file_engines_unavailable == []
+    assert summary.engines_unavailable == ["bulk_extractor"]
+    assert summary.erase_verdict == "clean"
+
+
+def test_verdict_data_found_wins_over_unavailable_engine(tmp_path: Path) -> None:
+    from app.core.recovery.engine_base import RecoveredFileCandidate
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    cand = RecoveredFileCandidate("pytsk3", str(tmp_path / "secret.txt"), "secret.txt", 128)
+    summary = ScanSummary(
+        source_path=str(tmp_path / "dirty_unavail.img"),
+        candidates=[cand],
         engines_used=["pytsk3", "png_gap_carver"],
         engines_unavailable=["photorec"],
         engine_runs=[
-            EngineRun("pytsk3", "ran", 0),
+            EngineRun("pytsk3", "ran", 1),
             EngineRun("photorec", "unavailable", 0),
             EngineRun("png_gap_carver", "ran", 0),
         ],
     )
-    assert summary.erase_verdict == "clean"
+    assert summary.erase_verdict == "data_found"
+
+
+@pytest.mark.parametrize("bulk_status", ["unavailable", "ran"])
+def test_verdict_not_performed_when_all_file_engines_unavailable(
+    tmp_path: Path, bulk_status: str
+) -> None:
+    from app.core.recovery.scan_service import EngineRun, ScanSummary
+
+    runs = [
+        EngineRun("pytsk3", "unavailable", 0),
+        EngineRun("photorec", "unavailable", 0),
+        EngineRun("png_gap_carver", "unavailable", 0),
+        EngineRun("bulk_extractor", bulk_status, 0),
+    ]
+    summary = ScanSummary(
+        source_path=str(tmp_path / "no_file_engines.img"),
+        candidates=[],
+        engines_used=[r.name for r in runs if r.status == "ran"],
+        engines_unavailable=[r.name for r in runs if r.status == "unavailable"],
+        engine_runs=runs,
+    )
+    assert summary.file_check_performed is False
+    assert summary.erase_verdict == "not_performed"
 
 
 def test_verdict_data_found_wins_over_crashed_engine(tmp_path: Path) -> None:
@@ -652,39 +745,59 @@ def _erase_with_last_pass(*, ok=True, mode="exact", bound=0.0, checked=8, total=
     )
 
 
-def _summary_with_hits(tmp_path: Path, engines: list[str], crashed: list[str] = ()):
+def _summary_with_hits(
+    tmp_path: Path,
+    engines: list[str],
+    crashed: list[str] = (),
+    unavailable: list[str] = (),
+):
     from app.core.recovery.engine_base import RecoveredFileCandidate
     from app.core.recovery.scan_service import EngineRun, ScanSummary
 
     cands = [RecoveredFileCandidate(e, str(tmp_path / f"{e}.bin"), f"{e}.bin", 64) for e in engines]
     names = ["pytsk3", "photorec", "png_gap_carver", "bulk_extractor"]
+
+    def _status(name: str) -> str:
+        if name in crashed:
+            return "crashed"
+        if name in unavailable:
+            return "unavailable"
+        return "ran"
+
     runs = [
-        EngineRun(n, "crashed" if n in crashed else "ran", sum(1 for e in engines if e == n))
+        EngineRun(n, _status(n), sum(1 for e in engines if e == n))
         for n in names
     ]
     return ScanSummary(
-        source_path="img", candidates=cands, engines_used=[r.name for r in runs if r.status == "ran"],
-        engines_unavailable=[], engine_runs=runs,
+        source_path="img",
+        candidates=cands,
+        engines_used=[r.name for r in runs if r.status == "ran"],
+        engines_unavailable=[r.name for r in runs if r.status == "unavailable"],
+        engine_runs=runs,
     )
 
 
 @pytest.mark.parametrize(
-    "erase_kwargs, engines, crashed, expected",
+    "erase_kwargs, engines, crashed, unavailable, expected",
     [
-        ({}, ["photorec"], [], "triage"),                                    # full exact + PhotoRec hit
-        ({"bound": 0.05, "checked": 2, "total": 8}, ["photorec"], [], "data_found"),  # sampled pass
-        ({}, [], [], "clean"),                                               # full, no hit
-        ({"ok": False}, ["photorec"], [], "data_found"),                     # failed verification
-        ({}, ["photorec", "pytsk3"], [], "data_found"),                      # another engine also hit
-        ({"mode": "entropy"}, ["photorec"], [], "data_found"),               # no seed: not exact
-        ({}, ["photorec"], ["pytsk3"], "incomplete"),                        # discounted hit + crash
+        ({}, ["photorec"], [], [], "triage"),                                    # full exact + PhotoRec hit
+        ({"bound": 0.05, "checked": 2, "total": 8}, ["photorec"], [], [], "data_found"),  # sampled pass
+        ({}, [], [], [], "clean"),                                               # full, no hit
+        ({"ok": False}, ["photorec"], [], [], "data_found"),                     # failed verification
+        ({}, ["photorec", "pytsk3"], [], [], "data_found"),                      # another engine also hit
+        ({"mode": "entropy"}, ["photorec"], [], [], "data_found"),               # no seed: not exact
+        ({}, ["photorec"], ["pytsk3"], [], "incomplete"),                        # discounted hit + crash
+        ({}, ["photorec"], [], ["pytsk3"], "incomplete"),                        # discounted hit + unavailable
+        ({}, ["photorec"], [], ["bulk_extractor"], "triage"),                    # non-verdict unavailable -> triage
     ],
 )
-def test_resolve_post_erase_verdict_triage_rule(tmp_path, erase_kwargs, engines, crashed, expected) -> None:
+def test_resolve_post_erase_verdict_triage_rule(
+    tmp_path, erase_kwargs, engines, crashed, unavailable, expected
+) -> None:
     from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
 
     verdict = resolve_post_erase_verdict(
-        _summary_with_hits(tmp_path, engines, crashed), _erase_with_last_pass(**erase_kwargs)
+        _summary_with_hits(tmp_path, engines, crashed, unavailable), _erase_with_last_pass(**erase_kwargs)
     )
     assert verdict == expected
 

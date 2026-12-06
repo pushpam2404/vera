@@ -21,7 +21,7 @@ from app.core.erasure.drive_eraser import DriveEraseResult
 from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
 from app.core.erasure.file_eraser import BatchEraseResult
 from app.core.recovery.confidence import confidence_label
-from app.core.recovery.scan_service import ScanSummary
+from app.core.recovery.scan_service import ScanSummary, format_incomplete_engines_detail
 
 
 @dataclass
@@ -111,9 +111,14 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         "result": "CANCELLED" if getattr(result, "cancelled", False) else ("PASS" if result.ok else "FAIL"),
         "error": result.error,
     }
+    resolved_verdict = (
+        resolve_post_erase_verdict(recovery_check, result)
+        if recovery_check is not None
+        else None
+    )
     if recovery_check is not None:
         summary_dict["post_erase_verification"] = {
-            "verdict": resolve_post_erase_verdict(recovery_check, result),
+            "verdict": resolved_verdict,
             "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
             "check_performed": recovery_check.file_check_performed,
             "file_candidates_found": len(recovery_check.file_candidates),
@@ -146,17 +151,23 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
             "engine completed successfully); zero candidates found is NOT evidence of erasure."
         )
         notice = f"{notice} {extra}" if notice else extra
-    elif recovery_check is not None and recovery_check.erase_verdict == "incomplete":
-        unfinished = (
-            recovery_check.file_engines_crashed + recovery_check.file_engines_skipped
+    elif recovery_check is not None and resolved_verdict == "incomplete":
+        detail = format_incomplete_engines_detail(
+            recovery_check.file_engines_crashed + recovery_check.file_engines_skipped,
+            recovery_check.file_engines_unavailable,
         )
-        crashed = ", ".join(unfinished) or "one or more recovery engines"
-        extra = (
-            f"Post-erase recovery verification was INCOMPLETE ({crashed} did not finish); "
-            "remaining engines found no files, so clean erasure is NOT confirmed across all engines."
-        )
+        if recovery_check.file_candidates:
+            extra = (
+                f"Post-erase recovery verification was INCOMPLETE ({detail}); "
+                "clean erasure is NOT confirmed across all engines."
+            )
+        else:
+            extra = (
+                f"Post-erase recovery verification was INCOMPLETE ({detail}); "
+                "remaining engines found no files, so clean erasure is NOT confirmed across all engines."
+            )
         notice = f"{notice} {extra}" if notice else extra
-    elif recovery_check is not None and resolve_post_erase_verdict(recovery_check, result) == "triage":
+    elif recovery_check is not None and resolved_verdict == "triage":
         extra = (
             f"PhotoRec carved {len(recovery_check.file_candidates)} candidate(s), but the final pass "
             "was read back on every block and matched the wipe pattern exactly. PhotoRec matches "

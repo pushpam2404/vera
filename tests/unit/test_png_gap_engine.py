@@ -72,7 +72,8 @@ def test_png_gap_engine_random_fill_16mib_returns_zero(tmp_path: Path) -> None:
         assert runs["png_gap_carver"].status == "ran"
         assert runs["png_gap_carver"].candidates_found == 0
         assert summary.file_candidates == []
-        assert summary.erase_verdict == "clean"
+        expected_verdict = "incomplete" if summary.file_engines_unavailable else "clean"
+        assert summary.erase_verdict == expected_verdict
         assert ledger.verify_chain().ok
     finally:
         ledger.close()

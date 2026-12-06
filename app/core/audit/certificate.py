@@ -9,7 +9,7 @@ from pathlib import Path
 from app.config.constants import ACTION_FIRMWARE_SANITIZE, ACTION_POST_ERASE_VERIFICATION
 from app.core.audit.ledger import AuditLedger
 from app.core.audit.signing import CertificateSigner
-from app.core.recovery.scan_service import ScanSummary
+from app.core.recovery.scan_service import ScanSummary, format_incomplete_engines_detail
 
 _BASE_LIMITATIONS_COMMON = [
     "Structure is modelled on the BSA 2023 Section 63 certificate (custodian + "
@@ -105,6 +105,7 @@ class CertificateGenerator:
                 item["check_performed"] = e.payload.get("check_performed")
                 item["engine_runs"] = e.payload.get("engine_runs")
                 for optional_key in (
+                    "engines_unavailable",
                     "engines_crashed",
                     "engines_skipped",
                     "scan_source",
@@ -225,17 +226,26 @@ class CertificateGenerator:
             if e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "incomplete"
         ]
         if incomplete_entries:
-            crashed_names: list[str] = []
+            unfinished_names: list[str] = []
+            unavailable_names: list[str] = []
             for e in incomplete_entries:
-                names = [
+                runs = e.payload.get("engine_runs") or []
+                run_unfinished = [
                     r.get("name")
-                    for r in (e.payload.get("engine_runs") or [])
+                    for r in runs
                     if isinstance(r, dict)
                     and r.get("status") in ("crashed", "skipped")
                     and r.get("name") not in ScanSummary._NON_VERDICT_ENGINES
                 ]
-                if not names:
-                    names = [
+                run_unavailable = [
+                    r.get("name")
+                    for r in runs
+                    if isinstance(r, dict)
+                    and r.get("status") == "unavailable"
+                    and r.get("name") not in ScanSummary._NON_VERDICT_ENGINES
+                ]
+                if not run_unfinished and not run_unavailable:
+                    run_unfinished = [
                         n
                         for n in (
                             list(e.payload.get("engines_crashed") or [])
@@ -243,12 +253,20 @@ class CertificateGenerator:
                         )
                         if n not in ScanSummary._NON_VERDICT_ENGINES
                     ]
-                for n in names:
-                    if n and n not in crashed_names:
-                        crashed_names.append(n)
-            engine_list = ", ".join(crashed_names) if crashed_names else "one or more recovery engines"
+                    run_unavailable = [
+                        n
+                        for n in (e.payload.get("engines_unavailable") or [])
+                        if n not in ScanSummary._NON_VERDICT_ENGINES
+                    ]
+                for n in run_unfinished:
+                    if n and n not in unfinished_names:
+                        unfinished_names.append(n)
+                for n in run_unavailable:
+                    if n and n not in unavailable_names:
+                        unavailable_names.append(n)
+            detail = format_incomplete_engines_detail(unfinished_names, unavailable_names)
             limitations.append(
-                f"Post-erase check incomplete: {engine_list} did not finish; "
+                f"Post-erase check incomplete: {detail}; "
                 "zero candidates from remaining engines is not evidence of a clean wipe across all engines."
             )
 

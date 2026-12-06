@@ -16,7 +16,7 @@ exists so the gap between "a standard's procedure is implemented" and
 | We claim | We do NOT claim |
 |---|---|
 | Overwrite procedures of NIST SP 800-88 Rev.1 **Clear** and DoD 5220.22-M (3-pass) are implemented and verified by exact read-back (deterministic keystream for random passes, constant fill for zero/ones passes; the `single_pass_zero` and `single_pass_random` standards ran on one physical USB 2.0 stick on macOS, n=1 run each, 2026-12-04/05; the `nist_clear` and `dod` standard ids themselves have not run on hardware) | NIST 800-88 **Purge** or **Destroy**; IEEE 2883 sanitization; any certification; Windows/Linux physical-hardware validation |
-| Post-erase verification `verdict="clean"` indicates that all available non-`bulk_extractor` engines completed without crashing or being skipped and found zero file candidates (if any crashed or were skipped due to cancellation with zero candidates, `verdict="incomplete"`, and `engines_crashed`/`engines_skipped` list them; the GUI now images the target first when `>= size_bytes + 512 MiB` free space is available, then deletes the temporary image — **not yet re-tested on hardware**) | That `"clean"` rules out data invisible to these engines (e.g. flash/FTL remapped blocks, unimplemented formats), or that the new `"incomplete"` / abort / GUI image-then-scan paths have been re-validated on physical USB hardware yet (the earlier 2026-12-04 `/dev/disk4` direct-device runs hit PhotoRec's 600 s timeout before this fix) |
+| Post-erase verification `verdict="clean"` indicates that every non-`bulk_extractor` engine was installed, completed without crashing or being skipped, and found zero file candidates (if any crashed, were skipped due to cancellation, or were unavailable/not installed with zero candidates, `verdict="incomplete"`, and `engines_crashed`/`engines_skipped`/`engines_unavailable` list them; the GUI now images the target first when `>= size_bytes + 512 MiB` free space is available, then deletes the temporary image — **not yet re-tested on hardware**) | That `"clean"` rules out data invisible to these engines (e.g. flash/FTL remapped blocks, unimplemented formats), or that the new `"incomplete"` / abort / GUI image-then-scan paths have been re-validated on physical USB hardware yet (the earlier 2026-12-04 `/dev/disk4` direct-device runs hit PhotoRec's 600 s timeout before this fix) |
 | Overwrites every *logical* sector of the target | Physical destruction of data on SSDs, flash, or copy-on-write filesystems |
 | File eraser overwrites content, renames to a random name, clears extended attributes, then unlinks | Removal of every trace: journal entries, snapshots, filesystem free-space remnants, backups, cloud copies |
 | The audit log is hash-chained, MAC-tagged, and anchored by an Ed25519-signed head checkpoint; `verify_chain()` detects modified, stripped-tag, truncated, deleted, or reordered entries | That tampering is *impossible* or that the ratchet provides forward security — someone who can read the keystore or fallback key files can rebuild a valid chain and checkpoint |
@@ -116,15 +116,14 @@ online). There is no distributed ledger or consensus.
 Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
 `ACTION_POST_ERASE_VERIFICATION` entry linked directly via `erase_entry_id`,
 records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable` / `skipped`),
-`check_performed`, `scan_source` (`image` / `device`), `engines_crashed`,
-`engines_skipped`, and an
+`check_performed`, `scan_source` (`image` / `device`), `engines_unavailable`,
+`engines_crashed`, `engines_skipped`, and an
 explicit `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `not_performed`), and
 surfaces them in the report and certificate. A zero-candidate result is only
 `clean` when at least one non-`bulk_extractor` engine ran and **no**
-non-`bulk_extractor` engine crashed or was skipped: if all fail, are skipped, or are unavailable, `verdict` is
-`not_performed`; if at least one ran and another crashed or was skipped due to cancellation, `verdict` is
-`incomplete` (not `clean`). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). Unavailable (uninstalled) engines do not trigger
-`incomplete`. The GUI passes `image_before_scan=True` (with a
+non-`bulk_extractor` engine crashed, was skipped, or was unavailable: if all fail, are skipped, or are unavailable, `verdict` is
+`not_performed`; if at least one ran and another crashed, was skipped due to cancellation, or was unavailable (not installed), `verdict` is
+`incomplete` (not `clean`). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). The GUI passes `image_before_scan=True` (with a
 `>= size_bytes + 512 MiB` free-space check, falling back to direct device scan
 when space is insufficient, and deleting the temporary image afterward when
 `keep_image=False`). The verdict and image-then-scan path is unit/integration/GUI-tested and was
@@ -147,7 +146,7 @@ block (`exact` or `constant`, `coverage_upper_bound == 0.0`, ok). The report,
 certificate limitations and GUI tell the user to review the candidates by hand.
 After a *sampled* read-back a PhotoRec hit still yields `"data_found"`
 (sampling misses small residues), so default sampled wipes can still receive a
-false `"data_found"`. If another file engine crashed or was skipped, the
+false `"data_found"`. If another file engine crashed, was skipped, or was unavailable, the
 discounted hit yields `"incomplete"`.
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
@@ -156,7 +155,7 @@ checking itself, not a third party.
 
 **Hardware evidence (2026-12-04/05, macOS arm64, one 7.75 GB USB 2.0 stick `/dev/disk4`, n=1 valid study run `run-02`):** On an imaged `single_pass_random` + full-verify run (`37.6 min` erase+verify), all 4 engines ran on both `before.img` and `after.img`: before erase, union exact-SHA-256 recovery was `16/20` ground-truth files (`pytsk3` `9/10` deleted, `0/10` kept; `PhotoRec` `7/10` deleted + `7/10` kept, `0/5` TXT; `png_gap_carver` `0`; `bulk_extractor` `0` GT / `9` artifacts); after erase, `0/20` were recovered by all engines (`verdict="clean"`, `bulk_extractor` `5` random-fill PII artifacts excluded).
 
-**Partial-coverage `"clean"` verdict gap (fixed in code, not yet re-tested on hardware):** Previously (`2026-12-04` `/dev/disk4` direct-device GUI scans), PhotoRec timed out at 600 s and crashed while `pytsk3` and `png_gap_carver` ran, yet `verdict` was `"clean"`. `ScanSummary.erase_verdict` now returns `"incomplete"` when any non-`bulk_extractor` engine crashes with zero candidates found, and the GUI now images the target first (`image_before_scan=True`) when disk space permits; this fix is verified by unit tests and **not yet re-tested on hardware**.
+**Partial-coverage `"clean"` verdict gap (fixed in code, not yet re-tested on hardware):** Previously (`2026-12-04` `/dev/disk4` direct-device GUI scans), PhotoRec timed out at 600 s and crashed while `pytsk3` and `png_gap_carver` ran, yet `verdict` was `"clean"`. `ScanSummary.erase_verdict` now returns `"incomplete"` when any non-`bulk_extractor` engine crashes, is skipped, or is unavailable (not installed) with zero candidates found, and the GUI now images the target first (`image_before_scan=True`) when disk space permits; this fix is verified by unit tests and **not yet re-tested on hardware**.
 
 ## Certificates (BSA 2023 Section 63-style)
 

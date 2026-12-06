@@ -33,6 +33,7 @@ from app.core.erasure.firmware_sanitize import (
 )
 from app.core.erasure.post_erase_verification import VerifiedDriveEraseResult, run_verified_drive_erase
 from app.core.erasure.standards import list_standards
+from app.core.recovery.scan_service import format_incomplete_engines_detail
 from app.core.reporting.json_report import save_json
 from app.core.reporting.pdf_report import render_pdf
 from app.core.reporting.report_builder import build_drive_erase_report
@@ -278,12 +279,12 @@ class DriveEraserView(QWidget):
         )
         incomplete = result.recovery_check is not None and result.verdict == "incomplete"
         triage = result.recovery_check is not None and result.verdict == "triage"
-        crashed_text = ""
+        incomplete_detail = ""
         if incomplete and result.recovery_check is not None:
-            unfinished = (
-                result.recovery_check.file_engines_crashed + result.recovery_check.file_engines_skipped
+            incomplete_detail = format_incomplete_engines_detail(
+                result.recovery_check.file_engines_crashed + result.recovery_check.file_engines_skipped,
+                result.recovery_check.file_engines_unavailable,
             )
-            crashed_text = ", ".join(unfinished) or "one or more recovery engines"
         if not_performed:
             self._verification_callout.label.setText(
                 "<b>Post-erase verification could not be performed</b> (no recovery engine completed). "
@@ -291,7 +292,7 @@ class DriveEraserView(QWidget):
             )
         elif incomplete:
             self._verification_callout.label.setText(
-                f"<b>Post-erase verification incomplete</b> ({html.escape(crashed_text)} did not finish). "
+                f"<b>Post-erase verification incomplete</b> ({html.escape(incomplete_detail)}). "
                 "Zero recovered candidates from remaining engines does not confirm a clean wipe across all engines."
             )
         elif triage:
@@ -305,7 +306,7 @@ class DriveEraserView(QWidget):
             if not_performed:
                 msg_text += "\n\nIndependent recovery verification: COULD NOT BE PERFORMED (no recovery engine completed)."
             elif incomplete:
-                msg_text += f"\n\nIndependent recovery verification: INCOMPLETE ({crashed_text} did not finish)."
+                msg_text += f"\n\nIndependent recovery verification: INCOMPLETE ({incomplete_detail})."
             elif triage:
                 msg_text += (
                     "\n\nIndependent recovery check: TRIAGE (PhotoRec-only candidates after a full exact read-back; "

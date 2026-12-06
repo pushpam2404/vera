@@ -66,7 +66,11 @@ def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEra
     hit_engines = {c.source_engine for c in scan_summary.file_candidates}
     if not hit_engines <= _TRIAGE_ONLY_ENGINES or not full_readback_confirmed(erase_result):
         return verdict
-    if scan_summary.file_engines_crashed or scan_summary.file_engines_skipped:
+    if (
+        scan_summary.file_engines_crashed
+        or scan_summary.file_engines_skipped
+        or scan_summary.file_engines_unavailable
+    ):
         return "incomplete"
     return "triage"
 
