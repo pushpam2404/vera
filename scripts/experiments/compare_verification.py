@@ -6,19 +6,21 @@ Runs across 16 MiB, 512 MiB, and 2 GiB raw disk images (no physical hardware):
   3. Recovery-engine scan (run_recovery_scan() across pytsk3, PhotoRec, bulk_extractor)
 
 Usage:
-    .venv/bin/python -m scripts.experiments.compare_verification --out-dir ./study/compare
+    .venv/bin/python -m scripts.experiments.compare_verification
+    .venv/bin/python -m scripts.experiments.compare_verification --sizes 16M --warmup 0 --repeats 2
 """
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import math
 import platform
 import random
+import shutil
 import statistics
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -48,6 +50,9 @@ from tests.fixtures.negative_controls import (
 )
 
 _HERMETIC_KEY = b"compare-verification-hermetic-key"
+DEFAULT_OUT_DIR = Path("study/compare")
+DEFAULT_WARMUP = 0
+DEFAULT_REPEATS = 1
 DEFAULT_SIZES = (
     16 * 1024 * 1024,
     512 * 1024 * 1024,
@@ -206,62 +211,180 @@ def _run_sampling_trials(
     }
 
 
+def _summarize_times(times_s: list[float]) -> tuple[dict, float]:
+    mean_s = statistics.mean(times_s)
+    stdev_s = statistics.stdev(times_s) if len(times_s) >= 2 else 0.0
+    stats = {
+        "times_s": [round(t, 6) for t in times_s],
+        "mean_s": round(mean_s, 6),
+        "stdev_s": round(stdev_s, 6),
+        "min_s": round(min(times_s), 6),
+        "max_s": round(max(times_s), 6),
+        "median_s": round(statistics.median(times_s), 6),
+    }
+    return stats, mean_s
+
+
+def _run_timed_cell(cell_label: str, warmup: int, repeats: int, run_fn, extract_fn):
+    """Run ``warmup`` discarded warm-ups followed by ``repeats`` timed runs."""
+    for w_idx in range(warmup):
+        run_fn(w_idx, True)
+
+    times_s: list[float] = []
+    first_raw = None
+    first_sig = None
+    discrepancies: list[dict] = []
+
+    for r_idx in range(repeats):
+        elapsed_s, raw = run_fn(r_idx, False)
+        times_s.append(elapsed_s)
+        sig = extract_fn(raw)
+        if r_idx == 0:
+            first_raw = raw
+            first_sig = sig
+        elif sig != first_sig:
+            discrepancies.append({
+                "repeat_index": r_idx,
+                "expected": first_sig,
+                "actual": sig,
+            })
+
+    if discrepancies:
+        print(
+            f"[WARN] Repeat discrepancy in {cell_label}: "
+            f"{len(discrepancies)}/{repeats} repeat(s) differed from repeat 0",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    stats, mean_s = _summarize_times(times_s)
+    return first_raw, stats, mean_s, discrepancies
+
+
 def _evaluate_fixture(
     fix: NegativeControlFixture,
     work_dir: Path,
     rng_seed: int = 0,
     *,
     sampling_policy: str = VERIFY_POLICY_CAPACITY_AWARE,
+    warmup: int = DEFAULT_WARMUP,
+    repeats: int = DEFAULT_REPEATS,
 ) -> dict:
     """Run Method 1, Method 2 (sampled & full), and Method 3 on the same image."""
-    with open(fix.image_path, "rb") as f:
-        t0 = time.perf_counter()
-        m1 = verify_pass(
-            f,
-            fix.size_bytes,
-            "random",
-            block_size=fix.block_size,
-            seed=None,
-            rng=random.Random(rng_seed),
-            sampling_policy=sampling_policy,
-        )
-        m1_ms = (time.perf_counter() - t0) * 1000.0
-
-        t0 = time.perf_counter()
-        m2_sampled = verify_pass(
-            f,
-            fix.size_bytes,
-            "random",
-            block_size=fix.block_size,
-            seed=fix.wipe_seed,
-            expected_algorithm=fix.keystream_algorithm,
-            rng=random.Random(rng_seed),
-            sampling_policy=sampling_policy,
-        )
-        m2_sampled_ms = (time.perf_counter() - t0) * 1000.0
-
-        t0 = time.perf_counter()
-        m2_full = verify_pass(
-            f,
-            fix.size_bytes,
-            "random",
-            block_size=fix.block_size,
-            seed=fix.wipe_seed,
-            expected_algorithm=fix.keystream_algorithm,
-            verify_fraction=1.0,
-        )
-        m2_full_ms = (time.perf_counter() - t0) * 1000.0
-
     size_tag = _format_size_label(fix.size_bytes).replace(" ", "_")
-    scan_dir = work_dir / f"scan_{size_tag}_{fix.name}"
-    ledger = AuditLedger(work_dir / f"audit_{size_tag}_{fix.name}.sqlite3", hmac_key=_HERMETIC_KEY)
-    try:
-        t0 = time.perf_counter()
-        scan = run_recovery_scan(fix.image_path, str(scan_dir), ledger)
-        m3_ms = (time.perf_counter() - t0) * 1000.0
-    finally:
-        ledger.close()
 
+    def _sig_verify(res) -> dict:
+        return {
+            "verdict": _verdict_from_bool(res.ok),
+            "failures": len(res.failures),
+            "samples_checked": res.samples_checked,
+        }
+
+    def _run_m1(_idx: int, _is_warmup: bool):
+        with open(fix.image_path, "rb") as f:
+            t0 = time.perf_counter()
+            res = verify_pass(
+                f,
+                fix.size_bytes,
+                "random",
+                block_size=fix.block_size,
+                seed=None,
+                rng=random.Random(rng_seed),
+                sampling_policy=sampling_policy,
+            )
+            return time.perf_counter() - t0, res
+
+    def _run_m2_sampled(_idx: int, _is_warmup: bool):
+        with open(fix.image_path, "rb") as f:
+            t0 = time.perf_counter()
+            res = verify_pass(
+                f,
+                fix.size_bytes,
+                "random",
+                block_size=fix.block_size,
+                seed=fix.wipe_seed,
+                expected_algorithm=fix.keystream_algorithm,
+                rng=random.Random(rng_seed),
+                sampling_policy=sampling_policy,
+            )
+            return time.perf_counter() - t0, res
+
+    def _run_m2_full(_idx: int, _is_warmup: bool):
+        with open(fix.image_path, "rb") as f:
+            t0 = time.perf_counter()
+            res = verify_pass(
+                f,
+                fix.size_bytes,
+                "random",
+                block_size=fix.block_size,
+                seed=fix.wipe_seed,
+                expected_algorithm=fix.keystream_algorithm,
+                verify_fraction=1.0,
+            )
+            return time.perf_counter() - t0, res
+
+    def _run_m3(idx: int, is_warmup: bool):
+        suffix = f"_warmup_{idx}" if is_warmup else ("" if idx == 0 else f"_rep_{idx}")
+        scan_dir = work_dir / f"scan_{size_tag}_{fix.name}{suffix}"
+        audit_path = work_dir / f"audit_{size_tag}_{fix.name}{suffix}.sqlite3"
+        if scan_dir.exists():
+            shutil.rmtree(scan_dir, ignore_errors=True)
+        audit_path.unlink(missing_ok=True)
+        ledger = AuditLedger(audit_path, hmac_key=_HERMETIC_KEY)
+        try:
+            t0 = time.perf_counter()
+            scan = run_recovery_scan(fix.image_path, str(scan_dir), ledger)
+            elapsed_s = time.perf_counter() - t0
+        finally:
+            ledger.close()
+        planted_matched = bool(
+            fix.planted_sha256
+            and any(_sha256_file(c.recovered_path) == fix.planted_sha256 for c in scan.candidates)
+        )
+        if is_warmup or idx > 0:
+            shutil.rmtree(scan_dir, ignore_errors=True)
+            for extra in (audit_path, Path(f"{audit_path}-wal"), Path(f"{audit_path}-shm")):
+                extra.unlink(missing_ok=True)
+        return elapsed_s, (scan, planted_matched)
+
+    def _sig_m3(item) -> dict:
+        scan, planted_matched = item
+        m3_v = scan.erase_verdict.upper().replace("DATA_FOUND", "DIRTY")
+        m3_v_be = (
+            "NOT_PERFORMED"
+            if not scan.check_performed
+            else ("DIRTY" if scan.candidates else "CLEAN")
+        )
+        return {
+            "verdict": m3_v,
+            "verdict_including_bulk_extractor": m3_v_be,
+            "total_candidates": len(scan.candidates),
+            "per_engine": {
+                r.name: {"status": r.status, "candidates_found": r.candidates_found}
+                for r in scan.engine_runs
+            },
+            "planted_sha256_recovered": planted_matched,
+        }
+
+    m1, m1_stats, m1_mean_s, m1_disc = _run_timed_cell(
+        f"{size_tag}/{fix.name}/M1", warmup, repeats, _run_m1, _sig_verify
+    )
+    m2_sampled, m2s_stats, m2s_mean_s, m2s_disc = _run_timed_cell(
+        f"{size_tag}/{fix.name}/M2_sampled", warmup, repeats, _run_m2_sampled, _sig_verify
+    )
+    m2_full, m2f_stats, m2f_mean_s, m2f_disc = _run_timed_cell(
+        f"{size_tag}/{fix.name}/M2_full", warmup, repeats, _run_m2_full, _sig_verify
+    )
+    m3_item, m3_stats, m3_mean_s, m3_disc = _run_timed_cell(
+        f"{size_tag}/{fix.name}/M3", warmup, repeats, _run_m3, _sig_m3
+    )
+
+    m1_ms = m1_mean_s * 1000.0
+    m2_sampled_ms = m2s_mean_s * 1000.0
+    m2_full_ms = m2f_mean_s * 1000.0
+    m3_ms = m3_mean_s * 1000.0
+
+    scan, planted_matched = m3_item
     # Same rule as the app (ScanSummary.erase_verdict): only file-recovery engines
     # decide; bulk_extractor is excluded because its regexes match random bytes.
     m3_verdict = scan.erase_verdict.upper().replace("DATA_FOUND", "DIRTY")
@@ -276,10 +399,6 @@ def _evaluate_fixture(
         r.name: {"status": r.status, "candidates_found": r.candidates_found, "error": r.error}
         for r in scan.engine_runs
     }
-    planted_matched = bool(
-        fix.planted_sha256
-        and any(_sha256_file(c.recovered_path) == fix.planted_sha256 for c in scan.candidates)
-    )
 
     m1_verdict = _verdict_from_bool(m1.ok)
     m2s_verdict = _verdict_from_bool(m2_sampled.ok)
@@ -289,6 +408,8 @@ def _evaluate_fixture(
     m2s_bytes = m2_sampled.samples_checked * fix.block_size
     m2f_bytes = fix.size_bytes
 
+    all_identical = not (m1_disc or m2s_disc or m2f_disc or m3_disc)
+
     return {
         "case": fix.name,
         "description": fix.description,
@@ -297,9 +418,17 @@ def _evaluate_fixture(
         "dirty_blocks": fix.dirty_blocks,
         "surviving_fraction": fix.surviving_fraction,
         "planted_type": fix.planted_type,
+        "warmup": warmup,
+        "repeats": repeats,
+        "results_identical_across_repeats": all_identical,
         "method1_sampled_entropy": {
             "verdict": m1_verdict,
             "time_ms": round(m1_ms, 2),
+            **m1_stats,
+            "warmup": warmup,
+            "repeats": repeats,
+            "results_identical_across_repeats": len(m1_disc) == 0,
+            "repeat_discrepancies": m1_disc,
             "bytes_read": m1_bytes,
             "throughput_mb_s": _throughput_mb_s(m1_bytes, m1_ms),
             "throughput_mib_s": _throughput_mib_s(m1_bytes, m1_ms),
@@ -311,6 +440,11 @@ def _evaluate_fixture(
         "method2_exact_sampled": {
             "verdict": m2s_verdict,
             "time_ms": round(m2_sampled_ms, 2),
+            **m2s_stats,
+            "warmup": warmup,
+            "repeats": repeats,
+            "results_identical_across_repeats": len(m2s_disc) == 0,
+            "repeat_discrepancies": m2s_disc,
             "bytes_read": m2s_bytes,
             "throughput_mb_s": _throughput_mb_s(m2s_bytes, m2_sampled_ms),
             "throughput_mib_s": _throughput_mib_s(m2s_bytes, m2_sampled_ms),
@@ -322,6 +456,11 @@ def _evaluate_fixture(
         "method2_exact_full": {
             "verdict": m2f_verdict,
             "time_ms": round(m2_full_ms, 2),
+            **m2f_stats,
+            "warmup": warmup,
+            "repeats": repeats,
+            "results_identical_across_repeats": len(m2f_disc) == 0,
+            "repeat_discrepancies": m2f_disc,
             "bytes_read": m2f_bytes,
             "throughput_mb_s": _throughput_mb_s(m2f_bytes, m2_full_ms),
             "throughput_mib_s": _throughput_mib_s(m2f_bytes, m2_full_ms),
@@ -335,6 +474,11 @@ def _evaluate_fixture(
             "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
             "verdict_including_bulk_extractor": m3_verdict_incl_be,
             "time_ms": round(m3_ms, 2),
+            **m3_stats,
+            "warmup": warmup,
+            "repeats": repeats,
+            "results_identical_across_repeats": len(m3_disc) == 0,
+            "repeat_discrepancies": m3_disc,
             "bytes_scanned": fix.size_bytes,
             "throughput_mb_s": _throughput_mb_s(fix.size_bytes, m3_ms),
             "throughput_mib_s": _throughput_mib_s(fix.size_bytes, m3_ms),
@@ -420,6 +564,7 @@ def _summarize_throughput(results: list[dict]) -> dict:
         ("method3_recovery_scan", "M3 Recovery Scan"),
     ):
         times = [r[key]["time_ms"] for r in results]
+        all_times_s = [t for r in results for t in r[key]["times_s"]]
         tputs_mb = [r[key]["throughput_mb_s"] for r in results]
         tputs_mib = [r[key]["throughput_mib_s"] for r in results]
         entry = {
@@ -427,6 +572,11 @@ def _summarize_throughput(results: list[dict]) -> dict:
             "time_ms_mean": round(statistics.mean(times), 2),
             "time_ms_min": round(min(times), 2),
             "time_ms_max": round(max(times), 2),
+            "time_s_mean": round(statistics.mean(all_times_s), 6),
+            "time_s_stdev": round(statistics.stdev(all_times_s), 6) if len(all_times_s) >= 2 else 0.0,
+            "time_s_min": round(min(all_times_s), 6),
+            "time_s_max": round(max(all_times_s), 6),
+            "time_s_median": round(statistics.median(all_times_s), 6),
             "throughput_mb_s_mean": round(statistics.mean(tputs_mb), 2),
             "throughput_mib_s_mean": round(statistics.mean(tputs_mib), 2),
         }
@@ -516,7 +666,14 @@ def run_size_comparison(
     keep_images: bool = False,
     quantify_distributions: bool = True,
     sampling_policy: str = VERIFY_POLICY_CAPACITY_AWARE,
+    warmup: int = DEFAULT_WARMUP,
+    repeats: int = DEFAULT_REPEATS,
 ) -> dict:
+    if warmup < 0:
+        raise ValueError(f"warmup must be >= 0, got {warmup}")
+    if repeats < 1:
+        raise ValueError(f"repeats must be >= 1, got {repeats}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     img_dir = out_dir / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
@@ -530,10 +687,20 @@ def run_size_comparison(
     policy_comparison: dict | None = None
 
     for case_name, builder in _fixture_specs(img_dir, size_bytes):
-        print(f"[{size_label}] building & evaluating {case_name}...", flush=True)
+        print(
+            f"[{size_label}] building & evaluating {case_name} "
+            f"(warmup={warmup}, repeats={repeats})...",
+            flush=True,
+        )
         fix = builder()
         try:
-            row = _evaluate_fixture(fix, out_dir, sampling_policy=sampling_policy)
+            row = _evaluate_fixture(
+                fix,
+                out_dir,
+                sampling_policy=sampling_policy,
+                warmup=warmup,
+                repeats=repeats,
+            )
             results.append(row)
             if case_name == "clean_control_wiped":
                 default_chunk_sampling = _measure_default_chunk_sampling(fix)
@@ -544,7 +711,7 @@ def run_size_comparison(
                 "positive_control_unwiped",
             ):
                 block_stats[case_name] = _quantify_block_distributions(fix.image_path, DEFAULT_BLOCK_SIZE)
-            if case_name in CURVE_CASES:
+            if trials > 0 and case_name in CURVE_CASES:
                 curve_pt = {
                     "case": case_name,
                     **_run_sampling_trials(fix, trials, sampling_policy=sampling_policy),
@@ -562,11 +729,20 @@ def run_size_comparison(
             if not keep_images:
                 Path(fix.image_path).unlink(missing_ok=True)
 
+    if not keep_images:
+        try:
+            img_dir.rmdir()
+        except OSError:
+            pass
+
     return {
         "size_bytes": size_bytes,
         "size_label": size_label,
         "sampling_policy": sampling_policy,
         "total_blocks": size_bytes // DEFAULT_BLOCK_SIZE,
+        "warmup": warmup,
+        "repeats": repeats,
+        "all_repeats_consistent": all(r["results_identical_across_repeats"] for r in results),
         "default_chunk_sampling": default_chunk_sampling,
         "policy_comparison": policy_comparison,
         "throughput_summary": _summarize_throughput(results),
@@ -584,8 +760,18 @@ def run_comparison(
     trials: int = 200,
     keep_images: bool = False,
     quantify_all_sizes: bool = False,
+    warmup: int = DEFAULT_WARMUP,
+    repeats: int = DEFAULT_REPEATS,
 ) -> dict:
+    if warmup < 0:
+        raise ValueError(f"warmup must be >= 0, got {warmup}")
+    if repeats < 1:
+        raise ValueError(f"repeats must be >= 1, got {repeats}")
+
     out_dir.mkdir(parents=True, exist_ok=True)
+    run_date = datetime.now().astimezone().isoformat(timespec="seconds")
+    t_start = time.perf_counter()
+
     size_runs = [
         run_size_comparison(
             out_dir,
@@ -593,6 +779,8 @@ def run_comparison(
             trials=trials,
             keep_images=keep_images,
             quantify_distributions=(quantify_all_sizes or sz == DEFAULT_IMAGE_SIZE),
+            warmup=warmup,
+            repeats=repeats,
         )
         for sz in sizes
     ]
@@ -627,8 +815,11 @@ def run_comparison(
         for b in [compute_coverage_bound(plan.total_blocks, plan.sample_count, hits=0, confidence=0.95)]
     ]
 
+    total_wall_time_s = round(time.perf_counter() - t_start, 4)
+
     payload = {
         "environment": {
+            "date": run_date,
             "platform": platform.platform(),
             "python_version": platform.python_version(),
             "block_size_bytes": DEFAULT_BLOCK_SIZE,
@@ -636,7 +827,11 @@ def run_comparison(
             "rng_seed_single_run": 0,
             "monte_carlo_trials": trials,
             "sizes_bytes": list(sizes),
+            "warmup": warmup,
+            "repeats": repeats,
+            "total_wall_time_s": total_wall_time_s,
         },
+        "all_repeats_consistent": all(sr["all_repeats_consistent"] for sr in size_runs),
         "sizes": size_runs,
         "coverage_bounds": coverage_table,
     }
@@ -645,13 +840,73 @@ def run_comparison(
 
 
 def format_markdown(payload: dict) -> str:
-    lines: list[str] = []
+    env = payload["environment"]
+    lines: list[str] = [
+        "# Verification Timing & Comparison Results",
+        "",
+        (
+            f"Date: `{env['date']}` | Platform: `{env['platform']}` | "
+            f"Python: `{env['python_version']}` | Warmup: `{env['warmup']}` | "
+            f"Repeats: `{env['repeats']}` | Total wall time: `{env['total_wall_time_s']:.2f} s` | "
+            f"All repeats consistent: `{payload['all_repeats_consistent']}`"
+        ),
+        "",
+    ]
+
+    method_specs = (
+        ("method1_sampled_entropy", "M1 Sampled Entropy"),
+        ("method2_exact_sampled", "M2 Sampled Exact"),
+        ("method2_exact_full", "M2 Full (M2F)"),
+        ("method3_recovery_scan", "M3 Recovery"),
+    )
+
     for run in payload["sizes"]:
         size_label = run["size_label"]
         ts = run["throughput_summary"]
         m1_frac = ts["method1_sampled_entropy"]["sampled_fraction"] * 100.0
         m2_frac = ts["method2_exact_sampled"]["sampled_fraction"] * 100.0
+
         lines.extend([
+            f"## {size_label} (4 KiB blocks, n={run['total_blocks']:,}, warmup={run['warmup']}, repeats={run['repeats']})",
+            "",
+            "### Pooled Method Summary (across fixtures and repeats)",
+            "",
+            "| Method | Samples | Mean (s) | SD (s) | Median (s) | Min–Max (s) | Mean Rate (MB/s) |",
+            "|---|---:|---:|---:|---:|---:|---:|",
+        ])
+        for mkey, _mlabel in method_specs:
+            entry = ts[mkey]
+            samples_str = (
+                f"{entry['samples_checked']:,} ({entry['sampled_fraction'] * 100:.3f}%)"
+                if "samples_checked" in entry
+                else "full stream"
+            )
+            lines.append(
+                f"| {entry['label']} | {samples_str} "
+                f"| {entry['time_s_mean']:.6f} | {entry['time_s_stdev']:.6f} "
+                f"| {entry['time_s_median']:.6f} | {entry['time_s_min']:.6f}–{entry['time_s_max']:.6f} "
+                f"| {entry['throughput_mb_s_mean']:.2f} |"
+            )
+
+        lines.extend([
+            "",
+            f"### Per-Fixture Timing Cells ({size_label}, warmup={run['warmup']}, repeats={run['repeats']})",
+            "",
+            "| Case | Method | Verdict | Repeats OK | Mean (s) | SD (s) | Median (s) | Min (s) | Max (s) |",
+            "|---|---|---|---|---:|---:|---:|---:|---:|",
+        ])
+        for row in run["results"]:
+            for mkey, mlabel in method_specs:
+                cell = row[mkey]
+                ok_str = "yes" if cell["results_identical_across_repeats"] else "NO"
+                lines.append(
+                    f"| `{row['case']}` | {mlabel} | {cell['verdict']} | {ok_str} "
+                    f"| {cell['mean_s']:.6f} | {cell['stdev_s']:.6f} | {cell['median_s']:.6f} "
+                    f"| {cell['min_s']:.6f} | {cell['max_s']:.6f} |"
+                )
+
+        lines.extend([
+            "",
             f"### Verification Method Comparison ({size_label}, 4 KiB blocks, n={run['total_blocks']:,})",
             "",
             f"| Case | Surviving | M1 Entropy ({m1_frac:.3f}%) | M2 Exact ({m2_frac:.3f}%) | M2 Exact (100%) | M3 Recovery (pytsk3 / PhotoRec, early-exit on clean/headerless) | Disagreement |",
@@ -675,40 +930,58 @@ def format_markdown(payload: dict) -> str:
                 f"| {dis_flag} |"
             )
 
-        lines.extend([
-            "",
-            f"### Detection-Threshold Curve ({size_label}, {run['detection_threshold_curve'][0]['trials']} trials)",
-            "",
-            "| Case | Dirty Blocks | Surviving | Sampled Fraction | M1/M2 Empirical | Analytical | M2 Full | M3 PhotoRec | M3 pytsk3 |",
-            "|---|---:|---:|---:|---:|---:|---|---|---|",
-        ])
-        res_map = {r["case"]: r for r in run["results"]}
-        for item in run["detection_threshold_curve"]:
-            r = res_map[item["case"]]
-            pe = r["method3_recovery_scan"]["per_engine"]
-            lines.append(
-                f"| `{item['case']}` | {item['dirty_blocks']}/{item['total_blocks']} "
-                f"| {item['surviving_fraction'] * 100:.4f}% "
-                f"| {item['sampled_fraction'] * 100:.3f}% ({item['sample_count']} blks) "
-                f"| {item['m2_exact_sampled_detected']}/{item['trials']} ({item['m2_exact_sampled_detection_rate'] * 100:.1f}%) "
-                f"| {item['analytical_detection_prob'] * 100:.1f}% "
-                f"| {r['method2_exact_full']['verdict']} "
-                f"| {pe.get('photorec', {}).get('candidates_found', 0)} "
-                f"| {pe.get('pytsk3', {}).get('candidates_found', 0)} |"
-            )
+        if run["detection_threshold_curve"]:
+            lines.extend([
+                "",
+                f"### Detection-Threshold Curve ({size_label}, {run['detection_threshold_curve'][0]['trials']} trials)",
+                "",
+                "| Case | Dirty Blocks | Surviving | Sampled Fraction | M1/M2 Empirical | Analytical | M2 Full | M3 PhotoRec | M3 pytsk3 |",
+                "|---|---:|---:|---:|---:|---:|---|---|---|",
+            ])
+            res_map = {r["case"]: r for r in run["results"]}
+            for item in run["detection_threshold_curve"]:
+                r = res_map[item["case"]]
+                pe = r["method3_recovery_scan"]["per_engine"]
+                lines.append(
+                    f"| `{item['case']}` | {item['dirty_blocks']}/{item['total_blocks']} "
+                    f"| {item['surviving_fraction'] * 100:.4f}% "
+                    f"| {item['sampled_fraction'] * 100:.3f}% ({item['sample_count']} blks) "
+                    f"| {item['m2_exact_sampled_detected']}/{item['trials']} ({item['m2_exact_sampled_detection_rate'] * 100:.1f}%) "
+                    f"| {item['analytical_detection_prob'] * 100:.1f}% "
+                    f"| {r['method2_exact_full']['verdict']} "
+                    f"| {pe.get('photorec', {}).get('candidates_found', 0)} "
+                    f"| {pe.get('pytsk3', {}).get('candidates_found', 0)} |"
+                )
         lines.append("")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compare post-erase verification methods.")
-    parser.add_argument("--out-dir", type=Path, default=None, help="Output directory for JSON and scan artifacts.")
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help="Output directory for comparison_results.json/.md and scan artifacts (default: study/compare).",
+    )
     parser.add_argument("--trials", type=int, default=200, help="Monte Carlo trials per sampling curve point.")
     parser.add_argument(
         "--sizes",
         type=str,
         default="16M,512M,2G",
         help="Comma-separated image sizes (e.g. 16M,512M,2G).",
+    )
+    parser.add_argument(
+        "--warmup",
+        type=int,
+        default=DEFAULT_WARMUP,
+        help="Discarded warm-up runs per (method, fixture, size) timing cell (default: 1).",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=DEFAULT_REPEATS,
+        help="Timed repeat runs per (method, fixture, size) timing cell (default: 5).",
     )
     parser.add_argument("--keep-images", action="store_true", help="Keep generated disk images.")
     parser.add_argument(
@@ -717,30 +990,26 @@ def main(argv: list[str] | None = None) -> int:
         help="Run per-block entropy/chi-square stats on all sizes (default: 16 MiB only).",
     )
     args = parser.parse_args(argv)
+    if args.warmup < 0:
+        parser.error("--warmup must be >= 0")
+    if args.repeats < 1:
+        parser.error("--repeats must be >= 1")
     sizes = [parse_size_arg(part) for part in args.sizes.split(",") if part.strip()]
 
-    if args.out_dir is None:
-        with tempfile.TemporaryDirectory(prefix="vera_compare_") as tmp:
-            payload = run_comparison(
-                Path(tmp),
-                sizes=sizes,
-                trials=args.trials,
-                keep_images=False,
-                quantify_all_sizes=args.quantify_all_sizes,
-            )
-            print(format_markdown(payload))
-    else:
-        payload = run_comparison(
-            args.out_dir,
-            sizes=sizes,
-            trials=args.trials,
-            keep_images=args.keep_images,
-            quantify_all_sizes=args.quantify_all_sizes,
-        )
-        md = format_markdown(payload)
-        (args.out_dir / "comparison_results.md").write_text(md + "\n", encoding="utf-8")
-        print(md)
-        print(f"\nJSON written to: {args.out_dir / 'comparison_results.json'}")
+    payload = run_comparison(
+        args.out_dir,
+        sizes=sizes,
+        trials=args.trials,
+        keep_images=args.keep_images,
+        quantify_all_sizes=args.quantify_all_sizes,
+        warmup=args.warmup,
+        repeats=args.repeats,
+    )
+    md = format_markdown(payload)
+    (args.out_dir / "comparison_results.md").write_text(md + "\n", encoding="utf-8")
+    print(md)
+    print(f"\nJSON written to: {args.out_dir / 'comparison_results.json'}")
+    print(f"Markdown written to: {args.out_dir / 'comparison_results.md'}")
     return 0
 
 
