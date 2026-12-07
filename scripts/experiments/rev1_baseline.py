@@ -9,6 +9,8 @@ study/indep_seeds/results.json and equal-cost uniform sampling with k_rev1.
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import math
 import random
@@ -17,6 +19,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from app.config.constants import VERIFY_POLICY_CAPACITY_AWARE
 from app.core.erasure.keystream import keystream_with_algorithm
 from app.core.erasure.verifier import verify_pass
 from scripts.experiments.compare_verification import (
@@ -25,6 +28,13 @@ from scripts.experiments.compare_verification import (
     _analytical_detection_prob,
     _fixture_specs,
     _format_size_label,
+)
+from tests.fixtures.negative_controls import (
+    DEFAULT_BLOCK_SIZE,
+    DEFAULT_WIPE_SEED,
+    NegativeControlFixture,
+    build_minimal_pdf,
+    make_clean_wiped_image,
 )
 
 TRIALS = 200
@@ -344,5 +354,308 @@ def main() -> None:
     print(f"Done in {wall_time_s:.2f} s. Wrote {out_dir / 'results.json'} and {out_dir / 'results.md'}")
 
 
+def interior_2block_offset(total_blocks: int, size_bytes: int) -> int:
+    """Return the deterministic starting block index >= 1% away from both ends."""
+    margin = math.ceil(0.01 * total_blocks)
+    if total_blocks - 2 * margin - 2 < 0:
+        raise ValueError(f"total_blocks={total_blocks} too small for 1% interior margin")
+    return random.Random(f"interior/{size_bytes}").randint(margin, total_blocks - margin - 2)
+
+
+def make_interior_2block_survivor_image(
+    image_path: str,
+    *,
+    size_bytes: int,
+    block_size: int = DEFAULT_BLOCK_SIZE,
+    wipe_seed: bytes = DEFAULT_WIPE_SEED,
+    algorithm: str | None = None,
+) -> tuple[NegativeControlFixture, int]:
+    """Fully keystream-wiped image with a 2-block (8 KiB) interior unwiped residue."""
+    fix = make_clean_wiped_image(
+        image_path,
+        size_bytes=size_bytes,
+        block_size=block_size,
+        wipe_seed=wipe_seed,
+        algorithm=algorithm,
+    )
+    total_blocks = size_bytes // block_size
+    start_block = interior_2block_offset(total_blocks, size_bytes)
+    pdf = build_minimal_pdf(b"VERA INTERIOR-2BLOCK SURVIVOR")
+    residue = pdf + b"\x00" * (2 * block_size - len(pdf))
+    with open(fix.image_path, "r+b") as f:
+        f.seek(start_block * block_size)
+        f.write(residue)
+
+    out_fix = NegativeControlFixture(
+        name="interior_2block_survivor",
+        description=(
+            f"All but interior blocks {start_block}..{start_block + 1} "
+            f"({2 * block_size} bytes) wiped; planted PDF sits at interior offset."
+        ),
+        image_path=fix.image_path,
+        size_bytes=size_bytes,
+        block_size=block_size,
+        wipe_seed=wipe_seed,
+        keystream_algorithm=fix.keystream_algorithm,
+        surviving_fraction=2 / total_blocks,
+        dirty_blocks=2,
+        planted_sha256=hashlib.sha256(pdf).hexdigest(),
+        planted_type="pdf",
+    )
+    return out_fix, start_block
+
+
+def _subsection_of_block(
+    block_idx: int,
+    total_blocks: int,
+    subsections: int = SUBSECTIONS,
+) -> tuple[int, int, int]:
+    j = (block_idx * subsections) // total_blocks
+    while ((j + 1) * total_blocks) // subsections <= block_idx:
+        j += 1
+    while (j * total_blocks) // subsections > block_idx:
+        j -= 1
+    return j, (j * total_blocks) // subsections, ((j + 1) * total_blocks) // subsections
+
+
+def _p_miss_contiguous_in_subsection(
+    m: int,
+    loc_len: int,
+    left_len: int,
+    right_len: int,
+) -> float:
+    """Exact probability that 2 non-overlapping L-runs miss a gap leaving left_len/right_len."""
+    if 2 * loc_len > m:
+        return 0.0
+    total_pairs = math.comb(m - 2 * loc_len + 2, 2)
+    both_left = math.comb(left_len - 2 * loc_len + 2, 2) if left_len >= 2 * loc_len else 0
+    both_right = math.comb(right_len - 2 * loc_len + 2, 2) if right_len >= 2 * loc_len else 0
+    one_each = max(0, left_len - loc_len + 1) * max(0, right_len - loc_len + 1)
+    return (both_left + both_right + one_each) / total_pairs
+
+
+def rev1_analytical_2block_prob(
+    total_blocks: int,
+    start_block: int,
+    *,
+    subsections: int = SUBSECTIONS,
+    per_loc_fraction: float = PER_LOC_FRACTION,
+) -> dict:
+    """Exact Rev. 1 detection probability for interior 2-block run {start_block, start_block+1}."""
+    if start_block <= 0 or start_block + 1 >= total_blocks - 1:
+        return {"endpoint_touched": True, "p_det": 1.0}
+    j1, s1, e1 = _subsection_of_block(start_block, total_blocks, subsections)
+    j2, s2, e2 = _subsection_of_block(start_block + 1, total_blocks, subsections)
+    if j1 == j2:
+        m = e1 - s1
+        loc_len = max(1, math.ceil(per_loc_fraction * m))
+        local_offset = start_block - s1
+        p_miss = _p_miss_contiguous_in_subsection(m, loc_len, local_offset, m - local_offset - 2)
+        return {
+            "endpoint_touched": False,
+            "same_subsection": True,
+            "subsection": j1,
+            "subsection_start": s1,
+            "subsection_end": e1,
+            "m": m,
+            "L": loc_len,
+            "local_offset": local_offset,
+            "p_det": 1.0 - p_miss,
+        }
+    m1, m2 = e1 - s1, e2 - s2
+    l1 = max(1, math.ceil(per_loc_fraction * m1))
+    l2 = max(1, math.ceil(per_loc_fraction * m2))
+    pm1 = _p_miss_contiguous_in_subsection(m1, l1, m1 - 1, 0)
+    pm2 = _p_miss_contiguous_in_subsection(m2, l2, 0, m2 - 1)
+    return {
+        "endpoint_touched": False,
+        "same_subsection": False,
+        "subsections": [j1, j2],
+        "m": [m1, m2],
+        "L": [l1, l2],
+        "local_offsets": [start_block - s1, 0],
+        "p_det": 1.0 - pm1 * pm2,
+    }
+
+
+def _format_interior_markdown(payload: dict) -> str:
+    lines = [
+        "",
+        "## Interior 2-Block Survivor (`interior_2block_survivor`, 8 KiB, >= 1% from ends)",
+        "",
+        f"Trials per size: {payload['trials']}; wall time: {payload['wall_time_s']:.2f} s.",
+        "",
+        "| Size | Offset (block) | Sub (`m`, `L`, `r`) | Rev. 1 `hits/200` (%) [95% CI] | Rev. 1 Anal. (%) | Equal-cost Uniform (%) | `capacity_aware` `hits/200` (%) [95% CI] | `cap` Anal. (%) |",
+        "|---|---:|---|---|---:|---:|---|---:|",
+    ]
+    for r in payload["rows"]:
+        lo, hi = r["rev1_wilson_ci_95_pct"]
+        clo, chi = r["cap_wilson_ci_95_pct"]
+        anal = r["rev1_analytical"]
+        sub_desc = f"{anal['subsection']} ({anal['m']}, {anal['L']}, {anal['local_offset']})"
+        lines.append(
+            f"| {r['size_label']} | {r['start_block']:,} ({r['start_block']/r['n']*100:.2f}%) "
+            f"| {sub_desc} "
+            f"| {r['rev1_hits']}/{r['trials']} ({r['rev1_detection_pct']:.1f}%) [{lo:.1f}, {hi:.1f}] "
+            f"| {r['rev1_analytical_pct']:.2f}% "
+            f"| {r['equal_cost_uniform_pct_mean']:.2f}% "
+            f"| {r['cap_hits']}/{r['trials']} ({r['cap_detection_pct']:.1f}%) [{clo:.1f}, {chi:.1f}] "
+            f"| {r['cap_analytical_pct']:.2f}% |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def run_interior() -> None:
+    """Measure interior_2block_survivor across 16 MiB, 512 MiB, and 2 GiB."""
+    t_start = time.perf_counter()
+    repo_root = Path(__file__).resolve().parents[2]
+    out_dir = repo_root / "study" / "rev1_baseline"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    rows: list[dict] = []
+    for size in DEFAULT_SIZES:
+        size_label = _format_size_label(size)
+        with tempfile.TemporaryDirectory(dir=str(out_dir)) as td:
+            img_path = Path(td) / f"interior_2block_{size}.img"
+            fix, start_block = make_interior_2block_survivor_image(
+                str(img_path), size_bytes=size
+            )
+            n = size // fix.block_size
+            rev1_anal = rev1_analytical_2block_prob(n, start_block)
+
+            with open(fix.image_path, "rb") as f:
+                full = verify_pass(
+                    f,
+                    size,
+                    "random",
+                    block_size=fix.block_size,
+                    seed=fix.wipe_seed,
+                    expected_algorithm=fix.keystream_algorithm,
+                    verify_fraction=1.0,
+                )
+                actual_dirty = len(full.failures)
+                assert actual_dirty == 2, f"Expected 2 dirty blocks, got {actual_dirty}"
+                expected_offsets = [start_block * fix.block_size, (start_block + 1) * fix.block_size]
+                actual_offsets = sorted(fail.offset for fail in full.failures)
+                assert actual_offsets == expected_offsets, (
+                    f"Dirty offsets mismatch: {actual_offsets} vs {expected_offsets}"
+                )
+
+                all_blocks = rev1_sample_blocks(
+                    n, random.Random(f"sanity/interior/{size}"), per_loc_fraction=1.0
+                )
+                all_ok, sanity_dirty = verify_sampled_blocks(
+                    f,
+                    size,
+                    fix.block_size,
+                    fix.wipe_seed,
+                    fix.keystream_algorithm,
+                    all_blocks,
+                    stop_on_first_failure=False,
+                )
+                assert sanity_dirty == 2 and not all_ok
+
+                rev1_hits = 0
+                trial_ks: list[int] = []
+                trial_uniform_probs: list[float] = []
+                for i in range(TRIALS):
+                    rng = random.Random(f"rev1/interior/{size}/{i}")
+                    blocks = rev1_sample_blocks(n, rng)
+                    k_trial = len(blocks)
+                    trial_ks.append(k_trial)
+                    trial_uniform_probs.append(_analytical_detection_prob(n, actual_dirty, k_trial))
+                    ok, _ = verify_sampled_blocks(
+                        f,
+                        size,
+                        fix.block_size,
+                        fix.wipe_seed,
+                        fix.keystream_algorithm,
+                        blocks,
+                        stop_on_first_failure=True,
+                    )
+                    if not ok:
+                        rev1_hits += 1
+
+                cap_hits = 0
+                cap_k = 0
+                for i in range(TRIALS):
+                    r = verify_pass(
+                        f,
+                        size,
+                        "random",
+                        block_size=fix.block_size,
+                        seed=fix.wipe_seed,
+                        expected_algorithm=fix.keystream_algorithm,
+                        rng=random.Random(f"interior/{size}/{i}"),
+                        sampling_policy=VERIFY_POLICY_CAPACITY_AWARE,
+                    )
+                    cap_k = r.samples_checked
+                    if not r.ok:
+                        cap_hits += 1
+
+            Path(fix.image_path).unlink(missing_ok=True)
+
+        rev1_lo, rev1_hi = wilson_ci_95(rev1_hits, TRIALS)
+        cap_lo, cap_hi = wilson_ci_95(cap_hits, TRIALS)
+        k_mean = sum(trial_ks) / len(trial_ks)
+        eq_mean = sum(trial_uniform_probs) / len(trial_uniform_probs)
+        cap_anal = _analytical_detection_prob(n, actual_dirty, cap_k)
+        row = {
+            "size": size,
+            "size_label": size_label,
+            "case": "interior_2block_survivor",
+            "n": n,
+            "start_block": start_block,
+            "margin_blocks": math.ceil(0.01 * n),
+            "dirty_actual": actual_dirty,
+            "sanity_check_ok": True,
+            "trials": TRIALS,
+            "k_rev1_min": min(trial_ks),
+            "k_rev1_max": max(trial_ks),
+            "k_rev1_mean": round(k_mean, 4),
+            "rev1_hits": rev1_hits,
+            "rev1_detection_pct": round((rev1_hits / TRIALS) * 100.0, 2),
+            "rev1_wilson_ci_95_pct": [round(rev1_lo * 100.0, 2), round(rev1_hi * 100.0, 2)],
+            "rev1_analytical": rev1_anal,
+            "rev1_analytical_pct": round(rev1_anal["p_det"] * 100.0, 4),
+            "equal_cost_uniform_prob_mean": eq_mean,
+            "equal_cost_uniform_pct_mean": round(eq_mean * 100.0, 4),
+            "cap_k": cap_k,
+            "cap_hits": cap_hits,
+            "cap_detection_pct": round((cap_hits / TRIALS) * 100.0, 2),
+            "cap_wilson_ci_95_pct": [round(cap_lo * 100.0, 2), round(cap_hi * 100.0, 2)],
+            "cap_analytical_prob": cap_anal,
+            "cap_analytical_pct": round(cap_anal * 100.0, 4),
+        }
+        print(json.dumps(row), flush=True)
+        rows.append(row)
+
+    wall_time_s = time.perf_counter() - t_start
+    payload = {
+        "case": "interior_2block_survivor",
+        "trials": TRIALS,
+        "subsections": SUBSECTIONS,
+        "per_loc_fraction": PER_LOC_FRACTION,
+        "block_size": 4096,
+        "wall_time_s": round(wall_time_s, 2),
+        "rows": rows,
+    }
+    (out_dir / "interior.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    md_path = out_dir / "results.md"
+    existing = md_path.read_text(encoding="utf-8") if md_path.exists() else ""
+    marker = "## Interior 2-Block Survivor"
+    if marker in existing:
+        existing = existing[: existing.index(marker)].rstrip() + "\n"
+    md_path.write_text(existing + _format_interior_markdown(payload), encoding="utf-8")
+    print(f"Interior done in {wall_time_s:.2f} s. Wrote {out_dir / 'interior.json'} and updated {md_path}")
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="NIST SP 800-88 Rev. 1 Sec. 4.7.3 baseline.")
+    parser.add_argument("--interior", action="store_true", help="Run only interior_2block_survivor and append to results.md")
+    args = parser.parse_args()
+    if args.interior:
+        run_interior()
+    else:
+        main()
