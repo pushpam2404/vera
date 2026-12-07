@@ -191,6 +191,8 @@ Checking **`2,622` blocks** under `capacity_aware` (`19.45 ms` mean, `14.6 ms` o
 
 ## 3. Throughput Summary & `M3 Recovery` Early-Exit Caveat
 
+The single-run numbers below (2026-12-03) are kept as the pre/post-fix reference; section 3a has the repeated numbers.
+
 Measured **2026-12-03, Apple M4, macOS 27.2.1, Python 3.12.16** (`pytsk3`, `PhotoRec 7.2`, and `bulk_extractor 2.2.0` all `status="ran"` on all `33/33` scans). Throughput is decimal **MB/s** (`bytes_processed / 10^6 / elapsed_s`): `bytes_read = k * 4,096` for sampled methods (`M1`, `M2 Sampled`), and full image `size_bytes` for `M2 Full` / `M3`.
 
 > **Important caveat on `M3 Recovery` throughput:** Without `bulk_extractor` (measured in an earlier baseline), `pytsk3` exits immediately when no filesystem header exists and `PhotoRec` scans in C without extracting files on clean images (`1,231 ms` / `1,744.8 MB/s` on `clean_control_wiped` at 2 GiB vs. `4,284 ms` / `501.3 MB/s` when extracting a single PDF). With `bulk_extractor 2.2.0` enabled, `M3` scans the full stream (`25.5 s` / `84.1 MB/s` on `clean_control_wiped` at 2 GiB). **M3's cost on a densely populated disk image (many directories, fragments, reassembly, SHA-256 + `ppdeep`) remains unmeasured.**
@@ -209,6 +211,31 @@ Measured **2026-12-03, Apple M4, macOS 27.2.1, Python 3.12.16** (`pytsk3`, `Phot
 | **2 GiB** | M2 Exact (`capacity_aware`) | 2,622 (`0.500%`) | 19.45 ms (14.34–27.95 ms) | 552.2 MB/s | **9.5×** faster than M1 (`0.114%` bound) |
 | **2 GiB** | M2 Exact (`100%`) | 524,288 (`100.000%`) | **2.83 s** (2.58–3.30 s) | **758.8 MB/s** | **15.2×** faster than pre-fix (`49.9 MB/s`) |
 | **2 GiB** | M3 Recovery (`pytsk3` + `PhotoRec` + `bulk_extractor`) | full stream / sparse early-exit | 20.49 s (3.05–26.26 s) | 104.8 MB/s | `3.05 s` on sparse FAT16 vs `~25.5 s` on full-stream images |
+
+### 3a. Repeated Timing (2026-12-07; 1 warm-up + 5 repeats per cell)
+
+Command: `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --warmup 1 --repeats 5 --out-dir study/timing_repeats`
+
+Outputs: `study/timing_repeats/comparison_results.json` and `comparison_results.md`. Environment: **macOS 27.2.1 (arm64), Python 3.12.16**. Total wall time: **62 min** (`3,723.82 s`). Each size has 11 fixtures x 5 repeats = 55 timed runs per method. Values are mean +- sample SD (min-max) over those 55 runs. Rate is decimal MB/s = bytes per run / mean time (bytes read for the sampled methods, full image size for `M2 Full` and `M3`).
+
+| Size | Method | Mean +- SD (min-max) | Rate (MB/s) |
+|---|---|---|---:|
+| 16 MiB | M1 Sampled Entropy (`1.416%`) | 4.004 +- 0.260 ms (3.621-4.693) | 59.3 |
+| 16 MiB | M2 Exact Sampled (`1.416%`) | 0.535 +- 0.071 ms (0.447-0.641) | 444.4 |
+| 16 MiB | M2 Exact Full (`100%`) | 20.544 +- 0.973 ms (19.646-24.407) | 816.6 |
+| 16 MiB | M3 Recovery | 393.55 +- 57.80 ms (335.91-561.44) | 42.6 |
+| 512 MiB | M1 Sampled Entropy (`1.000%`) | 93.435 +- 11.741 ms (79.721-122.757) | 57.5 |
+| 512 MiB | M2 Exact Sampled (`1.000%`) | 8.890 +- 2.748 ms (6.480-13.782) | 604.0 |
+| 512 MiB | M2 Exact Full (`100%`) | 667.402 +- 32.800 ms (626.842-749.205) | 804.4 |
+| 512 MiB | M3 Recovery | 6.567 +- 2.866 s (0.896-9.545) | 81.8 |
+| 2 GiB | M1 Sampled Entropy (`0.500%`) | 227.836 +- 63.411 ms (159.129-394.561) | 47.1 |
+| 2 GiB | M2 Exact Sampled (`0.500%`) | 23.548 +- 8.989 ms (13.306-41.004) | 456.1 |
+| 2 GiB | M2 Exact Full (`100%`) | 2.952 +- 0.490 s (2.540-4.732) | 727.5 |
+| 2 GiB | M3 Recovery | 38.007 +- 27.328 s (2.781-132.281) | 56.5 |
+
+**Verdicts were identical across all repeats** at every size (`all_repeats_consistent: true`).
+
+**M3 drift caveat (2 GiB).** The 2 GiB `M3 Recovery` runs were slower than the 2026-12-03 single run in section 3. Per-fixture 2 GiB M3 means ran 0.99-3.93x that single run (about 1.0x for the two early-exit positive controls, 1.16-3.93x for the nine full-stream fixtures) (for example `clean_control_wiped`: 25.5 s in the single run, 36.5-43.5 s across the repeats). `metadata_only_survivor` took 33.4, 132.3, 112.4, 113.5 and 96.6 s over its five 2 GiB repeats, which is why the 2 GiB M3 SD is 27.328 s. The cause is not isolated: `pmset` recorded no thermal warning for the run. Treat the 2 GiB M3 numbers as unstable on this host.
 
 ---
 
@@ -336,6 +363,43 @@ Exact finite-population hypergeometric 95% upper confidence bounds when `0` of `
 ---
 
 # Part III — Validation & Test Coverage
+
+## 7. External Wiper Baseline: dc3dd 7.3.1 (2026-12-07)
+
+Command: `.venv/bin/python -m scripts.experiments.dc3dd_baseline --sizes 16M,512M,2G --warmup 1 --repeats 5`
+
+Outputs: `study/dc3dd_baseline/results.json` and `results.md`. Environment: **macOS 27.2.1 (26B131), dc3dd 7.3.1 (Homebrew), Python 3.12.16**. Total wall time: 248.93 s.
+
+**Setup**
+- Each size is a random-filled image attached with `hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount`, which exposes it as a raw device. This works without sudo. dc3dd 7.3.1 refuses regular files, so the image must be a device.
+- dc3dd: `hwipe=/dev/rdiskN hash=sha256 bufsz=4194304` (zero fill, then hash read-back).
+- VERA: `run_drive_erase` with the `nist_800_88_clear` standard, `verify_fraction=1.0`, constant-mode verification, through `/dev/diskN`, with `open_raw` on `/dev/rdiskN`.
+- After every run, an independent all-zero check of the target. Every run verified and confirmed all-zero.
+
+**Total (wall), seconds**: mean +- SD (min-max), 5 timed runs after 1 warm-up
+
+| Size | dc3dd `hwipe` | VERA |
+|---|---|---|
+| 16 MiB | 0.2152 +- 0.0027 (0.2128-0.2183) | 0.0423 +- 0.0012 (0.0410-0.0437) |
+| 512 MiB | 2.0683 +- 0.0088 (2.0625-2.0835) | 0.6096 +- 0.0062 (0.6025-0.6181) |
+| 2 GiB | 10.2766 +- 2.6776 (8.5957-15.0129) | 3.1740 +- 0.1371 (3.0515-3.3834) |
+
+**Capability matrix** (from `results.md`)
+
+| Capability | dc3dd (`hwipe`) | VERA | Status in This Study |
+|---|---|---|---|
+| Zero / pattern fill read-back | Yes (hwipe SHA-256 of device vs 00 / pat= / tpat=) | Yes (verify_pass constant mode: is_constant_fill) | Clean 16 MiB zero-fill wipe passed on both (independent zero-check OK); un-overwritten residue cannot be injected under full overwrite — by design (not measured) |
+| Random fill exact read-back (recorded seed) | No (hwipe supports zeros or fixed pat=/tpat= only) | Yes (AES-CTR / SHA256-CTR keystream from recorded seed) | by design (not measured) |
+| Sampling with statistical bound | No (full-device hash only) | Yes (capacity_aware / target_bound 95% hypergeometric upper bound) | by design (not measured) |
+| Post-wipe recovery-engine scan | No | Yes (pytsk3, PhotoRec, PngGapEngine, bulk_extractor) | by design (not measured) |
+
+**Fairness caveats**
+- Not the same work: dc3dd hashes the input pattern and the output; VERA compares bytes.
+- VERA's wall time includes `diskutil unmountDisk` and the audit-ledger SQLite appends.
+- dc3dd's verify phase is only the post-copy tail (its hashing is pipelined with the writes), so only the total wall times are compared.
+- The targets were attached disk images on the host's SSD, not physical drives. No USB stick was used.
+- 5 timed runs per cell, on one machine, in one session.
+- nwipe was not run: it is Linux-only and needs a block device.
 
 ## Test Strategy Overview
 

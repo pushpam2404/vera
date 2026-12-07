@@ -23,6 +23,8 @@ exists so the gap between "a standard's procedure is implemented" and
 | Recovered files are SHA-256 hashed at recovery time | Formal forensic certification (ISO/IEC 27037, NIST CFTT), hardware write-blocker enforcement |
 | Certificates are *structured after* the BSA 2023 Section 63 certificate and signed with Ed25519 (`scripts/tools/verify_certificate.py` verifies offline) | Legal admissibility, legal review, or PKI identity binding |
 | Confidence score ranks candidates within one scan | That the score is a calibrated probability |
+| Repeated verification timing on one macOS arm64 host (2026-12-07; 1 warm-up + 5 repeats per cell, 55 runs per size): mean, SD and range per method at 16 MiB, 512 MiB and 2 GiB, with verdicts identical across all repeats (`study/timing_repeats/`, `docs/evaluation.md` 3a) | Timings on other hardware, physical drives or a cold page cache; that the 2 GiB M3 Recovery timings are stable (per-fixture means ran 0.99-3.93x the 2026-12-03 single run and the cause is not isolated) |
+| On macOS 27.2.1, a zero-fill wipe with full read-back by VERA (`nist_800_88_clear`) completed in less total wall time than `dc3dd 7.3.1` `hwipe` at 16 MiB, 512 MiB and 2 GiB, and every run was independently confirmed all-zero (`study/dc3dd_baseline/`, `docs/evaluation.md` 7) | That VERA is faster than dc3dd in general; that the comparison holds for physical drives (the targets were attached disk images on an SSD), for random-fill wipes, or on Linux or Windows (nwipe was not run); that the totals isolate wipe speed (VERA's wall includes unmount and ledger writes; dc3dd hashes input and output) |
 
 ## NIST SP 800-88 Rev.1
 
