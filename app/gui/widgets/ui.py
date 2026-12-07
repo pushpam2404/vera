@@ -35,7 +35,8 @@ def button(text: str, variant: str = "secondary", icon_name: str | None = None, 
         btn.setProperty("size", "lg")
     if icon_name:
         on_solid = variant in ("primary", "danger")
-        btn.setIcon(icons.icon(icon_name, (COLORS["on_primary"] if variant == "primary" else "#FFFFFF") if on_solid else COLORS["text_muted"]))
+        fg = (COLORS["on_primary"] if variant == "primary" else COLORS["on_danger"]) if on_solid else COLORS["text_muted"]
+        btn.setIcon(icons.icon(icon_name, fg, disabled_color=COLORS["text_subtle"] if on_solid else None))
         btn.setIconSize(QSize(16, 16))
     btn.setCursor(Qt.PointingHandCursor)
     return btn

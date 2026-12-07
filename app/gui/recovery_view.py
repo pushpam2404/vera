@@ -41,7 +41,7 @@ logger = get_logger(__name__)
 
 _RESULT_COLUMNS = ["Name", "Engine", "File Type", "Size (bytes)", "Confidence", "Fragmented", "SHA-256", "Fuzzy Hash (ppdeep)"]
 _ARTIFACT_COLUMNS = ["Artifact File", "Size (bytes)"]
-_CONFIDENCE_COLORS = {"high": COLORS["success"], "medium": COLORS["accent"], "low": COLORS["text_muted"]}
+_CONFIDENCE_COLOR_KEYS = {"high": "success", "medium": "accent", "low": "text_muted"}
 
 
 class RecoveryView(QWidget):
@@ -228,7 +228,7 @@ class RecoveryView(QWidget):
                 if col == 0:
                     item.setToolTip(value)
                 elif col == 4:
-                    item.setForeground(QColor(_CONFIDENCE_COLORS[confidence_label(score)]))
+                    item.setForeground(QColor(COLORS[_CONFIDENCE_COLOR_KEYS[confidence_label(score)]]))
                 elif col in (6, 7):
                     item.setFont(mono_font(12))
                     item.setForeground(QColor(COLORS["text_muted"]))

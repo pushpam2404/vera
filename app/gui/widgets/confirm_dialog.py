@@ -49,8 +49,8 @@ class ConfirmDestructiveDialog(QDialog):
         warning.setWordWrap(True)
         warning.setTextInteractionFlags(Qt.TextSelectableByMouse)
         warning.setStyleSheet(
-            f"background:{COLORS['danger_soft']}; border:1px solid #5C2530; border-radius:8px;"
-            f"padding:12px; color:#FECACA;"
+            f"background:{COLORS['danger_soft']}; border:1px solid {COLORS['danger_border']}; border-radius:8px;"
+            f"padding:12px; color:{COLORS['danger_callout_text']};"
         )
         layout.addWidget(warning)
 

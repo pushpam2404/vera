@@ -25,7 +25,7 @@ def main() -> int:
     os.environ["APP_REPORTS_DIR"] = os.path.join(tmp, "reports")
     os.environ["APP_AUDIT_DB"] = os.path.join(tmp, "audit.sqlite3")
 
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+    from PySide6.QtWidgets import QApplication, QFileDialog, QHeaderView, QMessageBox
 
     from app.gui.theme import apply_theme
     from app.gui.widgets import file_dialogs
@@ -36,7 +36,11 @@ def main() -> int:
     from app.gui.main_window import MainWindow
 
     window = MainWindow()
-    window.resize(1280, 820)
+    window.resize(1560, 880)
+    # Give Safety the full remaining width so long block reasons are never truncated in renders.
+    drive_header = window._drive_eraser._table.horizontalHeader()
+    drive_header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+    drive_header.setSectionResizeMode(5, QHeaderView.Stretch)
     window.show()
     window._ledger.append_entry("file_erase", "/example/secret.txt", {"ok": True})
     tag = platform.system().lower()

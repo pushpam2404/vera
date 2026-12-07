@@ -92,14 +92,21 @@ def pixmap(name: str, size: int = 16, color: str | None = None, stroke_width: fl
 
 
 @lru_cache(maxsize=None)
-def icon(name: str, color: str | None = None, active_color: str | None = None) -> QIcon:
-    """QIcon with an optional different colour for the checked/active state
-    (used by the sidebar so the selected item's icon lights up)."""
+def icon(
+    name: str,
+    color: str | None = None,
+    active_color: str | None = None,
+    disabled_color: str | None = None,
+) -> QIcon:
+    """QIcon with optional colours for checked/active and disabled states
+    (used by the sidebar and solid buttons)."""
     ic = QIcon()
     ic.addPixmap(pixmap(name, 18, color), QIcon.Normal, QIcon.Off)
     if active_color:
         ic.addPixmap(pixmap(name, 18, active_color), QIcon.Normal, QIcon.On)
         ic.addPixmap(pixmap(name, 18, active_color), QIcon.Active, QIcon.Off)
+    if disabled_color:
+        ic.addPixmap(pixmap(name, 18, disabled_color), QIcon.Disabled, QIcon.Off)
     return ic
 
 

@@ -444,3 +444,20 @@ def test_close_event_with_running_fake_erase_sets_cancel_event(window, monkeypat
         "An erase is running. Stop it and quit? The drive will be left partially erased." in text
         for _title, text in prompts
     )
+
+
+def test_light_theme_builds_stylesheet_when_app_theme_is_light(qapp, monkeypatch):
+    from app.gui import theme
+
+    monkeypatch.setenv("APP_THEME", "light")
+    stylesheet = theme.build_stylesheet()
+    assert theme.active_theme() == "light"
+    assert theme.COLORS["bg"] == theme._LIGHT_COLORS["bg"]
+    assert theme.COLORS["bg"] in stylesheet
+    assert theme.TONE_COLORS["success"][0] == theme._LIGHT_COLORS["success"]
+    theme.apply_theme(qapp)
+
+    monkeypatch.delenv("APP_THEME", raising=False)
+    theme.apply_theme(qapp)
+    assert theme.active_theme() == "dark"
+    assert theme.COLORS["bg"] == theme._DARK_COLORS["bg"]

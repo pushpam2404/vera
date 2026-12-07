@@ -2,10 +2,10 @@
 
 Everything visual lives here so views only set semantic hooks
 (`objectName` / dynamic properties such as `variant="danger"`) instead of
-hardcoding colours. Dark-only, tuned for a forensics/security tool:
-graphite surfaces, off-white primary actions, one sage accent for
-selection and the intact hash chain, amber for attention, and red
-reserved strictly for destructive actions and failures.
+hardcoding colours. Tuned for a forensics/security tool (dark by default, or
+light via ``APP_THEME=light``): graphite surfaces, high-contrast primary
+actions, one sage accent for selection and the intact hash chain, amber for
+attention, and red reserved strictly for destructive actions and failures.
 
 Fonts (Fira Sans / Fira Code, SIL OFL — see assets/fonts/OFL.txt) are
 loaded from the bundled assets; if they're missing the app falls back to
@@ -13,6 +13,7 @@ the platform UI and monospace fonts rather than failing.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -29,7 +30,7 @@ _ICONS_DIR = _ASSETS_DIR / "icons"
 
 # --- Tokens -----------------------------------------------------------------
 
-COLORS = {
+_DARK_COLORS = {
     # Graphite ramp: an evidence room at night. Surfaces stay grey so the
     # content (device verdicts, the hash chain, the wipe log) carries meaning.
     "bg": "#141415",
@@ -39,6 +40,11 @@ COLORS = {
     "surface_raised": "#232325",
     "border": "#29292C",
     "border_strong": "#36363A",
+    "border_hover": "#444449",
+    "nav_checked_top": "#303033",
+    "button_hover": "#2A2A2D",
+    "button_pressed": "#1E1E20",
+    "scrollbar_hover": "#4A4A4F",
     "text": "#EDEDED",
     "text_muted": "#A1A1A6",
     "text_subtle": "#85858B",
@@ -51,12 +57,18 @@ COLORS = {
     # One accent, sage like an instrument readout: selection, focus, progress, "intact".
     "seal": "#8FC1A9",
     "seal_soft": "#1B2622",
+    "seal_checked": "#3E6B58",
     "accent": "#E0A640",
     "accent_soft": "#2A2316",
+    "accent_border": "#4A3B1E",
+    "accent_text": "#EBCB8F",
     "danger": "#C9363C",
     "danger_hover": "#B12E34",
     "danger_pressed": "#97272C",
     "danger_soft": "#2A1A1B",
+    "danger_border": "#4A2629",
+    "danger_callout_text": "#EFA3A6",
+    "on_danger": "#FFFFFF",
     "success": "#4CC38A",
     "success_soft": "#16261E",
     "danger_text": "#E5686D",
@@ -64,16 +76,89 @@ COLORS = {
     "info": "#A1A1A6",
     "info_soft": "#232325",
     "selection": "#2B302E",
+    "log_bg": "#0F0F10",
+    "log_text": "#C9C9C6",
 }
 
-TONE_COLORS = {
-    "neutral": (COLORS["text_muted"], COLORS["surface_raised"]),
-    "info": (COLORS["info"], COLORS["info_soft"]),
-    "success": (COLORS["success"], COLORS["success_soft"]),
-    "warning": (COLORS["accent"], COLORS["accent_soft"]),
-    "danger": (COLORS["danger_text"], COLORS["danger_soft"]),
-    "primary": (COLORS["primary_text"], COLORS["primary_soft"]),
+_LIGHT_COLORS = {
+    # Graphite ramp on near-white surfaces, tuned for screen readability and
+    # crisp grayscale print. Every text/background pair meets WCAG AA (>= 4.5:1).
+    "bg": "#F6F6F7",
+    "sidebar": "#EFEFF1",
+    "surface": "#FFFFFF",
+    "surface_alt": "#F4F4F6",
+    "surface_raised": "#E9E9EC",
+    "border": "#DFDFE3",
+    "border_strong": "#C4C4CA",
+    "border_hover": "#9E9EA7",
+    "nav_checked_top": "#D8D8DE",
+    "button_hover": "#DFDFE4",
+    "button_pressed": "#D5D5DB",
+    "scrollbar_hover": "#9E9EA7",
+    "text": "#18181B",
+    "text_muted": "#52525B",
+    "text_subtle": "#5B5B63",
+    # Primary actions invert cleanly: near-black with off-white text.
+    "primary": "#18181B",
+    "primary_hover": "#2B2B30",
+    "primary_pressed": "#09090B",
+    "primary_soft": "#E3ECE7",
+    "on_primary": "#F8F8F7",
+    # Darkened sage accent for >= 4.5:1 contrast on white/light surfaces.
+    "seal": "#2A6F52",
+    "seal_soft": "#E4F0EA",
+    "seal_checked": "#2A6F52",
+    "accent": "#925800",
+    "accent_soft": "#FDF3DC",
+    "accent_border": "#E3C27A",
+    "accent_text": "#6E4200",
+    "danger": "#C5282F",
+    "danger_hover": "#A82026",
+    "danger_pressed": "#8D1A1F",
+    "danger_soft": "#FDECEC",
+    "danger_border": "#EAB8BA",
+    "danger_callout_text": "#8E1B20",
+    "on_danger": "#FFFFFF",
+    "success": "#1E6F49",
+    "success_soft": "#E4F4EC",
+    "danger_text": "#B42329",
+    "primary_text": "#235A43",
+    "info": "#4A4A52",
+    "info_soft": "#E9E9EC",
+    "selection": "#DCE8E2",
+    "log_bg": "#F4F4F6",
+    "log_text": "#1F1F23",
 }
+
+COLORS: dict[str, str] = {}
+TONE_COLORS: dict[str, tuple[str, str]] = {}
+
+
+def active_theme() -> str:
+    """Return 'light' when APP_THEME=light (case-insensitive), else 'dark'."""
+    return "light" if os.environ.get("APP_THEME", "dark").strip().lower() == "light" else "dark"
+
+
+def _sync_theme_tokens(theme_name: str | None = None) -> str:
+    name = "light" if (theme_name or active_theme()) == "light" else "dark"
+    palette = _LIGHT_COLORS if name == "light" else _DARK_COLORS
+    COLORS.clear()
+    COLORS.update(palette)
+    TONE_COLORS.clear()
+    TONE_COLORS.update(
+        {
+            "neutral": (COLORS["text_muted"], COLORS["surface_raised"]),
+            "info": (COLORS["info"], COLORS["info_soft"]),
+            "success": (COLORS["success"], COLORS["success_soft"]),
+            "warning": (COLORS["accent"], COLORS["accent_soft"]),
+            "danger": (COLORS["danger_text"], COLORS["danger_soft"]),
+            "primary": (COLORS["primary_text"], COLORS["primary_soft"]),
+        }
+    )
+    return name
+
+
+_sync_theme_tokens()
 
 RADIUS = {"sm": 6, "md": 8, "lg": 12}
 
@@ -103,6 +188,7 @@ def mono_font(pixel_size: int = 12) -> QFont:
 
 
 def build_stylesheet() -> str:
+    _sync_theme_tokens()
     c = COLORS
     ui = _css_family(UI_FONT_FALLBACKS)
     mono = _css_family(MONO_FONT_FALLBACKS)
@@ -167,7 +253,7 @@ QPushButton[nav="true"]:hover {{
 QPushButton[nav="true"]:checked {{
     background: {c['surface_raised']};
     color: {c['text']};
-    border-top: 1px solid #303033;
+    border-top: 1px solid {c['nav_checked_top']};
 }}
 QPushButton[nav="true"]:focus {{
     border: 1px solid {c['seal']};
@@ -223,20 +309,20 @@ QLabel#StatCaption {{
 }}
 QFrame#Callout {{
     background: {c['accent_soft']};
-    border: 1px solid #4A3B1E;
+    border: 1px solid {c['accent_border']};
     border-radius: {RADIUS['md']}px;
 }}
 QFrame#Callout QLabel {{
-    color: #EBCB8F;
+    color: {c['accent_text']};
     font-size: 12px;
 }}
 QFrame#DangerCallout {{
     background: {c['danger_soft']};
-    border: 1px solid #4A2629;
+    border: 1px solid {c['danger_border']};
     border-radius: {RADIUS['md']}px;
 }}
 QFrame#DangerCallout QLabel {{
-    color: #EFA3A6;
+    color: {c['danger_callout_text']};
 }}
 
 /* ---------- Buttons ---------- */
@@ -249,11 +335,11 @@ QPushButton {{
     font-weight: 500;
 }}
 QPushButton:hover {{
-    background: #2A2A2D;
-    border-color: #444449;
+    background: {c['button_hover']};
+    border-color: {c['border_hover']};
 }}
 QPushButton:pressed {{
-    background: #1E1E20;
+    background: {c['button_pressed']};
 }}
 QPushButton:focus {{
     border: 1px solid {c['seal']};
@@ -279,7 +365,7 @@ QPushButton[variant="primary"]:pressed {{
 QPushButton[variant="danger"] {{
     background: {c['danger']};
     border: 1px solid {c['danger']};
-    color: #FFFFFF;
+    color: {c['on_danger']};
     font-weight: 500;
 }}
 QPushButton[variant="danger"]:hover {{
@@ -318,7 +404,7 @@ QLineEdit, QComboBox, QSpinBox {{
     selection-background-color: {c['selection']};
 }}
 QLineEdit:hover, QComboBox:hover {{
-    border-color: #444449;
+    border-color: {c['border_hover']};
 }}
 QLineEdit:focus, QComboBox:focus {{
     border: 1px solid {c['seal']};
@@ -347,7 +433,7 @@ QCheckBox::indicator:hover {{
     border-color: {c['seal']};
 }}
 QCheckBox::indicator:checked {{
-    background: #3E6B58;
+    background: {c['seal_checked']};
     border-color: {c['seal']};
     image: url({check_icon});
 }}
@@ -451,7 +537,7 @@ QToolButton {{
     padding: 4px;
 }}
 QToolButton:hover {{
-    background: #2A2A2D;
+    background: {c['button_hover']};
 }}
 QToolButton:disabled {{
     background: {c['surface_alt']};
@@ -485,13 +571,13 @@ QProgressBar::chunk {{
     border-radius: 3px;
 }}
 QPlainTextEdit#Log {{
-    background: #0F0F10;
+    background: {c['log_bg']};
     border: 1px solid {c['border']};
     border-radius: {RADIUS['md']}px;
     padding: 8px;
     font-family: {mono};
     font-size: 12px;
-    color: #C9C9C6;
+    color: {c['log_text']};
     selection-background-color: {c['selection']};
 }}
 QLabel#StatusText {{
@@ -514,7 +600,7 @@ QScrollBar::handle:vertical {{
     min-height: 28px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: #4A4A4F;
+    background: {c['scrollbar_hover']};
 }}
 QScrollBar:horizontal {{
     background: transparent;
@@ -552,6 +638,7 @@ QSplitter::handle {{
 
 
 def _palette() -> QPalette:
+    _sync_theme_tokens()
     c = COLORS
     pal = QPalette()
     pal.setColor(QPalette.Window, QColor(c["bg"]))
@@ -573,8 +660,10 @@ def _palette() -> QPalette:
 
 
 def apply_theme(app: QApplication) -> None:
-    """Fusion style + dark palette + stylesheet. Fusion makes QSS render the
-    same on macOS/Linux/Windows instead of mixing with native widget chrome."""
+    """Fusion style + theme palette (dark default, or APP_THEME=light) + stylesheet.
+    Fusion makes QSS render the same on macOS/Linux/Windows instead of mixing
+    with native widget chrome."""
+    _sync_theme_tokens()
     load_fonts()
     # Qt-drawn dialogs everywhere (file pickers, message boxes, input dialogs),
     # so they follow this theme and look the same on Windows, Linux and macOS.
