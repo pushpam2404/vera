@@ -110,9 +110,10 @@ def _format_pct(fraction: float) -> str:
     pct = fraction * 100.0
     if pct == 0.0:
         return "0%"
-    if pct >= 0.1:
-        return f"{pct:.1f}%"
-    return f"{pct:.2f}%"
+    # Round up: these are upper limits, so rounding to nearest could understate them.
+    digits = 1 if pct >= 0.1 else 2
+    scale = 10**digits
+    return f"{math.ceil(round(pct * scale, 9)) / scale:.{digits}f}%"
 
 
 def format_coverage_statement(

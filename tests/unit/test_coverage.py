@@ -81,7 +81,7 @@ def test_verification_result_and_report_and_certificate_surface_coverage(tmp_pat
     with open(img_path, "r+b") as f:
         algo = write_pass(f, size, "random", chunk_size=64 * 1024, seed=seed)
 
-    # Sampled (~16 blocks out of 256)
+    # 16 random blocks out of 256, plus the first and last (neither drawn at this rng seed)
     with open(img_path, "rb") as f:
         sampled = verify_pass(
             f,
@@ -95,10 +95,12 @@ def test_verification_result_and_report_and_certificate_surface_coverage(tmp_pat
         )
     assert sampled.ok
     assert sampled.total_blocks == 256
-    assert sampled.samples_checked == 16
-    assert math.isclose(sampled.sampled_fraction, 0.0625)
+    assert sampled.samples_checked == 18
+    assert {0, size - 4096} <= set(sampled.offsets_checked)
+    assert math.isclose(sampled.sampled_fraction, 18 / 256)
     assert sampled.coverage_upper_bound is not None and sampled.coverage_upper_bound > 0.1
     assert sampled.coverage_statement and "16 sampled blocks" in sampled.coverage_statement
+    assert sampled.coverage_statement.endswith("The first and last blocks were also read.")
     assert "Blocks not addressable through the host interface were not examined." in sampled.coverage_statement
 
     # Full verification (256 of 256 blocks)
@@ -258,7 +260,7 @@ def test_capacity_aware_policy_grows_with_capacity_and_surfaces_in_audit(tmp_pat
     with open(img_path, "rb") as f:
         res_512 = verify_pass(f, size_512m, "zero", block_size=4096, rng=random.Random(0))
     assert res_512.sampling_policy == VERIFY_POLICY_CAPACITY_AWARE
-    assert res_512.samples_checked == 1311
+    assert res_512.samples_checked == 1311 + 2
     assert res_512.target_upper_bound == 0.05
     assert res_512.coverage_upper_bound is not None and res_512.coverage_upper_bound <= 0.005
 
@@ -284,3 +286,10 @@ def test_capacity_aware_policy_grows_with_capacity_and_surfaces_in_audit(tmp_pat
         assert entry.payload["passes"][0]["target_upper_bound"] == 0.05
     finally:
         ledger.close()
+
+
+def test_coverage_statement_rounds_the_upper_limit_up():
+    # 58 of 1,848 chunks (the 7.75 GB stick) bounds the dirty share at 4.924%, not 4.9%.
+    assert "at most 5.0% of blocks" in compute_coverage_bound(1848, 58).statement
+    # 56,569 of 244,140,625 blocks (1 TB): 0.0053% stays a non-zero limit.
+    assert "at most 0.01% of blocks" in compute_coverage_bound(244_140_625, 56_569).statement

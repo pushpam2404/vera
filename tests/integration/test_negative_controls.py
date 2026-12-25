@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from app.config.constants import VERIFY_POLICY_LEGACY_CAPPED
 from app.core.audit.ledger import AuditLedger
 from app.core.erasure.verifier import verify_pass
 from app.core.recovery.photorec_engine import PhotoRecEngine
@@ -114,28 +115,32 @@ def test_partial_wipe_detection_across_surviving_fractions(tmp_path: Path, fract
     assert any(_sha256_file(c.recovered_path) == fix.planted_sha256 for c in scan.candidates)
 
 
-def test_tail_only_survivor_misses_1pct_sampling_but_is_caught_by_carver_and_full_verify(
+def _sampled_misses(f, fix, trials: int = 50, **kwargs) -> int:
+    return sum(
+        verify_pass(
+            f,
+            fix.size_bytes,
+            "random",
+            block_size=fix.block_size,
+            seed=fix.wipe_seed,
+            expected_algorithm=fix.keystream_algorithm,
+            rng=random.Random(seed_idx),
+            **kwargs,
+        ).ok
+        for seed_idx in range(trials)
+    )
+
+
+def test_tail_only_survivor_escapes_random_draws_but_not_the_fixed_end_reads(
     tmp_path: Path,
 ) -> None:
-    """Case 3: Only the last 2 blocks (8 KiB of 16 MiB) are unwiped; 1% random
-    sampling misses it in >90% of draws, while PhotoRec and full exact verify catch it."""
+    """Case 3: Only the last 2 blocks (8 KiB of 16 MiB) are unwiped; random draws
+    alone miss it in >90% of trials, while the fixed last-block read, PhotoRec and full verify catch it."""
     fix = make_tail_only_survivor_image(str(tmp_path / "tail_only.img"), tail_blocks=2)
 
-    misses = 0
-    trials = 50
     with open(fix.image_path, "rb") as f:
-        for seed_idx in range(trials):
-            res = verify_pass(
-                f,
-                fix.size_bytes,
-                "random",
-                block_size=fix.block_size,
-                seed=fix.wipe_seed,
-                expected_algorithm=fix.keystream_algorithm,
-                rng=random.Random(seed_idx),
-            )
-            if res.ok:
-                misses += 1
+        random_only_misses = _sampled_misses(f, fix, sampling_policy=VERIFY_POLICY_LEGACY_CAPPED)
+        misses = _sampled_misses(f, fix)
 
         full_exact = verify_pass(
             f,
@@ -153,7 +158,8 @@ def test_tail_only_survivor_misses_1pct_sampling_but_is_caught_by_carver_and_ful
     finally:
         ledger.close()
 
-    assert misses >= 45  # ~98% expected miss rate for 40 samples on 2/4096 dirty blocks
+    assert random_only_misses >= 45  # ~98% expected miss rate for 40 samples on 2/4096 dirty blocks
+    assert misses == 0
     assert full_exact.ok is False
     assert len(full_exact.failures) == 2
 
@@ -166,24 +172,14 @@ def test_metadata_only_survivor_listed_by_pytsk3_while_carving_finds_zero(tmp_pa
     """Case 4: Data clusters wiped; FAT16 boot/FAT/root metadata left intact.
 
     pytsk3 lists the deleted filename (with wiped bytes inside), PhotoRec carves
-    nothing, and 1% random sampling usually misses the 48 KiB header.
+    nothing, random draws alone usually miss the 48 KiB header, and the fixed
+    first-block read always catches it.
     """
     fix = make_metadata_only_survivor_image(str(tmp_path / "metadata_only.img"))
 
     with open(fix.image_path, "rb") as f:
-        misses = sum(
-            1
-            for s in range(50)
-            if verify_pass(
-                f,
-                fix.size_bytes,
-                "random",
-                block_size=fix.block_size,
-                seed=fix.wipe_seed,
-                expected_algorithm=fix.keystream_algorithm,
-                rng=random.Random(s),
-            ).ok
-        )
+        random_only_misses = _sampled_misses(f, fix, sampling_policy=VERIFY_POLICY_LEGACY_CAPPED)
+        misses = _sampled_misses(f, fix)
         full_exact = verify_pass(
             f,
             fix.size_bytes,
@@ -200,7 +196,8 @@ def test_metadata_only_survivor_listed_by_pytsk3_while_carving_finds_zero(tmp_pa
     finally:
         ledger.close()
 
-    assert misses >= 35  # ~88% expected miss rate for 40 samples on 13/4096 blocks
+    assert random_only_misses >= 35  # ~88% expected miss rate for 40 samples on 13/4096 blocks
+    assert misses == 0
     assert full_exact.ok is False
     assert len(full_exact.failures) == fix.dirty_blocks
 

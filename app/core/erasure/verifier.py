@@ -202,7 +202,10 @@ def _sample_offsets(
     if plan.sample_count >= plan.total_blocks:
         return [i * block_size for i in range(plan.total_blocks)]
     sampler = rng if rng is not None else random
-    block_indices = sampler.sample(range(plan.total_blocks), plan.sample_count)
+    block_indices = set(sampler.sample(range(plan.total_blocks), plan.sample_count))
+    if plan.policy != VERIFY_POLICY_LEGACY_CAPPED:
+        # Interrupted wipes and skipped headers survive at the ends, where random draws rarely land.
+        block_indices |= {0, plan.total_blocks - 1}
     return sorted(i * block_size for i in block_indices)
 
 
@@ -314,10 +317,11 @@ def verify_pass(
     sampled_fraction = (
         min(1.0, (samples_checked * block_size) / total_size) if total_size > 0 else 0.0
     )
+    # The bound needs random draws, so the two fixed end reads earn no credit in it.
     coverage = compute_coverage_bound(
         total_blocks=num_blocks,
-        sampled_blocks=samples_checked,
-        hits=len(failures),
+        sampled_blocks=plan.sample_count,
+        hits=min(len(failures), plan.sample_count),
         confidence=confidence,
     )
     return VerificationResult(
@@ -333,7 +337,11 @@ def verify_pass(
         sampled_fraction=sampled_fraction,
         coverage_upper_bound=coverage.upper_bound_fraction,
         coverage_confidence=coverage.confidence,
-        coverage_statement=coverage.statement,
+        coverage_statement=(
+            f"{coverage.statement} The first and last blocks were also read."
+            if 0 < plan.sample_count < num_blocks and plan.policy != VERIFY_POLICY_LEGACY_CAPPED
+            else coverage.statement
+        ),
         sampling_policy=plan.policy,
         target_upper_bound=plan.target_upper_bound,
     )
