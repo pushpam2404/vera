@@ -13,7 +13,7 @@ backed by OS-keystore HMAC keys, an external Ed25519-signed head checkpoint,
 RFC 3161 timestamp anchoring (on by default; needs network), and BSA 2023
 Section 63-style JSON/PDF reports.
 
-VERA began as Smart India Hackathon 2025 problem statement 26149 (NTRO). It
+VERA began as Smart India Hackathon 2026 problem statement 26149 (NTRO). It
 cleared the college round and was continued beyond the hackathon as independent
 research.
 

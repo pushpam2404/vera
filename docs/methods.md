@@ -6,7 +6,7 @@ but has not been run on the target platform/tool), **Not wired** (code
 exists but nothing in the app calls it), **Not implemented**.
 
 VERA (*Verified Erasure and Recovery Audit*) began as Smart India Hackathon
-2025 problem statement 26149 (NTRO). It cleared the college round and was
+2026 problem statement 26149 (NTRO). It cleared the college round and was
 continued beyond the hackathon as independent research.
 
 ## Architecture Overview
@@ -136,9 +136,11 @@ By default, verification uses the **`capacity_aware`** sampling policy
 | 256 GiB | 67,108,864 | 29,659 (0.044%) | 0.010% | — |
 | 1 TB | 244,140,625 | 56,569 (0.023%) | 0.005% | — |
 
-Under partial sampling (`verify_fraction < 1.0`), a small region that was
-never written (for example an 8 KiB tail) can escape sampled blocks unless
-caught by post-erase recovery scanning or `verify_fraction=1.0`.
+Every partial sample (except the reproducible `legacy_capped` policy) also
+reads the first and last blocks, so a skipped header or an unwritten tail is
+always caught. The coverage bound counts only the random draws. A small
+unwritten region in the interior can still escape sampled blocks unless caught
+by post-erase recovery scanning or `verify_fraction=1.0`.
 
 Real (non-image) device erasure goes through the same code path via the
 backend's `open_raw()`, which needs elevated permissions (Administrator on
