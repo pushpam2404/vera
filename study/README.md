@@ -17,6 +17,7 @@ that are not published.
 | `compressed_leftover/` | Control with a compressed leftover |
 | `false_hit_size/`, `swf_cause/` | PhotoRec on 1 and 4 GiB random images |
 | `recheck_replay/` | Byte comparison replayed on the 11 false hits (earlier rule, see below) |
+| `final_build/` | Frozen build (`0615700`, `v1.1`): fault-injection matrix (`A/B/C`), 14 controls at 512 MiB and 2 GiB, 12 rebuilt false hits + 100 fresh 4 GiB wipes, zero-fill controls, and repeated checks/sweeps/corpus runs |
 | `bulk_random_hits/`, `bulk_pii_control/` | `bulk_extractor` on random fill and on planted text |
 | `corpus_eval/`, `corpus_eval_fix/`, `photorec_bruteforce/` | DFRWS 2006 and NIST CFReDS L0-L5 |
 | `png_gap_recall/` | Two-fragment PNG carver |
@@ -24,5 +25,5 @@ that are not published.
 | `dc3dd_baseline/`, `timing_repeats/` | Timing |
 
 `recheck_replay/` was made before the comparison learned to ignore bytes past the end
-of the image, so running its script today gives other counts. The re-test of the new
-rule is not finished and is not published.
+of the image, so running its script today gives other counts. The completed test of
+the final rule lives in `final_build/`.

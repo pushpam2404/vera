@@ -1,0 +1,41 @@
+Written 26 December 2026 before the runs. Disk images only; no device is opened. App code frozen at commit 0615700 ("build C");
+nothing under app/ changes after this point. If a run exposes a fault, the build is fixed, given a new commit and ALL parts rerun.
+
+Part 1, faults.py. One injected fault per run, 512 MiB image, single_pass_random, the same script on three builds:
+  A = 8a79ea2 (4 Dec 2026, last commit before stick runs H1-H5), B = 78a47c5 (25 Dec), C = 0615700 (frozen build).
+  bulk_extractor is left out: no verdict rule uses it. "Expected" is what a verdict must be to be safe, fixed here:
+  none                     no fault, full read-back                                              clean
+  photorec_timeout         fake photorec sleeps, limit cut from 600 s to 3 s, full read-back      incomplete
+  photorec_exit1           fake photorec exits 1 with no output, full                            incomplete
+  photorec_no_report       fake photorec exits 0 and writes no report, full                       incomplete
+  photorec_missing         no photorec on PATH, full                                             incomplete
+  all_engines_crash        every engine's scan() raises, full                                    not_performed
+  cancel_during_scan       cancel set when the scan starts, full                                 incomplete (A has no cancel: n/a)
+  old_reports              ten clean scans into the same folder, then a PDF left behind          data_found
+  writes_dropped           target holds foreign ciphertext, writer writes nothing, full          readback_failed
+  copy_read_error          dd stub fails on one block as Apple's dd does (with conv=noerror it
+                           writes zeros and exits 0; without it exits 1), sampled + local copy   not_performed
+  leftover_missed          64 KiB headerless compressed leftover in a chunk the sample missed
+                           (rerun until the sample misses it), sampled, scanned directly          not clean
+  leftover_missed_copy     the same with a local copy, the GUI's default                          readback_failed
+Part 2, controls.py. The 14 controls of study/final_controls (512 MiB, 2 GiB; no-op writer) in three modes: sampled scanned
+  directly (S), sampled + local copy (C), full (F). Expected: C and F give the same verdict on every control; S as before,
+  with clean now clean_sampled.
+Part 3, hits.py. All 11 recorded 1 and 4 GiB PhotoRec hits (seeds in study/false_hit_size) and H6's image, rebuilt from the
+  recorded seeds: sampled direct, and sampled + local copy. Expected: every hit set aside. These hits led to the rule, so
+  this is a regression check, not an independent test. Planted leftovers (SWF header at the image's end that claims more
+  bytes than exist, PDF, BMP half overwritten), sampled direct, 2 GiB: expected data_found.
+  Then 100 new 4 GiB images, seeds from os.urandom saved before the first run, sampled direct (the harder case: each hit has
+  to be compared on its own). Earlier rate: 8 of 100 with a hit. All hits and verdicts are recorded; no change after seeing them.
+Part 4, zero.py. Zero fill (single_pass_zero): complete wipe, PDF left, headerless compressed leftover, dropped writes, 2 GiB,
+  modes S, C and F; PhotoRec on complete 1 and 4 GiB zero images.
+
+Amendment after part 1's first run: cancel_during_scan set the cancel before the first engine started, so nothing ran and B and C
+gave not_performed, which is right for that case. It is kept as cancel_before_engines, and a cancel set while the first engine
+runs was added (expected incomplete). Only these two were rerun, on all three builds.
+
+Part 5, batch2.sh (added before it ran): the paper's older results that depend on our code are repeated on build C, so that one
+build stands behind them: the four single checks and 200-trial sampling sweeps at three sizes (compare_verification), the sweeps
+with independent seeds, the interior control, and the DFRWS/NIST images with both PhotoRec builds. Expected: same counts.
+Not repeated, because they measure PhotoRec or bulk_extractor and not our code: the 11,100 images of 16 MiB, the 200 of 1 and
+4 GiB, the bulk_extractor counts. The USB stick runs keep their older builds.

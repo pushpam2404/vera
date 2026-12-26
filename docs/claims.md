@@ -158,11 +158,17 @@ from the fill after a full match is `data_found`. A hit that cannot be compared
 (no offsets, a run starting past the end of the source, read error, no recorded fill)
 counts as before. A PhotoRec run that exits non-zero or writes no readable report
 is recorded as `crashed`, and each scan uses a fresh output folder.
-On the recorded 1 and 4 GiB hit images only 1 of 11 hits was set aside; the other
-10 carved runs end past the image and could not be compared (`study/recheck_replay/`,
-image files, not hardware). The code has since changed: bytes of a run past the end of the scanned image are
-now ignored and the rest is compared. That rule has unit tests, but its replay and
-fresh-image runs are not finished, so the counts here are for the earlier rule.
+On the earlier rule (before ignoring bytes past the image end), only 1 of 11
+recorded 1 and 4 GiB hit images was set aside (`study/recheck_replay/`, image
+files, not hardware). On the final build (`0615700`, `study/final_build/`), bytes
+of a run past the end of the scanned image are ignored and the rest is compared:
+all 11 rebuilt 1 and 4 GiB hits plus the rebuilt H6 image (12 of 12) were set
+aside (`clean_sampled` after sampled read-back alone, `clean` with the copy
+compared). On 100 new 4 GiB random-fill images with fresh seeds, 9 had a hit
+(7 `swf`, 1 `wad`, 1 `gpg`) and all 9 were set aside (`clean_sampled`). Three
+planted leftovers (a PDF, a half-overwritten BMP, and an end-of-image SWF
+claiming more bytes than exist) stayed `data_found` (the end-of-image SWF also
+reported `readback_ok=False`). None of these runs used real hardware.
 If the local image cannot be made (for example `dd` hits a read error), no scan runs, the
 partial image is deleted and the verdict is `not_performed`, or `readback_failed` after a failed
 erase (2026-12-26, tested with a stub `dd`, not on hardware). Before that, `dd conv=noerror,sync`

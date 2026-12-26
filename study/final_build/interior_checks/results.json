@@ -1,0 +1,407 @@
+[
+ {
+  "size_mib": 16,
+  "start_block": 2954,
+  "rng_seed": 0,
+  "case": "interior_2block_survivor",
+  "description": "All but interior blocks 2954..2955 (8192 bytes) wiped; planted PDF sits at interior offset.",
+  "size_bytes": 16777216,
+  "block_size": 4096,
+  "dirty_blocks": 2,
+  "surviving_fraction": 0.00048828125,
+  "planted_type": "pdf",
+  "warmup": 0,
+  "repeats": 1,
+  "results_identical_across_repeats": true,
+  "method1_sampled_entropy": {
+   "verdict": "CLEAN",
+   "time_ms": 7.96,
+   "times_s": [
+    0.007955
+   ],
+   "mean_s": 0.007955,
+   "stdev_s": 0.0,
+   "min_s": 0.007955,
+   "max_s": 0.007955,
+   "median_s": 0.007955,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 245760,
+   "throughput_mb_s": 30.89,
+   "throughput_mib_s": 29.46,
+   "samples_checked": 60,
+   "sampled_fraction": 0.0146484375,
+   "failures": 0,
+   "coverage_upper_bound": 0.0498046875
+  },
+  "method2_exact_sampled": {
+   "verdict": "CLEAN",
+   "time_ms": 0.81,
+   "times_s": [
+    0.000814
+   ],
+   "mean_s": 0.000814,
+   "stdev_s": 0.0,
+   "min_s": 0.000814,
+   "max_s": 0.000814,
+   "median_s": 0.000814,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 245760,
+   "throughput_mb_s": 301.78,
+   "throughput_mib_s": 287.8,
+   "samples_checked": 60,
+   "sampled_fraction": 0.0146484375,
+   "failures": 0,
+   "coverage_upper_bound": 0.0498046875
+  },
+  "method2_exact_full": {
+   "verdict": "DIRTY",
+   "time_ms": 38.42,
+   "times_s": [
+    0.038419
+   ],
+   "mean_s": 0.038419,
+   "stdev_s": 0.0,
+   "min_s": 0.038419,
+   "max_s": 0.038419,
+   "median_s": 0.038419,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 16777216,
+   "throughput_mb_s": 436.69,
+   "throughput_mib_s": 416.46,
+   "samples_checked": 4096,
+   "sampled_fraction": 1.0,
+   "failures": 2,
+   "coverage_upper_bound": 0.00048828125
+  },
+  "method3_recovery_scan": {
+   "verdict": "DIRTY",
+   "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+   "verdict_including_bulk_extractor": "DIRTY",
+   "time_ms": 1026.62,
+   "times_s": [
+    1.026615
+   ],
+   "mean_s": 1.026615,
+   "stdev_s": 0.0,
+   "min_s": 1.026615,
+   "max_s": 1.026615,
+   "median_s": 1.026615,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_scanned": 16777216,
+   "throughput_mb_s": 16.34,
+   "throughput_mib_s": 15.59,
+   "total_candidates": 1,
+   "per_engine": {
+    "pytsk3": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "photorec": {
+     "status": "ran",
+     "candidates_found": 1,
+     "error": null
+    },
+    "png_gap_carver": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "bulk_extractor": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    }
+   },
+   "planted_sha256_recovered": true
+  },
+  "disagreements": {
+   "m1_clean_m2_sampled_dirty": false,
+   "m1_clean_m2_full_dirty": true,
+   "m1_clean_m3_dirty": true,
+   "m2_sampled_clean_m3_dirty": true
+  }
+ },
+ {
+  "size_mib": 512,
+  "start_block": 111799,
+  "rng_seed": 0,
+  "case": "interior_2block_survivor",
+  "description": "All but interior blocks 111799..111800 (8192 bytes) wiped; planted PDF sits at interior offset.",
+  "size_bytes": 536870912,
+  "block_size": 4096,
+  "dirty_blocks": 2,
+  "surviving_fraction": 1.52587890625e-05,
+  "planted_type": "pdf",
+  "warmup": 0,
+  "repeats": 1,
+  "results_identical_across_repeats": true,
+  "method1_sampled_entropy": {
+   "verdict": "CLEAN",
+   "time_ms": 238.25,
+   "times_s": [
+    0.238247
+   ],
+   "mean_s": 0.238247,
+   "stdev_s": 0.0,
+   "min_s": 0.238247,
+   "max_s": 0.238247,
+   "median_s": 0.238247,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 5378048,
+   "throughput_mb_s": 22.57,
+   "throughput_mib_s": 21.53,
+   "samples_checked": 1313,
+   "sampled_fraction": 0.01001739501953125,
+   "failures": 0,
+   "coverage_upper_bound": 0.00226593017578125
+  },
+  "method2_exact_sampled": {
+   "verdict": "CLEAN",
+   "time_ms": 24.21,
+   "times_s": [
+    0.024208
+   ],
+   "mean_s": 0.024208,
+   "stdev_s": 0.0,
+   "min_s": 0.024208,
+   "max_s": 0.024208,
+   "median_s": 0.024208,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 5378048,
+   "throughput_mb_s": 222.16,
+   "throughput_mib_s": 211.87,
+   "samples_checked": 1313,
+   "sampled_fraction": 0.01001739501953125,
+   "failures": 0,
+   "coverage_upper_bound": 0.00226593017578125
+  },
+  "method2_exact_full": {
+   "verdict": "DIRTY",
+   "time_ms": 2814.51,
+   "times_s": [
+    2.814509
+   ],
+   "mean_s": 2.814509,
+   "stdev_s": 0.0,
+   "min_s": 2.814509,
+   "max_s": 2.814509,
+   "median_s": 2.814509,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 536870912,
+   "throughput_mb_s": 190.75,
+   "throughput_mib_s": 181.91,
+   "samples_checked": 131072,
+   "sampled_fraction": 1.0,
+   "failures": 2,
+   "coverage_upper_bound": 1.52587890625e-05
+  },
+  "method3_recovery_scan": {
+   "verdict": "DIRTY",
+   "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+   "verdict_including_bulk_extractor": "DIRTY",
+   "time_ms": 22360.39,
+   "times_s": [
+    22.360394
+   ],
+   "mean_s": 22.360394,
+   "stdev_s": 0.0,
+   "min_s": 22.360394,
+   "max_s": 22.360394,
+   "median_s": 22.360394,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_scanned": 536870912,
+   "throughput_mb_s": 24.01,
+   "throughput_mib_s": 22.9,
+   "total_candidates": 1,
+   "per_engine": {
+    "pytsk3": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "photorec": {
+     "status": "ran",
+     "candidates_found": 1,
+     "error": null
+    },
+    "png_gap_carver": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "bulk_extractor": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    }
+   },
+   "planted_sha256_recovered": true
+  },
+  "disagreements": {
+   "m1_clean_m2_sampled_dirty": false,
+   "m1_clean_m2_full_dirty": true,
+   "m1_clean_m3_dirty": true,
+   "m2_sampled_clean_m3_dirty": true
+  }
+ },
+ {
+  "size_mib": 2048,
+  "start_block": 472219,
+  "rng_seed": 0,
+  "case": "interior_2block_survivor",
+  "description": "All but interior blocks 472219..472220 (8192 bytes) wiped; planted PDF sits at interior offset.",
+  "size_bytes": 2147483648,
+  "block_size": 4096,
+  "dirty_blocks": 2,
+  "surviving_fraction": 3.814697265625e-06,
+  "planted_type": "pdf",
+  "warmup": 0,
+  "repeats": 1,
+  "results_identical_across_repeats": true,
+  "method1_sampled_entropy": {
+   "verdict": "CLEAN",
+   "time_ms": 1110.63,
+   "times_s": [
+    1.110626
+   ],
+   "mean_s": 1.110626,
+   "stdev_s": 0.0,
+   "min_s": 1.110626,
+   "max_s": 1.110626,
+   "median_s": 1.110626,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 10747904,
+   "throughput_mb_s": 9.68,
+   "throughput_mib_s": 9.23,
+   "samples_checked": 2624,
+   "sampled_fraction": 0.0050048828125,
+   "failures": 0,
+   "coverage_upper_bound": 0.0011386871337890625
+  },
+  "method2_exact_sampled": {
+   "verdict": "CLEAN",
+   "time_ms": 62.0,
+   "times_s": [
+    0.062001
+   ],
+   "mean_s": 0.062001,
+   "stdev_s": 0.0,
+   "min_s": 0.062001,
+   "max_s": 0.062001,
+   "median_s": 0.062001,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 10747904,
+   "throughput_mb_s": 173.35,
+   "throughput_mib_s": 165.32,
+   "samples_checked": 2624,
+   "sampled_fraction": 0.0050048828125,
+   "failures": 0,
+   "coverage_upper_bound": 0.0011386871337890625
+  },
+  "method2_exact_full": {
+   "verdict": "DIRTY",
+   "time_ms": 12325.22,
+   "times_s": [
+    12.325215
+   ],
+   "mean_s": 12.325215,
+   "stdev_s": 0.0,
+   "min_s": 12.325215,
+   "max_s": 12.325215,
+   "median_s": 12.325215,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_read": 2147483648,
+   "throughput_mb_s": 174.23,
+   "throughput_mib_s": 166.16,
+   "samples_checked": 524288,
+   "sampled_fraction": 1.0,
+   "failures": 2,
+   "coverage_upper_bound": 3.814697265625e-06
+  },
+  "method3_recovery_scan": {
+   "verdict": "DIRTY",
+   "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+   "verdict_including_bulk_extractor": "DIRTY",
+   "time_ms": 85729.28,
+   "times_s": [
+    85.729285
+   ],
+   "mean_s": 85.729285,
+   "stdev_s": 0.0,
+   "min_s": 85.729285,
+   "max_s": 85.729285,
+   "median_s": 85.729285,
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "repeat_discrepancies": [],
+   "bytes_scanned": 2147483648,
+   "throughput_mb_s": 25.05,
+   "throughput_mib_s": 23.89,
+   "total_candidates": 1,
+   "per_engine": {
+    "pytsk3": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "photorec": {
+     "status": "ran",
+     "candidates_found": 1,
+     "error": null
+    },
+    "png_gap_carver": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    },
+    "bulk_extractor": {
+     "status": "ran",
+     "candidates_found": 0,
+     "error": null
+    }
+   },
+   "planted_sha256_recovered": true
+  },
+  "disagreements": {
+   "m1_clean_m2_sampled_dirty": false,
+   "m1_clean_m2_full_dirty": true,
+   "m1_clean_m3_dirty": true,
+   "m2_sampled_clean_m3_dirty": true
+  }
+ }
+]

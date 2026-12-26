@@ -557,17 +557,59 @@ on Linux/macOS):
 
 ## Byte comparison of PhotoRec hits (2026-12-26, disk images only)
 
-`study/recheck_replay/`. The 11 recorded false hits on 1 and 4 GiB random-fill
-images, each replayed with a sampled and a full read-back: 1 hit set aside
-(a 20-byte `php`, verdicts became `clean`); the other 10 carved runs end
-6,144 to 24,064 bytes past the image, so they could not be compared and the
-verdict stayed `data_found` (sampled) or `triage` (full). The code has since changed: bytes of a run past the end of the scanned image are
-now ignored and the rest is compared. That rule has unit tests, but its replay and
-fresh-image runs are not finished, so these counts are for the earlier rule. Image rebuilt from the
-H6 seed, full read-back: the 2,585,449,472-byte `swf` hit was set aside
-(`triage` to `clean`). A planted PDF in an interior chunk the sample did not
-read stayed `data_found`; so did a planted BMP overlapping the fill (that
-sample did read its chunk).
+**Earlier rule (`study/recheck_replay/`):** The 11 recorded false hits on 1 and
+4 GiB random-fill images, each replayed with a sampled and a full read-back: 1 hit
+set aside (a 20-byte `php`, verdicts became `clean`); the other 10 carved runs
+end 6,144 to 24,064 bytes past the image, so they could not be compared and the
+verdict stayed `data_found` (sampled) or `triage` (full, a verdict since
+removed). Image rebuilt from the H6 seed, full read-back: the 2,585,449,472-byte
+`swf` hit was set aside.
+
+**Final rule (`study/final_build/`, commit `0615700`, disk images only):**
+Bytes past the end of the scanned image are ignored and the in-bounds bytes are
+compared with the recorded fill. Replaying all 11 recorded 1 and 4 GiB hits plus
+the rebuilt H6 image (12 images, both sampled direct `S` and sampled with the
+local copy compared `C`): all 12 were set aside (`clean_sampled` for `S`, `clean`
+for `C`). On 100 new 4 GiB random-fill images with fresh seeds (`hits_new.json`,
+sampled direct `S`), 9 produced a hit (7 `swf`, 1 `wad`, 1 `gpg`) and all 9
+matched the keystream and were set aside (`clean_sampled`). Three planted
+leftovers at 2 GiB (a PDF, a half-overwritten BMP, and a tail SWF claiming more
+bytes than exist) stayed `data_found` (with `readback_ok=False` also reported
+beside `data_found` for the tail SWF).
+
+## Fault-injection matrix and final-build controls (2026-12-26, disk images only)
+
+`study/final_build/`. Frozen build `C` (`0615700`) compared against build `A`
+(`8a79ea2`, 4 Dec, before USB runs H1–H5) and build `B` (`78a47c5`, 25 Dec) on
+512 MiB images (`faults_A.json`, `faults_B.json`, `faults_C.json`):
+
+- Build `A` failed open (`clean`) on 9 of the 10 faults it supported (all except
+  `all_engines_crash`, which returned `not_performed`; `A` lacked cancellation).
+- Build `B` failed open (`clean`) on 7 of 11 faults (`photorec_exit1`,
+  `photorec_no_report`, `old_reports`, `writes_dropped`, `copy_read_error`,
+  `leftover_missed`, and `leftover_missed_copy`).
+- Build `C` (`0615700`) returned the pre-registered safe verdict on all 11
+  faults (`incomplete`, `not_performed`, `data_found`, `readback_failed`, or
+  `clean_sampled` for the missed leftover without a copy).
+
+Fourteen controls at 512 MiB (`controls_512.json`) and 2 GiB
+(`controls_2048.json`) with 4 MiB chunks agreed across modes `S`, `C` and `F`
+except `interior_headerless_64k` under `S`: `clean_sampled` at 512 MiB (sample
+missed the chunk) and `readback_failed` at 2 GiB (sample hit the chunk); `C` and
+`F` returned `readback_failed` at both sizes.
+
+Zero-fill controls (`zero.json`, `single_pass_zero`): complete wipes of 1, 2
+and 4 GiB produced zero PhotoRec hits (`clean_sampled` under `S`; `clean` under
+`C` and `F` at 2 GiB). At 2 GiB with `C` or `F`, a planted PDF returned
+`data_found`, a headerless leftover returned `readback_failed`, and dropped
+writes returned `readback_failed`.
+
+Single checks (`checks/16M`, `checks/512M`, `checks/2G`), independent-seed
+sampling sweeps (`indep_seeds/`), interior 2-block check (`interior_checks/`),
+and public-corpus runs (`corpus_brew/`, `corpus_libjpeg/`) were also repeated
+on `0615700` with consistent results (DFRWS 2006 exact recall 14/32 with
+Homebrew PhotoRec, 16/32 with libjpeg-turbo; `png_gap_carver` added 1 exact L5
+file; all 7 wiped public copies read clean).
 
 ## nwipe negative and positive controls (2026-12-26, virtual machine)
 
