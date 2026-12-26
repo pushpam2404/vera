@@ -18,7 +18,11 @@ from app.core.audit.ledger import AuditLedger, ChainVerificationResult
 from app.core.audit.models import AuditEntry
 from app.core.devices.backend_base import DeviceInfo
 from app.core.erasure.drive_eraser import DriveEraseResult
-from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
+from app.core.erasure.post_erase_verification import (
+    every_byte_matched,
+    readback_ok,
+    resolve_post_erase_verdict,
+)
 from app.core.erasure.file_eraser import BatchEraseResult
 from app.core.recovery.confidence import confidence_label
 from app.core.recovery.scan_service import ScanSummary, format_incomplete_engines_detail
@@ -120,6 +124,8 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         summary_dict["post_erase_verification"] = {
             "verdict": resolved_verdict,
             "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
+            "readback_ok": readback_ok(recovery_check, result),
+            "every_byte_matched": every_byte_matched(recovery_check, result),
             "check_performed": recovery_check.file_check_performed,
             "file_candidates_found": len(recovery_check.file_candidates),
             "engines_used": recovery_check.engines_used,
@@ -148,7 +154,8 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
     )
     if recovery_check is not None and resolved_verdict == "readback_failed":
         extra = (
-            "The erase or its read-back FAILED. The recovery scan found no files, "
+            "The erase or its read-back FAILED, or the scanned copy did not match the fill. "
+            "The recovery scan found no files, "
             "but that does NOT show the drive was wiped."
         )
         unfinished = recovery_check.file_engines_crashed + recovery_check.file_engines_skipped
@@ -178,20 +185,20 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
                 "remaining engines found no files, so clean erasure is NOT confirmed across all engines."
             )
         notice = f"{notice} {extra}" if notice else extra
-    elif recovery_check is not None and resolved_verdict == "triage":
+    elif recovery_check is not None and resolved_verdict == "clean_sampled":
         extra = (
-            f"PhotoRec carved {len(recovery_check.file_candidates)} candidate(s), but the final pass "
-            "was read back on every block and matched the wipe pattern exactly, and their bytes could "
-            "not be compared with it. PhotoRec matches "
-            "signatures by chance in random fill, so review the candidates by hand (TRIAGE) before "
-            "treating this as residue."
+            "The engines found no files, but only a sample of the target was compared with the "
+            "fill. Leftovers in the blocks not read are possible; run a full check before release."
         )
+        notice = f"{notice} {extra}" if notice else extra
+    elif recovery_check is not None and resolved_verdict == "data_found" and not readback_ok(recovery_check, result):
+        extra = "Files were found AND the read-back FAILED: the target does not hold the wipe's fill."
         notice = f"{notice} {extra}" if notice else extra
 
     if recovery_check is not None and recovery_check.set_aside:
         extra = (
-            f"{len(recovery_check.set_aside)} PhotoRec hit(s) were set aside: every byte of each "
-            "equals the fill this wipe wrote. They are listed and not counted as found files."
+            f"{len(recovery_check.set_aside)} PhotoRec hit(s) were set aside: their bytes "
+            "are the fill this wipe wrote. They are listed and not counted as found files."
         )
         notice = f"{notice} {extra}" if notice else extra
 

@@ -1,7 +1,8 @@
 """Compare the bytes behind each PhotoRec hit with the wipe's own final fill.
 
 A hit whose every byte run on the target equals that fill is noise the wipe
-itself wrote. Anything that cannot be compared stays a found file.
+itself wrote. One that cannot be compared stays a found file, unless every byte
+of the scanned source was already matched with the fill ("covered").
 
 PhotoRec runs can end past the target (a header claiming a larger file). Those
 bytes do not exist on it and are ignored: on the 11 recorded false hits PhotoRec
@@ -77,7 +78,8 @@ def _compare(source, candidate: RecoveredFileCandidate, final: VerificationResul
 
 
 def mark_wipe_fill_hits(
-    candidates: list[RecoveredFileCandidate], source_path: str, erase_result: DriveEraseResult, wiped_size: int
+    candidates: list[RecoveredFileCandidate], source_path: str, erase_result: DriveEraseResult, wiped_size: int,
+    *, every_byte_matched: bool = False,
 ) -> None:
     """Set `fill_check` on every PhotoRec hit. Call while `source_path` still exists.
 
@@ -88,7 +90,7 @@ def mark_wipe_fill_hits(
     for candidate in candidates:
         if candidate.source_engine != "photorec":
             continue
-        candidate.fill_check = "not_compared"
+        candidate.fill_check = "covered" if every_byte_matched else "not_compared"
         if not erase_result.pass_results:
             continue
         try:
@@ -97,6 +99,8 @@ def mark_wipe_fill_hits(
             if limit is not None and info.st_size != limit:
                 continue
             with open(source_path, "rb") as source:
-                candidate.fill_check = _compare(source, candidate, erase_result.pass_results[-1], limit)
+                result = _compare(source, candidate, erase_result.pass_results[-1], limit)
+            if result != "not_compared":
+                candidate.fill_check = result
         except Exception as exc:  # noqa: BLE001 - any failure leaves the hit counted
             logger.warning("could not compare %s with the wipe fill: %s", candidate.suggested_name, exc)

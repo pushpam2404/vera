@@ -159,7 +159,7 @@ erases (non-simulation), it automatically runs a recovery scan
 `image_before_scan=True`) against the target immediately after wiping it,
 logs an `ACTION_POST_ERASE_VERIFICATION` entry linked via `erase_entry_id`,
 records per-engine `EngineRun` status (`ran` / `crashed` / `skipped` / `unavailable`),
-and sets `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `readback_failed` /
+and sets `verdict` (`clean` / `clean_sampled` / `data_found` / `incomplete` / `readback_failed` /
 `not_performed`; a failed read-back with no file found is `readback_failed`). Only
 file-recovery engines (`pytsk3`, `PhotoRec`, `PngGapEngine`) decide
 `verdict`; `bulk_extractor` hits are logged as `pii_artifacts_found`
@@ -173,7 +173,11 @@ every carved byte equals the fill is set aside: still listed in the report,
 certificate, GUI and ledger, but not counted as a found file. A hit that differs
 from the fill after a full match is `data_found`. A hit that cannot be compared
 (no offsets, a run starting past the end of the source, read error, no recorded fill)
-counts as before. A PhotoRec run that exits non-zero or writes no readable report
+still counts as a found file, unless every byte of the source already matched the fill.
+
+When the drive is imaged first, the whole local copy is compared with the fill
+(`check_copy()`), so a sampled read-back still ends in a full comparison. A difference
+gives `readback_failed`. A PhotoRec run that exits non-zero or writes no readable report
 is recorded as `crashed`, and each scan uses a fresh output folder. If the local image
 cannot be made, nothing is scanned and the verdict is `not_performed`: `dd` runs without
 `conv=noerror`, which would hide unreadable blocks as zeros.

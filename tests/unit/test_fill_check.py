@@ -61,7 +61,8 @@ def fill() -> bytes:
 def test_fill_hit_is_set_aside_and_other_rules_still_apply(tmp_path, fill):
     hit = _hit(tmp_path, fill, [(5120, 4096), (20480, 512)], 4600, copy=fill[5120:9216] + fill[20480:20984])
     assert _run(tmp_path, hit, fill, _erase(full=False)) == "match"
-    assert _verdict(hit, _erase(full=False)) == "clean"
+    assert _verdict(hit, _erase(full=False)) == "clean_sampled"
+    assert _verdict(hit, _erase()) == "clean"
     assert _verdict(hit, _erase(full=False), crashed=True) == "incomplete"
     assert _verdict(hit, _erase(ok=False, full=False)) == "readback_failed"
 
@@ -89,8 +90,10 @@ def test_any_differing_byte_is_data_found_even_after_full(tmp_path, fill, dirty_
 def test_uncomparable_hit_stays_counted(tmp_path, fill, runs, size):
     hit = _hit(tmp_path, fill, runs, size, copy=b"x" * size)
     assert _run(tmp_path, hit, fill, _erase()) == "not_compared"
-    assert _verdict(hit, _erase()) == "triage"
     assert _verdict(hit, _erase(full=False)) == "data_found"
+    mark_wipe_fill_hits([hit], str(tmp_path / "s.img"), _erase(), SIZE, every_byte_matched=True)
+    assert hit.fill_check == "covered"
+    assert _verdict(hit, _erase()) == "clean"
 
 
 def _eof_hit(tmp_path, fill, wrong_at: int | None = None) -> RecoveredFileCandidate:

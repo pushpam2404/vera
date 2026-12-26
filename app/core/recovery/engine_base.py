@@ -21,7 +21,7 @@ class RecoveredFileCandidate:
     is_fragmented: bool = False
     is_deleted_entry: bool = True  # False if recovered from an intact, still-listed dir entry
     engine_metadata: dict = field(default_factory=dict)
-    # Set after a wipe: "match" (the hit is the wipe's own fill), "mismatch" or "not_compared"
+    # Set after a wipe: "match" or "covered" (the wipe's own fill), "mismatch" or "not_compared"
     fill_check: str | None = None
 
     # populated by the classification/confidence layer after scan()

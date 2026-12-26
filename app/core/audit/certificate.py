@@ -112,6 +112,9 @@ class CertificateGenerator:
                     "imaging_skipped_reason",
                     "scanned_image_sha256",
                     "scanned_image_deleted",
+                    "readback_ok",
+                    "every_byte_matched",
+                    "copy_check",
                 ):
                     if optional_key in e.payload:
                         item[optional_key] = e.payload.get(optional_key)
@@ -225,7 +228,8 @@ class CertificateGenerator:
             for e in device_entries
         ):
             limitations.append(
-                "The erase or its read-back failed; the recovery scan found no files, "
+                "The erase or its read-back failed, or the scanned copy did not match the fill; "
+                "the recovery scan found no files, "
                 "but that does not show the drive was wiped."
             )
 
@@ -280,15 +284,21 @@ class CertificateGenerator:
             )
 
         if any(
-            e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "triage"
+            e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "clean_sampled"
             for e in device_entries
         ):
             limitations.append(
-                "Post-erase check needs triage: PhotoRec carved candidates although the final pass "
-                "was read back on every block and matched the wipe pattern, and their bytes could not "
-                "be compared with it; PhotoRec matches signatures by chance in random fill, so the "
-                "candidates need manual review."
+                "The post-erase scan found no files, but only a sample of the target was compared "
+                "with the fill; leftovers in the blocks not read are possible."
             )
+
+        if any(
+            e.action == ACTION_POST_ERASE_VERIFICATION
+            and e.payload.get("verdict") == "data_found"
+            and e.payload.get("readback_ok") is False
+            for e in device_entries
+        ):
+            limitations.append("Files were found after the erase, and its read-back also failed.")
 
         set_aside = sum(
             e.payload.get("set_aside_as_wipe_fill", 0)
@@ -297,7 +307,7 @@ class CertificateGenerator:
         )
         if set_aside:
             limitations.append(
-                f"{set_aside} PhotoRec hit(s) were set aside because their bytes equal the wipe's own "
+                f"{set_aside} PhotoRec hit(s) were set aside because their bytes are the wipe's own "
                 "fill; the ledger lists each with its byte runs."
             )
 

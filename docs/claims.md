@@ -120,16 +120,19 @@ Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
 records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable` / `skipped`),
 `check_performed`, `scan_source` (`image` / `device`), `engines_unavailable`,
 `engines_crashed`, `engines_skipped`, and an
-explicit `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `readback_failed` / `not_performed`), and
-surfaces them in the report and certificate. A zero-candidate result is only
-`clean` when at least one non-`bulk_extractor` engine ran and **no**
+explicit `verdict` (`clean` / `clean_sampled` / `data_found` / `incomplete` / `readback_failed` / `not_performed`), and
+surfaces them in the report and certificate. `clean` means every byte was compared with
+the fill (a full read-back, or a full comparison of the local copy that was scanned);
+`clean_sampled` means only a sample was. A copy that differs from the fill gives
+`readback_failed`. A zero-candidate result is only
+`clean` or `clean_sampled` when at least one non-`bulk_extractor` engine ran and **no**
 non-`bulk_extractor` engine crashed, was skipped, or was unavailable: if all fail, are skipped, or are unavailable, `verdict` is
 `not_performed`; if at least one ran and another crashed, was skipped due to cancellation, or was unavailable (not installed), `verdict` is
 `incomplete` (not `clean`). If the erase or its read-back failed (not cancelled) and no file was found, `verdict` is `readback_failed` (added 2026-12-26; shown on image files with an injected no-op writer, `study/readback_failed/`, not on hardware). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). The GUI passes `image_before_scan=True` (with a
 `>= size_bytes + 512 MiB` free-space check, falling back to direct device scan
 when space is insufficient, and deleting the temporary image afterward when
 `keep_image=False`). The verdict and image-then-scan path is unit/integration/GUI-tested and was
-re-run once on hardware: H6 (2026-12-06, `study/hw_rerun/run.py`, sudo): `run_verified_drive_erase()` on the same stick with `single_pass_random`, `verify_fraction=1.0`, `image_before_scan=True` (the GUI path): wipe PASS, `exact` 1,848/1,848 blocks, 0 failures, erase 37.6 min (write 31.0 + verify 6.5), imaging 6.5 min, all four engines `ran` on the image in 94 s (PhotoRec 10 s, bulk_extractor 79 s). PhotoRec carved one false 2,585,449,472-byte `swf` (chance `ZWS` signature at image offset 1,018,387,456) and the verdict was `triage`; bulk_extractor 5 hits; ledger chain verified. The abort path has not been run on hardware.
+re-run once on hardware: H6 (2026-12-06, `study/hw_rerun/run.py`, sudo): `run_verified_drive_erase()` on the same stick with `single_pass_random`, `verify_fraction=1.0`, `image_before_scan=True` (the GUI path): wipe PASS, `exact` 1,848/1,848 blocks, 0 failures, erase 37.6 min (write 31.0 + verify 6.5), imaging 6.5 min, all four engines `ran` on the image in 94 s (PhotoRec 10 s, bulk_extractor 79 s). PhotoRec carved one false 2,585,449,472-byte `swf` (chance `ZWS` signature at image offset 1,018,387,456) and the verdict was `triage` (a verdict since removed); bulk_extractor 5 hits; ledger chain verified. The abort path has not been run on hardware.
 Only file-recovery engines decide the verdict: `bulk_extractor` hits are logged
 as `pii_artifacts_found` but excluded, because its email/domain patterns match
 random bytes by chance (measured: false hits on every random-filled image of
@@ -142,14 +145,11 @@ file signature by chance in uniform random-fill bytes — on 5,000 independent
 95% Wilson CI `0.00%–0.11%`, type `swf`; an earlier 5,000-trial run hit
 `3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
 Consequently, `resolve_post_erase_verdict()` (`post_erase_verification.py`,
-2026-12-06) returns `"triage"` instead of `"data_found"` when PhotoRec is the
-only engine with file candidates, none of them could be compared with the fill, **and** the final pass was verified on every
-block (`exact` or `constant`, `coverage_upper_bound == 0.0`, ok). The report,
-certificate limitations and GUI tell the user to review the candidates by hand.
-After a *sampled* read-back a PhotoRec hit still yields `"data_found"`
-(sampling misses small residues), so default sampled wipes can still receive a
-false `"data_found"` when the hit cannot be compared with the fill. If another file engine crashed, was skipped, or was unavailable, the
-discounted hit yields `"incomplete"`.
+since 2026-12-26) sets PhotoRec hits aside once every byte of the scanned source has
+matched the fill, because nothing else can be there; the report still lists them. When
+only a sample was compared, each hit is compared with the fill on its own, and one that
+cannot be compared stays `"data_found"`. The earlier `"triage"` verdict is gone. If another
+file engine crashed, was skipped, or was unavailable, the result is `"incomplete"`.
 PhotoRec hits are first compared byte for byte with the wipe's own fill on the
 scanned source (`app/core/erasure/fill_check.py`, added 2026-12-26). A hit whose
 every carved byte equals the fill is set aside: still listed in the report,

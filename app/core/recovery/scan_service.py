@@ -23,6 +23,7 @@ except ImportError:
 
 from app.config.constants import ACTION_RECOVERY_SCAN
 from app.core.audit.ledger import AuditLedger
+from app.core.erasure.verifier import VerificationResult
 from app.core.recovery.classifier import classify
 from app.core.recovery.confidence import score_candidate
 from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
@@ -37,6 +38,9 @@ logger = get_logger(__name__)
 ProgressCallback = Callable[[str], None]  # (status message)
 
 _FUZZY_HASH_MAX_BYTES = 4 * 1024 * 1024
+
+
+_WIPE_FILL = ("match", "covered")
 
 
 @dataclass
@@ -54,6 +58,7 @@ class ScanSummary:
     engines_used: list[str]
     engines_unavailable: list[str]
     engine_runs: list[EngineRun] = field(default_factory=list)
+    copy_check: VerificationResult | None = None  # full comparison of the scanned local copy with the fill
 
     @property
     def check_performed(self) -> bool:
@@ -76,13 +81,13 @@ class ScanSummary:
         return [
             c
             for c in self.candidates
-            if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check != "match"
+            if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check not in _WIPE_FILL
         ]
 
     @property
     def set_aside(self) -> list[RecoveredFileCandidate]:
         """Hits that are the wipe's own fill: still listed, never counted as found files."""
-        return [c for c in self.candidates if c.fill_check == "match"]
+        return [c for c in self.candidates if c.fill_check in _WIPE_FILL]
 
     @property
     def engines_crashed(self) -> list[str]:

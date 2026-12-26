@@ -730,7 +730,7 @@ def test_recovery_scan_cancel_between_engines_records_skipped_and_incomplete(tmp
     assert summary.erase_verdict == "incomplete"
 
 
-# --- F6: PhotoRec-only hits after a full exact read-back become "triage" ---
+# --- F6: a PhotoRec hit counts only while its bytes could be something other than the fill ---
 
 def _erase_with_last_pass(*, ok=True, mode="exact", bound=0.0, checked=8, total=8) -> DriveEraseResult:
     from app.core.erasure.verifier import VerificationResult
@@ -781,18 +781,18 @@ def _summary_with_hits(
 @pytest.mark.parametrize(
     "erase_kwargs, engines, crashed, unavailable, expected",
     [
-        ({}, ["photorec"], [], [], "triage"),                                    # full exact + PhotoRec hit
+        ({"bound": 0.05, "checked": 2, "total": 8}, [], [], [], "clean_sampled"),  # sample only, no hit
         ({"bound": 0.05, "checked": 2, "total": 8}, ["photorec"], [], [], "data_found"),  # sampled pass
         ({}, [], [], [], "clean"),                                               # full, no hit
         ({"ok": False}, ["photorec"], [], [], "data_found"),                     # failed verification
         ({}, ["photorec", "pytsk3"], [], [], "data_found"),                      # another engine also hit
         ({"mode": "entropy"}, ["photorec"], [], [], "data_found"),               # no seed: not exact
-        ({}, ["photorec"], ["pytsk3"], [], "incomplete"),                        # discounted hit + crash
-        ({}, ["photorec"], [], ["pytsk3"], "incomplete"),                        # discounted hit + unavailable
-        ({}, ["photorec"], [], ["bulk_extractor"], "triage"),                    # non-verdict unavailable -> triage
+        ({}, [], ["pytsk3"], [], "incomplete"),                                  # crash
+        ({}, [], [], ["pytsk3"], "incomplete"),                                  # unavailable
+        ({}, [], [], ["bulk_extractor"], "clean"),                               # non-verdict unavailable
     ],
 )
-def test_resolve_post_erase_verdict_triage_rule(
+def test_resolve_post_erase_verdict(
     tmp_path, erase_kwargs, engines, crashed, unavailable, expected
 ) -> None:
     from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
@@ -803,8 +803,8 @@ def test_resolve_post_erase_verdict_triage_rule(
     assert verdict == expected
 
 
-def test_photorec_hit_after_real_full_readback_is_logged_as_triage(tmp_path: Path) -> None:
-    image_path = tmp_path / "triage.img"
+def test_photorec_hit_after_real_full_readback_is_set_aside(tmp_path: Path) -> None:
+    image_path = tmp_path / "full.img"
     image_path.write_bytes(b"\xAA" * (256 * 1024))
     info = disk_image_info(str(image_path))
     ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-only-fixed-key")
@@ -818,9 +818,9 @@ def test_photorec_hit_after_real_full_readback_is_logged_as_triage(tmp_path: Pat
                 simulation_mode=False, user_confirmed=True, verify_fraction=1.0,
             )
         assert result.erase.ok
-        assert result.verdict == "triage"
+        assert result.verdict == "clean"
         pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
-        assert pev.payload["verdict"] == "triage"
+        assert pev.payload["set_aside_as_wipe_fill"] == 1
         assert pev.payload["full_readback_confirmed"] is True
     finally:
         ledger.close()
@@ -835,7 +835,7 @@ def test_photorec_hit_after_real_full_readback_is_logged_as_triage(tmp_path: Pat
         ({"ok": False}, [], ["photorec"], [], "readback_failed"),             # would have been incomplete
         ({"ok": False}, [], [], ["pytsk3", "photorec", "png_gap_carver"], "readback_failed"),  # none ran
         ({"ok": False}, ["pytsk3"], [], [], "data_found"),                    # a found file still wins
-        ({"ok": False, "cancelled": True}, [], [], [], "clean"),              # cancel: handled upstream
+        ({"ok": False, "cancelled": True}, [], [], [], "clean_sampled"),            # cancel: handled upstream
     ],
 )
 def test_failed_readback_never_reads_clean(tmp_path, erase_kwargs, engines, crashed, unavailable, expected) -> None:
@@ -900,3 +900,48 @@ def test_read_error_while_imaging_is_never_clean(tmp_path: Path, monkeypatch, wi
     assert list((tmp_path / "imaged").iterdir()) == []
     entry = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][-1]
     assert "Input/output error" in entry.payload["imaging_skipped_reason"]
+
+
+@pytest.mark.parametrize("standard", ["single_pass_zero", "single_pass_random"])
+@pytest.mark.parametrize("leftover", [False, True])
+def test_local_copy_is_compared_in_full_after_a_sampled_readback(tmp_path: Path, standard: str, leftover: bool) -> None:
+    """The sample passes either way; only the check of the copy can see the leftover."""
+    from app.core.erasure import post_erase_verification as pev
+
+    target = tmp_path / "disk.img"
+    target.write_bytes(b"\xaa" * (1024 * 1024))
+    real_copy = pev.image_device_to_file
+
+    def copy(source, dest, *args, **kwargs):
+        result = real_copy(source, dest, *args, **kwargs)
+        if leftover:
+            with open(dest, "r+b") as f:
+                f.seek(300_000)
+                f.write(b"old data")
+        return result
+
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-key")
+    with patch.object(pev, "image_device_to_file", copy), patch.object(
+        pev, "run_recovery_scan", return_value=_summary_with_hits(tmp_path, [])
+    ):
+        result = run_verified_drive_erase(
+            disk_image_info(str(target)), get_backend(), standard, ledger,
+            simulation_mode=False, user_confirmed=True, image_before_scan=True, image_dir=tmp_path / "imaged",
+        )
+    assert result.erase.ok
+    assert result.verdict == ("readback_failed" if leftover else "clean")
+    entry = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][-1]
+    assert entry.payload["copy_check"]["ok"] is not leftover
+
+
+def test_failed_readback_is_reported_beside_found_files(tmp_path: Path) -> None:
+    from app.core.reporting.report_builder import build_drive_erase_report
+
+    image_path = tmp_path / "r.img"
+    image_path.write_bytes(b"\x00" * 4096)
+    report = build_drive_erase_report(
+        _erase_with_last_pass(ok=False), disk_image_info(str(image_path)), _summary_with_hits(tmp_path, ["pytsk3"])
+    )
+    check = report.summary["post_erase_verification"]
+    assert check["verdict"] == "data_found" and check["readback_ok"] is False
+    assert "read-back FAILED" in report.notice

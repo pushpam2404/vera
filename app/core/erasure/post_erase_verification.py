@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from app.config.constants import ACTION_POST_ERASE_VERIFICATION, CHUNK_SIZE
+from app.config.constants import ACTION_POST_ERASE_VERIFICATION, CHUNK_SIZE, VERIFY_POLICY_FULL
 from app.config.settings import DATA_DIR
 from app.core.audit.ledger import AuditLedger
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
 from app.core.devices.fingerprint import fingerprint
 from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, run_drive_erase
 from app.core.erasure.fill_check import mark_wipe_fill_hits
+from app.core.erasure.verifier import VerificationResult, verify_pass
 from app.core.recovery.scan_service import EngineRun, ScanSummary, _hash_file, run_recovery_scan
 from app.utils.logging_setup import get_logger
 from app.utils.subprocess_utils import _NO_WINDOW_FLAGS, run
@@ -36,54 +37,63 @@ logger = get_logger(__name__)
 _IMAGING_HEADROOM_BYTES = 512 * 1024 * 1024
 _IMAGING_PROGRESS_STEP_BYTES = 256 * 1024 * 1024
 
-# PhotoRec 7.2 carves chance signatures out of uniform random fill (measured:
-# 5 of 11,100 16 MiB AES-CTR images). If the final pass was read back in full
-# and matched the expected pattern byte for byte, a hit from these engines alone
-# cannot be residue in the host-visible sectors. fill_check.py settles most such
-# hits from the recorded fill; one it cannot compare becomes "triage" (manual
-# review) instead of "data_found". Sampled read-back never qualifies for triage:
-# sampling misses small residues.
-_TRIAGE_ONLY_ENGINES = frozenset({"photorec"})
+
+def _matched_every_block(check: VerificationResult) -> bool:
+    return (
+        check.ok
+        and check.verification_mode in ("exact", "constant")
+        and check.coverage_upper_bound == 0.0
+        and check.total_blocks > 0
+        and check.samples_checked == check.total_blocks
+    )
 
 
 def full_readback_confirmed(erase_result: DriveEraseResult) -> bool:
     """True when the erase passed and its final pass was verified on every block."""
+    return erase_result.ok and bool(erase_result.pass_results) and _matched_every_block(erase_result.pass_results[-1])
+
+
+def every_byte_matched(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> bool:
+    """True when every byte of what was scanned is known to be the wipe's fill."""
+    if scan_summary.copy_check is not None:
+        return _matched_every_block(scan_summary.copy_check)
+    return full_readback_confirmed(erase_result)
+
+
+def readback_ok(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> bool:
+    return erase_result.ok and (scan_summary.copy_check is None or scan_summary.copy_check.ok)
+
+
+def check_copy(image_path: str, erase_result: DriveEraseResult, size_bytes: int) -> VerificationResult | None:
+    """Compare every block of the local copy with the final pass's fill; None if the erase failed."""
     if not erase_result.ok or not erase_result.pass_results:
-        return False
-    last = erase_result.pass_results[-1]
-    return (
-        last.ok
-        and last.verification_mode in ("exact", "constant")
-        and last.coverage_upper_bound == 0.0
-        and last.total_blocks > 0
-        and last.samples_checked == last.total_blocks
-    )
+        return None
+    final = erase_result.pass_results[-1]
+    with open(image_path, "rb") as image:
+        return verify_pass(
+            image,
+            size_bytes,
+            final.fill_mode,
+            seed=bytes.fromhex(final.seed_hex) if final.seed_hex else None,
+            expected_algorithm=final.keystream_algorithm,
+            sampling_policy=VERIFY_POLICY_FULL,
+        )
 
 
 def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> str:
-    """ScanSummary's verdict, with two overrides from the erase result.
+    """Combine the scan with the read-back and the check of the local copy.
 
-    A failed (not cancelled) erase or read-back with no file found is "readback_failed";
-    uncompared PhotoRec-only hits after a full read-back are "triage". Hits that
-    are the wipe's own fill are already excluded from the file candidates.
+    PhotoRec hits shown to be the wipe's own fill are already out of file_candidates.
+    "clean" needs every byte compared; a sample alone gives "clean_sampled".
     """
-    verdict = scan_summary.erase_verdict
-    if not erase_result.ok and not erase_result.cancelled and not scan_summary.file_candidates:
+    if scan_summary.file_candidates:
+        return "data_found"
+    if not erase_result.cancelled and not readback_ok(scan_summary, erase_result):
         return "readback_failed"
-    if verdict != "data_found":
-        return verdict
-    if any(c.fill_check == "mismatch" for c in scan_summary.file_candidates):
-        return verdict
-    hit_engines = {c.source_engine for c in scan_summary.file_candidates}
-    if not hit_engines <= _TRIAGE_ONLY_ENGINES or not full_readback_confirmed(erase_result):
-        return verdict
-    if (
-        scan_summary.file_engines_crashed
-        or scan_summary.file_engines_skipped
-        or scan_summary.file_engines_unavailable
-    ):
-        return "incomplete"
-    return "triage"
+    verdict = scan_summary.erase_verdict
+    if verdict == "clean" and not every_byte_matched(scan_summary, erase_result):
+        return "clean_sampled"
+    return verdict
 
 
 @dataclass
@@ -92,7 +102,7 @@ class VerifiedDriveEraseResult:
     recovery_check: ScanSummary | None
     recovery_candidates_found: int
     check_performed: bool = False
-    verdict: str = "not_performed"  # "clean" | "data_found" | "triage" | "incomplete" | "readback_failed" | "not_performed"
+    verdict: str = "not_performed"  # see resolve_post_erase_verdict
     scanned_image_path: str | None = None
     scanned_image_sha256: str | None = None
     scan_source: str = "device"
@@ -292,6 +302,7 @@ def run_verified_drive_erase(
     scanned_image_deleted = False
     imaging_skipped_reason: str | None = None
     scan_summary: ScanSummary | None = None
+    copy_check: VerificationResult | None = None
 
     if image_before_scan and not (cancel_event is not None and cancel_event.is_set()):
         target_img_dir = image_dir or (output_dir / "images")
@@ -317,10 +328,14 @@ def run_verified_drive_erase(
                     info.size_bytes,
                     progress_cb=progress_cb,
                 )
+                if progress_cb:
+                    progress_cb("Comparing the local copy with the wipe's fill...")
+                copy_check = check_copy(str(imaged_file), erase_result, info.size_bytes)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 # Not scanned directly instead: PhotoRec can skip unreadable sectors and still exit 0.
                 logger.error("imaging %s failed: %s", target_label, exc)
                 image_path.unlink(missing_ok=True)
+                imaged_file = None
                 imaging_skipped_reason = f"imaging failed: {exc}"
                 scan_summary = ScanSummary(
                     scan_source, [], [], [], [EngineRun("imaging", "crashed", 0, str(exc))]
@@ -341,7 +356,14 @@ def run_verified_drive_erase(
                 progress_cb=progress_cb,
                 cancel_event=cancel_event,
             )
-            mark_wipe_fill_hits(scan_summary.candidates, scan_source, erase_result, info.size_bytes)
+            scan_summary.copy_check = copy_check
+            mark_wipe_fill_hits(
+                scan_summary.candidates,
+                scan_source,
+                erase_result,
+                info.size_bytes,
+                every_byte_matched=every_byte_matched(scan_summary, erase_result),
+            )
     finally:
         if imaged_file is not None and not keep_image:
             imaged_file.unlink(missing_ok=True)
@@ -350,7 +372,7 @@ def run_verified_drive_erase(
     # Verdict rule lives on ScanSummary (bulk_extractor excluded; see there).
     # Its hits are still logged below as pii_artifacts_found.
     file_candidates = scan_summary.file_candidates
-    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates and c.fill_check != "match"]
+    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates and c not in scan_summary.set_aside]
     file_check_performed = scan_summary.file_check_performed
     verdict = resolve_post_erase_verdict(scan_summary, erase_result)
 
@@ -359,6 +381,8 @@ def run_verified_drive_erase(
         "verdict": verdict,
         "verdict_engines": "file-recovery engines only (bulk_extractor excluded: false positives on random fill)",
         "full_readback_confirmed": full_readback_confirmed(erase_result),
+        "readback_ok": readback_ok(scan_summary, erase_result),
+        "every_byte_matched": every_byte_matched(scan_summary, erase_result),
         "check_performed": file_check_performed,
         "scan_source": scan_source_kind,
         "candidates_found": len(scan_summary.candidates),
@@ -389,6 +413,13 @@ def run_verified_drive_erase(
             for r in scan_summary.engine_runs
         ],
     }
+    if copy_check is not None:
+        payload["copy_check"] = {
+            "ok": copy_check.ok,
+            "blocks_checked": copy_check.samples_checked,
+            "total_blocks": copy_check.total_blocks,
+            "failures": len(copy_check.failures),
+        }
     if erase_entry_id is None:
         payload["erase_entry_link_status"] = "missing"
     if imaging_skipped_reason is not None:

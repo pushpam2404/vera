@@ -43,7 +43,7 @@ boundaries):
   zlib validation), and `bulk_extractor` (PII/metadata extraction, excluded
   from `erase_verdict` to avoid false-positive `DIRTY` verdicts on random
   ciphertext). Non-simulation erases run post-erase recovery automatically and
-  record `clean`, `data_found`, `triage`, `incomplete`, `readback_failed`, or `not_performed`. PhotoRec hits whose bytes equal the wipe's
+  record `clean` (every byte compared), `clean_sampled`, `data_found`, `incomplete`, `readback_failed`, or `not_performed`. PhotoRec hits whose bytes equal the wipe's
   own fill are listed but not counted.
 - **Tamper-evident audit ledger and offline-verifiable certificates
   (`app/core/audit/`):** Links entries via SHA-256 hash chaining, per-entry

@@ -44,7 +44,7 @@ from app.core.devices.safety import assert_safe, classify_target
 from app.core.erasure.drive_eraser import run_drive_erase
 from app.core.erasure.keystream import current_algorithm
 from app.core.erasure.fill_check import mark_wipe_fill_hits
-from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
+from app.core.erasure.post_erase_verification import full_readback_confirmed, resolve_post_erase_verdict
 from app.core.erasure.verifier import verify_pass
 from app.core.recovery.bulk_extractor_engine import BulkExtractorEngine
 from app.core.recovery.photorec_engine import photorec_binary
@@ -498,7 +498,10 @@ def _evaluate_wipe_check(
             ledger,
             f"{spec.image_id} [wiped]",
         )
-        mark_wipe_fill_hits(wiped_summary.candidates, str(wiped_path), erase_res, size_bytes)
+        mark_wipe_fill_hits(
+            wiped_summary.candidates, str(wiped_path), erase_res, size_bytes,
+            every_byte_matched=full_readback_confirmed(erase_res),
+        )
         post_verdict = resolve_post_erase_verdict(wiped_summary, erase_res)
         wiped_checks["method3_recovery_scan"] = _m3_summary_dict(
             wiped_summary,

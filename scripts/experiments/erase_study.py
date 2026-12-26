@@ -56,7 +56,12 @@ from app.core.devices.fingerprint import fingerprint
 from app.core.devices.safety import assert_safe
 from app.core.erasure.drive_eraser import run_drive_erase
 from app.core.erasure.fill_check import mark_wipe_fill_hits
-from app.core.erasure.post_erase_verification import image_device_to_file, resolve_post_erase_verdict
+from app.core.erasure.post_erase_verification import (
+    check_copy,
+    every_byte_matched,
+    image_device_to_file,
+    resolve_post_erase_verdict,
+)
 from app.core.recovery.scan_service import run_recovery_scan
 from tests.fixtures.fat_image import make_fat16_image_with_deleted_file
 
@@ -376,9 +381,13 @@ def run_study(
             ledger=ledger,
             target_label=target_label,
         )
-        mark_wipe_fill_hits(after_summary.candidates, after_scan_source, erase_result, info.size_bytes)
+        if not no_image:
+            after_summary.copy_check = check_copy(after_scan_source, erase_result, info.size_bytes)
+        mark_wipe_fill_hits(
+            after_summary.candidates, after_scan_source, erase_result, info.size_bytes,
+            every_byte_matched=every_byte_matched(after_summary, erase_result),
+        )
         after_scan_info = _scan_payload_summary(after_summary)
-        # Same F6 rule as the app: PhotoRec-only hits after a full exact read-back -> "triage".
         after_scan_info["verdict"] = resolve_post_erase_verdict(after_summary, erase_result)
         if planted_files:
             after_scan_info["planted_deleted_by_engine"] = ground_truth_report(after_summary, planted_deleted_hashes)
