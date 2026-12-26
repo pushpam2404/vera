@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 import os
+import tempfile
 from pathlib import Path
 
 from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
-from app.core.recovery.reassembly import ByteRun, reassemble
 from app.utils.logging_setup import get_logger
 from app.utils.subprocess_utils import run, which_any
 
@@ -55,20 +55,24 @@ class PhotoRecEngine(RecoveryEngine):
         # Path.resolve() would mangle the Windows form.
         abs_source = source_path if _is_device_path(source_path) else str(Path(source_path).resolve())
 
+        # A fresh directory per scan: a failed run must never read an older report.
+        run_dir = Path(tempfile.mkdtemp(prefix="run_", dir=out_dir))
         result = run(
             # /d takes a directory PREFIX: PhotoRec appends recup_dir.N itself, so the
             # trailing separator is what puts recup_dir.N inside out_dir.
-            [binary, "/log", "/d", f"{out_dir}{os.sep}", "/cmd", abs_source, "search"],
+            [binary, "/log", "/d", f"{run_dir}{os.sep}", "/cmd", abs_source, "search"],
             timeout=_SCAN_TIMEOUT_SECONDS,
             stdin_devnull=True,
-            cwd=str(out_dir),  # /log writes photorec.log relative to CWD, not to /d's path
+            cwd=str(run_dir),  # /log writes photorec.log relative to CWD, not to /d's path
         )
         logger.info("photorec scan of %s exited (returncode=%s)", source_path, result.returncode)
 
-        report_path = self._latest_report(out_dir)
+        # Raising records the engine as "crashed", so a failed scan cannot read "clean".
+        if result.returncode != 0:
+            raise RuntimeError(f"photorec exited with code {result.returncode}")
+        report_path = self._latest_report(run_dir)
         if report_path is None:
-            logger.warning("photorec produced no report.xml for %s", source_path)
-            return []
+            raise RuntimeError("photorec produced no report.xml")
         return self._parse_report(report_path, abs_source)
 
     def _latest_report(self, out_dir: Path) -> Path | None:
@@ -81,8 +85,7 @@ class PhotoRecEngine(RecoveryEngine):
         try:
             root = ET.parse(report_path).getroot()
         except ET.ParseError as exc:
-            logger.error("failed to parse photorec report %s: %s", report_path, exc)
-            return []
+            raise RuntimeError(f"failed to parse photorec report {report_path}: {exc}") from exc
 
         for fileobj in root.findall("fileobject"):
             filename = fileobj.findtext("filename", default="")
@@ -90,28 +93,19 @@ class PhotoRecEngine(RecoveryEngine):
             byte_runs_el = fileobj.find("byte_runs")
             offset = None
             fragmented = False
-            parsed_runs = []
+            byte_runs: list[tuple[int | None, int | None]] = []
             if byte_runs_el is not None:
-                runs = byte_runs_el.findall("byte_run")
-                if runs:
-                    offset = int(runs[0].get("img_offset", "0"))
-                    for r in runs:
-                        img_offset = int(r.get("img_offset", "0"))
-                        r_len = int(r.get("len", "0"))
-                        parsed_runs.append(ByteRun(img_offset, r_len))
-                fragmented = len(runs) > 1
+                for run_el in byte_runs_el.findall("byte_run"):
+                    start, length = run_el.get("img_offset"), run_el.get("len")
+                    byte_runs.append((None if start is None else int(start), None if length is None else int(length)))
+                if byte_runs:
+                    offset = byte_runs[0][0]
+                fragmented = len(byte_runs) > 1
 
             recovered_path = recup_dir / filename
             if not recovered_path.is_file():
                 continue
                 
-            if fragmented and parsed_runs:
-                try:
-                    # Overwrite PhotoRec's extraction with our own verified reassembly pipeline
-                    reassemble(source_path, parsed_runs, str(recovered_path), attempt_gap_carving=False)
-                except Exception as exc:
-                    logger.debug("Reassembly override failed for %s: %s", filename, exc)
-
             candidates.append(
                 RecoveredFileCandidate(
                     source_engine=self.name,
@@ -120,6 +114,7 @@ class PhotoRecEngine(RecoveryEngine):
                     size_bytes=filesize,
                     source_offset=offset,
                     is_fragmented=fragmented,
+                    engine_metadata={"byte_runs": byte_runs},
                 )
             )
         return candidates

@@ -65,7 +65,12 @@ def _carved_type_label(suggested_name: str) -> str:
     return ext or "unknown"
 
 
-def run_experiment(trials: int = DEFAULT_TRIALS, size_mib: int = DEFAULT_SIZE_MIB) -> dict:
+def run_experiment(
+    trials: int = DEFAULT_TRIALS,
+    size_mib: int = DEFAULT_SIZE_MIB,
+    image_dir: Path | None = None,
+    log_path: Path | None = None,
+) -> dict:
     engine = PhotoRecEngine()
     binary = photorec_binary()
     if not engine.is_available() or binary is None:
@@ -77,17 +82,32 @@ def run_experiment(trials: int = DEFAULT_TRIALS, size_mib: int = DEFAULT_SIZE_MI
     carved_type_counts: Counter[str] = Counter()
     images_with_type: Counter[str] = Counter()
     hit_examples: list[dict] = []
+    failed_trials: list[dict] = []
 
     t_start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="vera_photorec_fp_") as tmp:
         tmp_dir = Path(tmp)
-        img_path = tmp_dir / "random.img"
+        img_path = (image_dir or tmp_dir) / "random.img"
 
         for idx in range(trials):
             seed = os.urandom(32)
             _write_aes_ctr_image(img_path, size_bytes, seed)
             out_dir = tmp_dir / f"out_{idx:04d}"
-            candidates = engine.scan(str(img_path), str(out_dir))
+            t_trial = time.perf_counter()
+            try:
+                candidates = engine.scan(str(img_path), str(out_dir))
+                error = None
+            except Exception as exc:  # a failed scan must not count as "no hit"
+                candidates, error = [], f"{type(exc).__name__}: {exc}"
+            if log_path is not None:
+                with open(log_path, "a", encoding="utf-8") as log:
+                    log.write(json.dumps({
+                        "trial": idx, "size_mib": size_mib, "seed_hex": seed.hex(), "error": error,
+                        "seconds": round(time.perf_counter() - t_trial, 2),
+                        "candidates": [[c.suggested_name, c.size_bytes] for c in candidates],
+                    }) + "\n")
+            if error:
+                failed_trials.append({"trial": idx, "seed_hex": seed.hex(), "error": error})
 
             if candidates:
                 images_with_hits += 1
@@ -118,12 +138,19 @@ def run_experiment(trials: int = DEFAULT_TRIALS, size_mib: int = DEFAULT_SIZE_MI
 
             shutil.rmtree(out_dir, ignore_errors=True)
 
+        if image_dir is not None:
+            img_path.unlink(missing_ok=True)
+
     elapsed_s = time.perf_counter() - t_start
+    attempted = trials
+    trials -= len(failed_trials)
     ci_low, ci_high = wilson_ci_95(images_with_hits, trials)
     rate = images_with_hits / trials if trials > 0 else 0.0
 
     return {
         "trials": trials,
+        "attempted_trials": attempted,
+        "failed_trials": failed_trials,
         "image_size_mib": size_mib,
         "image_size_bytes": size_bytes,
         "keystream_algorithm": "aes-ctr",
@@ -173,9 +200,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trials", type=int, default=DEFAULT_TRIALS, help="Number of independent images (default: 100)")
     parser.add_argument("--size-mib", type=int, default=DEFAULT_SIZE_MIB, help="Image size in MiB (default: 16)")
     parser.add_argument("--json-out", type=Path, default=None, help="Optional path to write JSON summary")
+    parser.add_argument("--image-dir", type=Path, default=None, help="Where to write each image (e.g. a RAM disk)")
+    parser.add_argument("--log-jsonl", type=Path, default=None, help="Append one JSON line per trial")
     args = parser.parse_args(argv)
 
-    summary = run_experiment(trials=args.trials, size_mib=args.size_mib)
+    summary = run_experiment(args.trials, args.size_mib, args.image_dir, args.log_jsonl)
     _print_report(summary)
     if args.json_out is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)

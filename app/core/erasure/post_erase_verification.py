@@ -26,7 +26,8 @@ from app.core.audit.ledger import AuditLedger
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
 from app.core.devices.fingerprint import fingerprint
 from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, run_drive_erase
-from app.core.recovery.scan_service import ScanSummary, _hash_file, run_recovery_scan
+from app.core.erasure.fill_check import mark_wipe_fill_hits
+from app.core.recovery.scan_service import EngineRun, ScanSummary, _hash_file, run_recovery_scan
 from app.utils.logging_setup import get_logger
 from app.utils.subprocess_utils import _NO_WINDOW_FLAGS, run
 
@@ -38,9 +39,10 @@ _IMAGING_PROGRESS_STEP_BYTES = 256 * 1024 * 1024
 # PhotoRec 7.2 carves chance signatures out of uniform random fill (measured:
 # 5 of 11,100 16 MiB AES-CTR images). If the final pass was read back in full
 # and matched the expected pattern byte for byte, a hit from these engines alone
-# cannot be residue in the host-visible sectors, so it becomes "triage" (manual
-# review) instead of "data_found". Sampled read-back never qualifies: sampling
-# misses small residues.
+# cannot be residue in the host-visible sectors. fill_check.py settles most such
+# hits from the recorded fill; one it cannot compare becomes "triage" (manual
+# review) instead of "data_found". Sampled read-back never qualifies for triage:
+# sampling misses small residues.
 _TRIAGE_ONLY_ENGINES = frozenset({"photorec"})
 
 
@@ -59,9 +61,18 @@ def full_readback_confirmed(erase_result: DriveEraseResult) -> bool:
 
 
 def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> str:
-    """ScanSummary's verdict, except PhotoRec-only hits after full read-back become "triage"."""
+    """ScanSummary's verdict, with two overrides from the erase result.
+
+    A failed (not cancelled) erase or read-back with no file found is "readback_failed";
+    uncompared PhotoRec-only hits after a full read-back are "triage". Hits that
+    are the wipe's own fill are already excluded from the file candidates.
+    """
     verdict = scan_summary.erase_verdict
+    if not erase_result.ok and not erase_result.cancelled and not scan_summary.file_candidates:
+        return "readback_failed"
     if verdict != "data_found":
+        return verdict
+    if any(c.fill_check == "mismatch" for c in scan_summary.file_candidates):
         return verdict
     hit_engines = {c.source_engine for c in scan_summary.file_candidates}
     if not hit_engines <= _TRIAGE_ONLY_ENGINES or not full_readback_confirmed(erase_result):
@@ -81,7 +92,7 @@ class VerifiedDriveEraseResult:
     recovery_check: ScanSummary | None
     recovery_candidates_found: int
     check_performed: bool = False
-    verdict: str = "not_performed"  # "clean" | "data_found" | "triage" | "incomplete" | "not_performed"
+    verdict: str = "not_performed"  # "clean" | "data_found" | "triage" | "incomplete" | "readback_failed" | "not_performed"
     scanned_image_path: str | None = None
     scanned_image_sha256: str | None = None
     scan_source: str = "device"
@@ -89,7 +100,7 @@ class VerifiedDriveEraseResult:
 
 
 def _dd_block_size_arg(expected_size: int) -> str:
-    """Pick a clean dd block size up to 4 MiB that avoids conv=sync padding past expected_size."""
+    """Pick a clean dd block size up to 4 MiB that divides expected_size."""
     for size_bytes, mac_label, linux_label in (
         (4 * 1024 * 1024, "4m", "4M"),
         (1024 * 1024, "1m", "1M"),
@@ -180,7 +191,8 @@ def image_device_to_file(
 
     if shutil.which("dd") is not None:
         bs_arg = _dd_block_size_arg(expected_size)
-        cmd = ["dd", f"if={raw_source}", f"of={dest_path}", f"bs={bs_arg}", "conv=noerror,sync"]
+        # No conv=noerror: dd would write zeros for unreadable blocks and still exit 0.
+        cmd = ["dd", f"if={raw_source}", f"of={dest_path}", f"bs={bs_arg}"]
         if progress_cb is None:
             result = run(cmd, timeout=3600.0)
             if not result.ok:
@@ -279,6 +291,7 @@ def run_verified_drive_erase(
     scanned_image_sha256: str | None = None
     scanned_image_deleted = False
     imaging_skipped_reason: str | None = None
+    scan_summary: ScanSummary | None = None
 
     if image_before_scan and not (cancel_event is not None and cancel_event.is_set()):
         target_img_dir = image_dir or (output_dir / "images")
@@ -296,26 +309,39 @@ def run_verified_drive_erase(
         else:
             if progress_cb:
                 progress_cb("Imaging target before recovery scan...")
-            imaged_file, img_sha = image_device_to_file(
-                erase_result.effective_target_path,
-                target_img_dir / f"{dev_fingerprint}_after.img",
-                info.size_bytes,
-                progress_cb=progress_cb,
-            )
-            scan_source = str(imaged_file)
-            scan_source_kind = "image"
-            scanned_image_path = scan_source
-            scanned_image_sha256 = img_sha
+            image_path = target_img_dir / f"{dev_fingerprint}_after.img"
+            try:
+                imaged_file, img_sha = image_device_to_file(
+                    erase_result.effective_target_path,
+                    image_path,
+                    info.size_bytes,
+                    progress_cb=progress_cb,
+                )
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                # Not scanned directly instead: PhotoRec can skip unreadable sectors and still exit 0.
+                logger.error("imaging %s failed: %s", target_label, exc)
+                image_path.unlink(missing_ok=True)
+                imaging_skipped_reason = f"imaging failed: {exc}"
+                scan_summary = ScanSummary(
+                    scan_source, [], [], [], [EngineRun("imaging", "crashed", 0, str(exc))]
+                )
+            else:
+                scan_source = str(imaged_file)
+                scan_source_kind = "image"
+                scanned_image_path = scan_source
+                scanned_image_sha256 = img_sha
 
     try:
-        scan_summary = run_recovery_scan(
-            source_path=scan_source,
-            output_dir=str(output_dir),
-            ledger=ledger,
-            target_label=target_label,
-            progress_cb=progress_cb,
-            cancel_event=cancel_event,
-        )
+        if scan_summary is None:
+            scan_summary = run_recovery_scan(
+                source_path=scan_source,
+                output_dir=str(output_dir),
+                ledger=ledger,
+                target_label=target_label,
+                progress_cb=progress_cb,
+                cancel_event=cancel_event,
+            )
+            mark_wipe_fill_hits(scan_summary.candidates, scan_source, erase_result, info.size_bytes)
     finally:
         if imaged_file is not None and not keep_image:
             imaged_file.unlink(missing_ok=True)
@@ -324,7 +350,7 @@ def run_verified_drive_erase(
     # Verdict rule lives on ScanSummary (bulk_extractor excluded; see there).
     # Its hits are still logged below as pii_artifacts_found.
     file_candidates = scan_summary.file_candidates
-    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates]
+    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates and c.fill_check != "match"]
     file_check_performed = scan_summary.file_check_performed
     verdict = resolve_post_erase_verdict(scan_summary, erase_result)
 
@@ -338,6 +364,17 @@ def run_verified_drive_erase(
         "candidates_found": len(scan_summary.candidates),
         "file_candidates_found": len(file_candidates),
         "pii_artifacts_found": len(pii_artifacts),
+        "set_aside_as_wipe_fill": len(scan_summary.set_aside),
+        "photorec_hits": [
+            {
+                "name": c.suggested_name,
+                "size_bytes": c.size_bytes,
+                "byte_runs": c.engine_metadata.get("byte_runs", []),
+                "fill_check": c.fill_check,
+            }
+            for c in scan_summary.candidates
+            if c.source_engine == "photorec"
+        ],
         "engines_used": scan_summary.engines_used,
         "engines_unavailable": scan_summary.engines_unavailable,
         "engines_crashed": scan_summary.engines_crashed,

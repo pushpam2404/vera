@@ -137,6 +137,7 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
             ],
             "candidates_found": len(recovery_check.candidates),
             "candidate_names": [c.suggested_name for c in recovery_check.candidates[:10]],
+            "set_aside_as_wipe_fill": [c.suggested_name for c in recovery_check.set_aside],
         }
 
     notice = (
@@ -145,7 +146,17 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
         if result.simulation_mode
         else None
     )
-    if recovery_check is not None and not recovery_check.file_check_performed:
+    if recovery_check is not None and resolved_verdict == "readback_failed":
+        extra = (
+            "The erase or its read-back FAILED. The recovery scan found no files, "
+            "but that does NOT show the drive was wiped."
+        )
+        unfinished = recovery_check.file_engines_crashed + recovery_check.file_engines_skipped
+        if unfinished or recovery_check.file_engines_unavailable:
+            detail = format_incomplete_engines_detail(unfinished, recovery_check.file_engines_unavailable)
+            extra = f"{extra} The scan was also incomplete ({detail})."
+        notice = f"{notice} {extra}" if notice else extra
+    elif recovery_check is not None and not recovery_check.file_check_performed:
         extra = (
             "Post-erase recovery verification could not be performed (no recovery "
             "engine completed successfully); zero candidates found is NOT evidence of erasure."
@@ -170,9 +181,17 @@ def build_drive_erase_report(result: DriveEraseResult, info: DeviceInfo, recover
     elif recovery_check is not None and resolved_verdict == "triage":
         extra = (
             f"PhotoRec carved {len(recovery_check.file_candidates)} candidate(s), but the final pass "
-            "was read back on every block and matched the wipe pattern exactly. PhotoRec matches "
+            "was read back on every block and matched the wipe pattern exactly, and their bytes could "
+            "not be compared with it. PhotoRec matches "
             "signatures by chance in random fill, so review the candidates by hand (TRIAGE) before "
             "treating this as residue."
+        )
+        notice = f"{notice} {extra}" if notice else extra
+
+    if recovery_check is not None and recovery_check.set_aside:
+        extra = (
+            f"{len(recovery_check.set_aside)} PhotoRec hit(s) were set aside: every byte of each "
+            "equals the fill this wipe wrote. They are listed and not counted as found files."
         )
         notice = f"{notice} {extra}" if notice else extra
 

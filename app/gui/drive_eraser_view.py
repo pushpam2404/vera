@@ -274,8 +274,11 @@ class DriveEraserView(QWidget):
         render_pdf(report, str(base.with_suffix(".pdf")))
 
         msg_text = f"Verification PASSED.\nReport saved to {base}.pdf"
-        not_performed = result.recovery_check is not None and (
-            result.verdict == "not_performed" or not result.check_performed
+        readback_failed = result.recovery_check is not None and result.verdict == "readback_failed"
+        not_performed = (
+            not readback_failed
+            and result.recovery_check is not None
+            and (result.verdict == "not_performed" or not result.check_performed)
         )
         incomplete = result.recovery_check is not None and result.verdict == "incomplete"
         triage = result.recovery_check is not None and result.verdict == "triage"
@@ -285,7 +288,12 @@ class DriveEraserView(QWidget):
                 result.recovery_check.file_engines_crashed + result.recovery_check.file_engines_skipped,
                 result.recovery_check.file_engines_unavailable,
             )
-        if not_performed:
+        if readback_failed:
+            self._verification_callout.label.setText(
+                "<b>The erase or its read-back failed.</b> The recovery scan found no files, "
+                "but that does not show the drive was wiped. Erase it again or replace it."
+            )
+        elif not_performed:
             self._verification_callout.label.setText(
                 "<b>Post-erase verification could not be performed</b> (no recovery engine completed). "
                 "Zero recovered candidates is not evidence of erasure."
@@ -297,11 +305,11 @@ class DriveEraserView(QWidget):
             )
         elif triage:
             self._verification_callout.label.setText(
-                "<b>Post-erase check needs triage.</b> PhotoRec carved candidates, but every block of the "
-                "final pass matched the wipe pattern on read-back. PhotoRec can match signatures by chance "
-                "in random fill; review the candidates before relying on this wipe."
+                "<b>Post-erase check needs triage.</b> PhotoRec carved candidates whose bytes could not be "
+                "compared with the fill, although every block of the final pass matched on read-back. "
+                "Review the candidates before relying on this wipe."
             )
-        self._verification_callout.setVisible(not_performed or incomplete or triage)
+        self._verification_callout.setVisible(readback_failed or not_performed or incomplete or triage)
         if result.erase.ok and result.recovery_check is not None:
             if not_performed:
                 msg_text += "\n\nIndependent recovery verification: COULD NOT BE PERFORMED (no recovery engine completed)."
@@ -309,11 +317,16 @@ class DriveEraserView(QWidget):
                 msg_text += f"\n\nIndependent recovery verification: INCOMPLETE ({incomplete_detail})."
             elif triage:
                 msg_text += (
-                    "\n\nIndependent recovery check: TRIAGE (PhotoRec-only candidates after a full exact read-back; "
-                    "likely chance signature matches, review them)."
+                    "\n\nIndependent recovery check: TRIAGE (PhotoRec-only candidates that could not be compared "
+                    "with the fill, after a full exact read-back; review them)."
                 )
             elif not result.recovery_check.file_candidates:
                 msg_text += "\n\nIndependent recovery check: 0 files recoverable."
+            if result.recovery_check.set_aside:
+                msg_text += (
+                    f"\n{len(result.recovery_check.set_aside)} PhotoRec hit(s) set aside: their bytes are "
+                    "the wipe's own fill (listed in the report)."
+                )
 
         if not self._quitting:
             if result.erase.ok:
@@ -330,8 +343,13 @@ class DriveEraserView(QWidget):
             else:
                 QMessageBox.critical(self, "Erase failed", f"{result.erase.error}\nReport saved to {base}.pdf")
 
-            if result.recovery_check is not None and result.recovery_candidates_found > 0 and not triage:
-                QMessageBox.warning(self, "Recovery check warning", f"Independent recovery check found {result.recovery_candidates_found} recoverable file(s) after the wipe. See the report for details.")
+            found = (
+                0
+                if result.recovery_check is None
+                else result.recovery_candidates_found - len(result.recovery_check.set_aside)
+            )
+            if found > 0 and not triage:
+                QMessageBox.warning(self, "Recovery check warning", f"Independent recovery check found {found} recoverable file(s) after the wipe. See the report for details.")
 
     def _on_failure(self, error: str) -> None:
         self._progress.finish(f"Error: {error}")

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
@@ -823,3 +824,79 @@ def test_photorec_hit_after_real_full_readback_is_logged_as_triage(tmp_path: Pat
         assert pev.payload["full_readback_confirmed"] is True
     finally:
         ledger.close()
+
+
+# --- A failed erase or read-back never ends in "clean" ---
+
+@pytest.mark.parametrize(
+    "erase_kwargs, engines, crashed, unavailable, expected",
+    [
+        ({"ok": False}, [], [], [], "readback_failed"),                       # would have been clean
+        ({"ok": False}, [], ["photorec"], [], "readback_failed"),             # would have been incomplete
+        ({"ok": False}, [], [], ["pytsk3", "photorec", "png_gap_carver"], "readback_failed"),  # none ran
+        ({"ok": False}, ["pytsk3"], [], [], "data_found"),                    # a found file still wins
+        ({"ok": False, "cancelled": True}, [], [], [], "clean"),              # cancel: handled upstream
+    ],
+)
+def test_failed_readback_never_reads_clean(tmp_path, erase_kwargs, engines, crashed, unavailable, expected) -> None:
+    from app.core.erasure.post_erase_verification import resolve_post_erase_verdict
+
+    kwargs = dict(erase_kwargs)
+    cancelled = kwargs.pop("cancelled", False)
+    erase = _erase_with_last_pass(**kwargs)
+    erase.cancelled = cancelled
+    assert resolve_post_erase_verdict(_summary_with_hits(tmp_path, engines, crashed, unavailable), erase) == expected
+
+
+def test_report_says_readback_failed_and_keeps_crash_detail(tmp_path: Path) -> None:
+    from app.core.reporting.report_builder import build_drive_erase_report
+
+    image_path = tmp_path / "r.img"
+    image_path.write_bytes(b"\x00" * 4096)
+    report = build_drive_erase_report(
+        _erase_with_last_pass(ok=False),
+        disk_image_info(str(image_path)),
+        _summary_with_hits(tmp_path, [], crashed=["photorec"]),
+    )
+    assert report.summary["post_erase_verification"]["verdict"] == "readback_failed"
+    assert "read-back FAILED" in report.notice and "photorec" in report.notice
+
+
+# Behaves like Apple's dd on an unreadable block: with conv=noerror it writes zeros and exits 0.
+_DD_WITH_READ_ERROR = """#!/bin/sh
+for a in "$@"; do case "$a" in of=*) out="${a#of=}";; *noerror*) hide=1;; esac; done
+head -c 1048576 /dev/zero > "$out"
+[ -n "$hide" ] && exit 0
+echo "dd: Input/output error" >&2; exit 1
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX shell stub")
+@pytest.mark.parametrize("with_progress", [True, False])
+def test_read_error_while_imaging_is_never_clean(tmp_path: Path, monkeypatch, with_progress: bool) -> None:
+    dd = tmp_path / "bin" / "dd"
+    dd.parent.mkdir()
+    dd.write_text(_DD_WITH_READ_ERROR)
+    dd.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{dd.parent}{os.pathsep}{os.environ['PATH']}")
+    target = tmp_path / "disk.img"
+    target.write_bytes(b"\xaa" * (1024 * 1024))
+    ledger = AuditLedger(tmp_path / "audit.sqlite3", hmac_key=b"test-key")
+
+    result = run_verified_drive_erase(
+        disk_image_info(str(target)),
+        get_backend(),
+        "single_pass_zero",
+        ledger,
+        simulation_mode=False,
+        user_confirmed=True,
+        image_before_scan=True,
+        image_dir=tmp_path / "imaged",
+        progress_cb=(lambda *_: None) if with_progress else None,
+    )
+
+    assert result.erase.ok
+    assert result.verdict == "not_performed"
+    assert list((tmp_path / "imaged").iterdir()) == []
+    entry = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][-1]
+    assert "Input/output error" in entry.payload["imaging_skipped_reason"]

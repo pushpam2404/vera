@@ -7,8 +7,11 @@ keystream comparison, and recovery-engine scan) can be compared side-by-side.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
+import random
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -202,6 +205,47 @@ def make_encrypted_residue_image(
         dirty_blocks=total_blocks,
         planted_sha256=None,
         planted_type="ciphertext",
+    )
+
+
+def make_compressed_survivor_image(
+    image_path: str,
+    surviving_fraction: float = 0.01,
+    *,
+    size_bytes: int = DEFAULT_IMAGE_SIZE,
+    block_size: int = DEFAULT_BLOCK_SIZE,
+    wipe_seed: bytes = DEFAULT_WIPE_SEED,
+) -> NegativeControlFixture:
+    """Partial wipe whose leftover is the middle of a zlib stream: high entropy, no file header."""
+    total_blocks = size_bytes // block_size
+    dirty = max(1, round(total_blocks * surviving_fraction))
+    wiped_bytes = (total_blocks - dirty) * block_size
+    needed = size_bytes - wiped_bytes
+    header = 64 * 1024  # skipped, so no carver sees the start of the stream
+    rng = random.Random(1)
+    squeeze = zlib.compressobj(6)
+    stream = bytearray()
+    while len(stream) < header + needed:
+        stream += squeeze.compress(base64.b64encode(rng.randbytes(1024 * 1024)))
+    survivor = bytes(stream[header : header + needed])
+
+    out = Path(image_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "wb") as f:
+        algo = _write_keystream_range(f, wipe_seed, 0, wiped_bytes, algorithm=None)
+        f.write(survivor)
+    return NegativeControlFixture(
+        name="compressed_survivor",
+        description=f"Last {dirty} blocks hold mid-stream zlib data; the rest is wiped.",
+        image_path=str(out),
+        size_bytes=size_bytes,
+        block_size=block_size,
+        wipe_seed=wipe_seed,
+        keystream_algorithm=algo,
+        surviving_fraction=dirty / total_blocks,
+        dirty_blocks=dirty,
+        planted_sha256=hashlib.sha256(survivor).hexdigest(),
+        planted_type="zlib",
     )
 
 

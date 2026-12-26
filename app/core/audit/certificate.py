@@ -220,6 +220,15 @@ class CertificateGenerator:
                 "engine completed successfully); zero candidates is not evidence of erasure."
             )
 
+        if any(
+            e.action == ACTION_POST_ERASE_VERIFICATION and e.payload.get("verdict") == "readback_failed"
+            for e in device_entries
+        ):
+            limitations.append(
+                "The erase or its read-back failed; the recovery scan found no files, "
+                "but that does not show the drive was wiped."
+            )
+
         incomplete_entries = [
             e
             for e in device_entries
@@ -276,8 +285,20 @@ class CertificateGenerator:
         ):
             limitations.append(
                 "Post-erase check needs triage: PhotoRec carved candidates although the final pass "
-                "was read back on every block and matched the wipe pattern; PhotoRec matches "
-                "signatures by chance in random fill, so the candidates need manual review."
+                "was read back on every block and matched the wipe pattern, and their bytes could not "
+                "be compared with it; PhotoRec matches signatures by chance in random fill, so the "
+                "candidates need manual review."
+            )
+
+        set_aside = sum(
+            e.payload.get("set_aside_as_wipe_fill", 0)
+            for e in device_entries
+            if e.action == ACTION_POST_ERASE_VERIFICATION
+        )
+        if set_aside:
+            limitations.append(
+                f"{set_aside} PhotoRec hit(s) were set aside because their bytes equal the wipe's own "
+                "fill; the ledger lists each with its byte runs."
             )
 
         if not self._signer.available:

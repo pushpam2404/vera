@@ -73,7 +73,16 @@ class ScanSummary:
 
     @property
     def file_candidates(self) -> list[RecoveredFileCandidate]:
-        return [c for c in self.candidates if c.source_engine not in self._NON_VERDICT_ENGINES]
+        return [
+            c
+            for c in self.candidates
+            if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check != "match"
+        ]
+
+    @property
+    def set_aside(self) -> list[RecoveredFileCandidate]:
+        """Hits that are the wipe's own fill: still listed, never counted as found files."""
+        return [c for c in self.candidates if c.fill_check == "match"]
 
     @property
     def engines_crashed(self) -> list[str]:

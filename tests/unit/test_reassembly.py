@@ -318,32 +318,26 @@ def test_validate_png_bytes_rejects_corrupt_crc_and_trailing_bytes() -> None:
     assert not validate_png_bytes(bytes(bad))
 
 
-def test_photorec_engine_keeps_gap_carving_disabled(monkeypatch, tmp_path: Path) -> None:
+def test_photorec_engine_keeps_photorecs_own_fragmented_file(tmp_path: Path) -> None:
+    """byte_runs are sector-rounded, so rebuilding from them would pad a correct file."""
     recup = tmp_path / "recup_dir.1"
     recup.mkdir()
-    recovered = recup / "f0000001.png"
-    recovered.write_bytes(b"placeholder")
+    recovered = recup / "f0000001.zip"
+    recovered.write_bytes(b"x" * 3000)
     src = tmp_path / "disk.img"
     src.write_bytes(b"\x00" * 8192)
     report = recup / "report.xml"
     report.write_text(
         "<dfxml><fileobject>"
-        "<filename>f0000001.png</filename>"
-        "<filesize>4096</filesize>"
+        "<filename>f0000001.zip</filename>"
+        "<filesize>3000</filesize>"
         "<byte_runs>"
         "<byte_run offset='0' img_offset='0' len='2048'/>"
-        "<byte_run offset='2048' img_offset='4096' len='2048'/>"
+        "<byte_run offset='2048' img_offset='4096' len='1024'/>"
         "</byte_runs>"
         "</fileobject></dfxml>"
     )
 
-    seen_flags: list[bool] = []
-
-    def spy_reassemble(source_path, byte_runs, output_path, attempt_gap_carving=False, file_sig=None):
-        seen_flags.append(attempt_gap_carving)
-        return 4096
-
-    monkeypatch.setattr(pe_mod, "reassemble", spy_reassemble)
     cands = pe_mod.PhotoRecEngine()._parse_report(report, str(src))
-    assert len(cands) == 1
-    assert seen_flags == [False]
+    assert len(cands) == 1 and cands[0].is_fragmented
+    assert recovered.read_bytes() == b"x" * 3000
