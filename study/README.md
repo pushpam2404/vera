@@ -1,0 +1,28 @@
+# Raw results
+
+Results and logs of the recorded runs, with the scripts that made them. Not in the
+repository: disk images, carved files, SQLite ledgers, and the DFRWS and NIST images,
+which have their own download pages. Run scripts from the repository root, for example
+`PYTHONPATH=. .venv/bin/python study/interior_control/run.py`. Some read local files
+that are not published.
+
+| Folder or file | What it holds |
+|---|---|
+| `h-notes.txt`, `run-01.*`, `run-02.*`, `h4/` | USB stick runs H1-H5. `run-01` was the first H5 attempt and is invalid: its files were deleted before macOS had written them to the stick |
+| `hw_rerun/` | USB stick run H6 |
+| `f7_replay/`, `f7_wipe4g/`, `f7_image_t1/`, `f7_image_t600/` | Forced PhotoRec timeout |
+| `readback_failed/` | Failed read-back injected on an unwiped image |
+| `final_controls/` | Fourteen controls through the whole tool, 4 MiB chunks |
+| `ends_fix/`, `indep_seeds/`, `interior_control/`, `rev1_baseline/` | Sampling sweeps |
+| `compressed_leftover/` | Control with a compressed leftover |
+| `false_hit_size/`, `swf_cause/` | PhotoRec on 1 and 4 GiB random images |
+| `recheck_replay/` | Byte comparison replayed on the 11 false hits (earlier rule, see below) |
+| `bulk_random_hits/`, `bulk_pii_control/` | `bulk_extractor` on random fill and on planted text |
+| `corpus_eval/`, `corpus_eval_fix/`, `photorec_bruteforce/` | DFRWS 2006 and NIST CFReDS L0-L5 |
+| `png_gap_recall/` | Two-fragment PNG carver |
+| `nwipe_controls/` | nwipe 0.43.2 in a virtual machine, with injected faults |
+| `dc3dd_baseline/`, `timing_repeats/` | Timing |
+
+`recheck_replay/` was made before the comparison learned to ignore bytes past the end
+of the image, so running its script today gives other counts. The re-test of the new
+rule is not finished and is not published.

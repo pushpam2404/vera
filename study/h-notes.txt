@@ -1,0 +1,24 @@
+H3 start (user-reported): 2026-12-04 21:30 IST
+H1 GUI (screenshot 22:06): disk1 0.52 GB Internal "Blocked: internal, non-removable devic..."; disk2 5.37 GB same; disk3 494.38 GB "Blocked: device is (or backs) the syste..."; disk4 USB DISK 2.0 7.75 GB Removable "Safe to erase". Firmware sanitize (purge) button disabled. RAJ did not re-mount during H2 (user).
+H2: Single Pass Zero, ~20:15-20:46 (user est.), PASS, prepare_actions [diskutil unmountDisk disk4], constant 0/58 blocks. Post-erase scan 20:46-21:14: pytsk3 ran 0, photorec crashed (600 s timeout), png_gap 0, bulk_extractor 1 (its own report file) -> verdict "clean" despite photorec crash (BUG).
+H3: random-fill write finished by 22:06 (~33-36 min); full-verify read shows no progress lines in GUI.
+H3 result: entry 4 at 22:07:50, PASS, exact/aes-ctr, 1848/1848 blocks (full), 0 failures, seed 055fb66439576581ffdd63699dd937d25c541580e80197fdd39a9c3503812377. Start 21:30 -> 37.8 min write+verify.
+H3 post-erase scan 22:07-22:35: pytsk3 0, photorec crashed (600 s timeout again), png_gap 0, bulk_extractor 5 PII artifacts on random fill (excluded) -> verdict clean (same bug).
+H4 (22:40): post-replug full raw read /dev/rdisk4 vs H3 seed: 7751073792/7751073792 bytes match, 0 mismatches, 390 s, 18.94 MiB/s. compare-buffered 256 MiB disk4 vs rdisk4: identical.
+H5 run-01 (22:47-23:46, single_pass_random, full verify, hermetic): erase ledger entry 2 at 23:33:26; replug detected (waited 287.7 s), same /dev/disk4.
+ before (before.img sha 60f396e6...): pytsk3 ran 21 cands, photorec ran 21, png_gap 0, bulk_extractor 9 -> data_found. GT exact-sha256: 7/20 recovered, all by PhotoRec, all KEPT files (jpg x3: 001,009,017; png x2: 004,012; pdf x2: 006,014). TXT kept 0/3. Deleted 0/10 by any engine.
+ pytsk3 listed all 10 deleted names (+ AppleDouble ._ files) but each extracted file is 4096 B, mostly zeros.
+ Byte search of before.img: deleted files' mid-file bytes absent entirely -> their content was NOT on the media at imaging time (kept files' bytes present at ~16.4-17.2 MB). Deleted-file arm of positive control inconclusive.
+ after (sha 8852e67a...): all 4 engines ran, 0/20 GT recovered, bulk_extractor 5 PII artifacts on random fill, verdict clean.
+ chain_verification ok, 4 entries, completeness_verified false (hermetic: no signed checkpoint).
+Repro 23:50: format + .metadata_never_index + cp + sync + diskutil unmount/mount (flush) + delete same 10 + unmountDisk: deleted files' bytes present in first 48 MiB (9/10 full contiguous, gt_000 mid only). => run-01 cause: delete before data flush (sync alone insufficient on macOS msdosfs); prep issue, not VERA. Stick now in fixed-prep state for run-02.
+Verdict rule (scan_service.py:69-81): clean if ANY non-bulk_extractor engine ran and no file candidates. So pytsk3 + png_gap_carver running is enough for 'clean' while PhotoRec crashed. By design, but verdict field doesn't flag partial coverage; CLAUDE.md 'PhotoRec decides erase_verdict' is inaccurate.
+H5 run-02 (23:52-00:5x, 2026-12-04/05; fixed prep: format FAT32 MBR, .metadata_never_index, cp 20 GT files, sync, diskutil unmount + mount (forces flush), delete same 10 as run-01, unmountDisk; single_pass_random, full verify, hermetic):
+ before.img sha 26bad11b..., before scan verdict data_found, 70 candidates: pytsk3 21, photorec 40, png_gap 0, bulk_extractor 9.
+ Ground truth exact-sha256 before: pytsk3 9/10 deleted (all but gt_000.png; incl. both deleted TXT), 0 kept (it extracts deleted entries only). PhotoRec 14/20 = 7/10 deleted + 7/10 kept, 0/5 TXT (deleted or kept), missed gt_000.png. png_gap 0, bulk_extractor 0. Union: 16/20 (deleted 9/10, kept 7/10; kept TXT 003/011/019 not extracted by any engine).
+ gt_000.png first cluster was also missing in the repro -> likely overwritten after delete (cause not determined).
+ erase: ledger entry 2 at 00:39:42, PASS, prepare_actions [diskutil unmountDisk disk4], exact/aes-ctr, 1848/1848 blocks, 0 failures, seed 86f4a69a.... Erase+verify 00:02:04 -> 00:39:42 = 37.6 min.
+ replug waited 244.2 s, came back as /dev/disk4. after.img sha 8689cd5a...
+ after scan: all 4 engines ran; pytsk3 0, photorec 0, png_gap 0, bulk_extractor 5 PII artifacts on random fill (excluded from verdict) -> verdict clean; 0/20 GT by every engine.
+ chain_verification ok, 4 entries (hermetic, no signed checkpoint -> completeness_verified false).
+Throughputs measured: USB 2.0 stick raw read ~18.9 MiB/s (readback_check full 7.75 GB in 390 s); erase single pass zero ~31 min (user-observed start), random+full verify ~37.6-37.8 min for 7.75 GB; dd image ~19 MB/s.

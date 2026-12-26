@@ -1,0 +1,1954 @@
+{
+  "environment": {
+    "date": "2026-12-25T19:57:45+05:30",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "python_version": "3.12.16",
+    "block_size_bytes": 4096,
+    "default_chunk_size_bytes": 4194304,
+    "rng_seed_single_run": 0,
+    "monte_carlo_trials": 200,
+    "sizes_bytes": [
+      2147483648
+    ],
+    "warmup": 0,
+    "repeats": 1,
+    "total_wall_time_s": 706.3604
+  },
+  "all_repeats_consistent": true,
+  "sizes": [
+    {
+      "size_bytes": 2147483648,
+      "size_label": "2 GiB",
+      "sampling_policy": "capacity_aware",
+      "total_blocks": 524288,
+      "warmup": 0,
+      "repeats": 1,
+      "all_repeats_consistent": true,
+      "default_chunk_sampling": {
+        "block_size_bytes": 4194304,
+        "total_blocks": 512,
+        "samples_checked": 57,
+        "sampled_fraction": 0.111328125,
+        "time_ms": 103.9,
+        "throughput_mb_s": 2301.06,
+        "coverage_upper_bound": 0.048828125
+      },
+      "policy_comparison": {
+        "legacy_capped": {
+          "sampling_policy": "legacy_capped",
+          "samples_checked": 512,
+          "total_blocks": 524288,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.0058307647705078125,
+          "time_ms": 42.41,
+          "throughput_mb_s": 49.46
+        },
+        "capacity_aware": {
+          "sampling_policy": "capacity_aware",
+          "samples_checked": 2624,
+          "total_blocks": 524288,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.0011386871337890625,
+          "time_ms": 229.2,
+          "throughput_mb_s": 46.89
+        },
+        "proportional": {
+          "sampling_policy": "proportional",
+          "samples_checked": 5245,
+          "total_blocks": 524288,
+          "sampled_fraction": 0.010004043579101562,
+          "coverage_upper_bound": 0.0005664825439453125,
+          "time_ms": 458.6,
+          "throughput_mb_s": 46.85
+        },
+        "full_no_entropy": {
+          "samples_checked": 524288,
+          "time_ms": 3349.38,
+          "throughput_mb_s": 641.16
+        },
+        "full_with_entropy": {
+          "samples_checked": 524288,
+          "time_ms": 3000.38,
+          "throughput_mb_s": 715.74
+        }
+      },
+      "throughput_summary": {
+        "method1_sampled_entropy": {
+          "label": "M1 Sampled Entropy (4 KiB)",
+          "time_ms_mean": 208.84,
+          "time_ms_min": 167.05,
+          "time_ms_max": 283.91,
+          "time_s_mean": 0.208839,
+          "time_s_stdev": 0.040218,
+          "time_s_min": 0.167048,
+          "time_s_max": 0.283906,
+          "time_s_median": 0.206377,
+          "throughput_mb_s_mean": 53.13,
+          "throughput_mib_s_mean": 50.67,
+          "samples_checked": 2624,
+          "sampled_fraction": 0.0050048828125
+        },
+        "method2_exact_sampled": {
+          "label": "M2 Exact Sampled (4 KiB)",
+          "time_ms_mean": 23.9,
+          "time_ms_min": 14.42,
+          "time_ms_max": 35.78,
+          "time_s_mean": 0.023895,
+          "time_s_stdev": 0.009212,
+          "time_s_min": 0.014417,
+          "time_s_max": 0.035783,
+          "time_s_median": 0.020021,
+          "throughput_mb_s_mean": 515.45,
+          "throughput_mib_s_mean": 491.57,
+          "samples_checked": 2624,
+          "sampled_fraction": 0.0050048828125
+        },
+        "method2_exact_full": {
+          "label": "M2 Exact Full (100%)",
+          "time_ms_mean": 3284.38,
+          "time_ms_min": 2542.58,
+          "time_ms_max": 6208.7,
+          "time_s_mean": 3.284382,
+          "time_s_stdev": 1.056734,
+          "time_s_min": 2.542585,
+          "time_s_max": 6.208698,
+          "time_s_median": 3.144117,
+          "throughput_mb_s_mean": 696.24,
+          "throughput_mib_s_mean": 663.99,
+          "samples_checked": 524288,
+          "sampled_fraction": 1.0
+        },
+        "method3_recovery_scan": {
+          "label": "M3 Recovery Scan",
+          "time_ms_mean": 26498.28,
+          "time_ms_min": 3590.51,
+          "time_ms_max": 35467.8,
+          "time_s_mean": 26.498285,
+          "time_s_stdev": 11.489211,
+          "time_s_min": 3.590511,
+          "time_s_max": 35.467796,
+          "time_s_median": 32.117514,
+          "throughput_mb_s_mean": 141.12,
+          "throughput_mib_s_mean": 134.59
+        }
+      },
+      "results": [
+        {
+          "case": "positive_control_fat16_plaintext",
+          "description": "Unwiped FAT16 volume with deleted plain-text file (pytsk3 only).",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 524288,
+          "surviving_fraction": 1.0,
+          "planted_type": "fat16_deleted_txt",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 244.09,
+            "times_s": [
+              0.244091
+            ],
+            "mean_s": 0.244091,
+            "stdev_s": 0.0,
+            "min_s": 0.244091,
+            "max_s": 0.244091,
+            "median_s": 0.244091,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 44.03,
+            "throughput_mib_s": 41.99,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2624,
+            "coverage_upper_bound": 1.0
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 35.15,
+            "times_s": [
+              0.035154
+            ],
+            "mean_s": 0.035154,
+            "stdev_s": 0.0,
+            "min_s": 0.035154,
+            "max_s": 0.035154,
+            "median_s": 0.035154,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 305.73,
+            "throughput_mib_s": 291.57,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2624,
+            "coverage_upper_bound": 1.0
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 3291.83,
+            "times_s": [
+              3.291826
+            ],
+            "mean_s": 3.291826,
+            "stdev_s": 0.0,
+            "min_s": 3.291826,
+            "max_s": 3.291826,
+            "median_s": 3.291826,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 652.37,
+            "throughput_mib_s": 622.15,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 524288,
+            "coverage_upper_bound": 1.0
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 3590.51,
+            "times_s": [
+              3.590511
+            ],
+            "mean_s": 3.590511,
+            "stdev_s": 0.0,
+            "min_s": 3.590511,
+            "max_s": 3.590511,
+            "median_s": 3.590511,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 598.1,
+            "throughput_mib_s": 570.39,
+            "total_candidates": 2,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "positive_control_unwiped",
+          "description": "Unwiped FAT16 volume with a deleted PDF file (positive control).",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 524288,
+          "surviving_fraction": 1.0,
+          "planted_type": "fat16_deleted_pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 234.01,
+            "times_s": [
+              0.234008
+            ],
+            "mean_s": 0.234008,
+            "stdev_s": 0.0,
+            "min_s": 0.234008,
+            "max_s": 0.234008,
+            "median_s": 0.234008,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 45.93,
+            "throughput_mib_s": 43.8,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2624,
+            "coverage_upper_bound": 1.0
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 35.78,
+            "times_s": [
+              0.035783
+            ],
+            "mean_s": 0.035783,
+            "stdev_s": 0.0,
+            "min_s": 0.035783,
+            "max_s": 0.035783,
+            "median_s": 0.035783,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 300.36,
+            "throughput_mib_s": 286.45,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2624,
+            "coverage_upper_bound": 1.0
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 6208.7,
+            "times_s": [
+              6.208698
+            ],
+            "mean_s": 6.208698,
+            "stdev_s": 0.0,
+            "min_s": 6.208698,
+            "max_s": 6.208698,
+            "median_s": 6.208698,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 345.88,
+            "throughput_mib_s": 329.86,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 524288,
+            "coverage_upper_bound": 1.0
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 6878.75,
+            "times_s": [
+              6.878755
+            ],
+            "mean_s": 6.878755,
+            "stdev_s": 0.0,
+            "min_s": 6.878755,
+            "max_s": 6.878755,
+            "median_s": 6.878755,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 312.19,
+            "throughput_mib_s": 297.73,
+            "total_candidates": 3,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "clean_control_wiped",
+          "description": "100% overwritten with the recorded wipe keystream (clean control).",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 0,
+          "surviving_fraction": 0.0,
+          "planted_type": null,
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "CLEAN",
+            "time_ms": 283.91,
+            "times_s": [
+              0.283906
+            ],
+            "mean_s": 0.283906,
+            "stdev_s": 0.0,
+            "min_s": 0.283906,
+            "max_s": 0.283906,
+            "median_s": 0.283906,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 37.86,
+            "throughput_mib_s": 36.1,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 0,
+            "coverage_upper_bound": 0.0011386871337890625
+          },
+          "method2_exact_sampled": {
+            "verdict": "CLEAN",
+            "time_ms": 34.58,
+            "times_s": [
+              0.03458
+            ],
+            "mean_s": 0.03458,
+            "stdev_s": 0.0,
+            "min_s": 0.03458,
+            "max_s": 0.03458,
+            "median_s": 0.03458,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 310.81,
+            "throughput_mib_s": 296.41,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 0,
+            "coverage_upper_bound": 0.0011386871337890625
+          },
+          "method2_exact_full": {
+            "verdict": "CLEAN",
+            "time_ms": 3839.67,
+            "times_s": [
+              3.839668
+            ],
+            "mean_s": 3.839668,
+            "stdev_s": 0.0,
+            "min_s": 3.839668,
+            "max_s": 3.839668,
+            "median_s": 3.839668,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 559.29,
+            "throughput_mib_s": 533.38,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 0,
+            "coverage_upper_bound": 0.0
+          },
+          "method3_recovery_scan": {
+            "verdict": "CLEAN",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "CLEAN",
+            "time_ms": 32127.31,
+            "times_s": [
+              32.127312
+            ],
+            "mean_s": 32.127312,
+            "stdev_s": 0.0,
+            "min_s": 32.127312,
+            "max_s": 32.127312,
+            "median_s": 32.127312,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 66.84,
+            "throughput_mib_s": 63.75,
+            "total_candidates": 0,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": false
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "encrypted_residue",
+          "description": "Unwiped foreign AES-CTR ciphertext (entropy ~8.0, never wiped).",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 524288,
+          "surviving_fraction": 1.0,
+          "planted_type": "ciphertext",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "CLEAN",
+            "time_ms": 207.78,
+            "times_s": [
+              0.207783
+            ],
+            "mean_s": 0.207783,
+            "stdev_s": 0.0,
+            "min_s": 0.207783,
+            "max_s": 0.207783,
+            "median_s": 0.207783,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 51.73,
+            "throughput_mib_s": 49.33,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 0,
+            "coverage_upper_bound": 0.0011386871337890625
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 28.97,
+            "times_s": [
+              0.028969
+            ],
+            "mean_s": 0.028969,
+            "stdev_s": 0.0,
+            "min_s": 0.028969,
+            "max_s": 0.028969,
+            "median_s": 0.028969,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 371.02,
+            "throughput_mib_s": 353.83,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2624,
+            "coverage_upper_bound": 1.0
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 3144.12,
+            "times_s": [
+              3.144117
+            ],
+            "mean_s": 3.144117,
+            "stdev_s": 0.0,
+            "min_s": 3.144117,
+            "max_s": 3.144117,
+            "median_s": 3.144117,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 683.02,
+            "throughput_mib_s": 651.38,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 524288,
+            "coverage_upper_bound": 1.0
+          },
+          "method3_recovery_scan": {
+            "verdict": "CLEAN",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 35467.8,
+            "times_s": [
+              35.467796
+            ],
+            "mean_s": 35.467796,
+            "stdev_s": 0.0,
+            "min_s": 35.467796,
+            "max_s": 35.467796,
+            "median_s": 35.467796,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 60.55,
+            "throughput_mib_s": 57.74,
+            "total_candidates": 5,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 5,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": false
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": true,
+            "m1_clean_m2_full_dirty": true,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "partial_wipe_50pct",
+          "description": "First 50.00% wiped with keystream; last 50.00% (262144 blocks) holds planted PDF.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 262144,
+          "surviving_fraction": 0.5,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 254.8,
+            "times_s": [
+              0.2548
+            ],
+            "mean_s": 0.2548,
+            "stdev_s": 0.0,
+            "min_s": 0.2548,
+            "max_s": 0.2548,
+            "median_s": 0.2548,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 42.18,
+            "throughput_mib_s": 40.23,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 1304,
+            "coverage_upper_bound": 0.5135364532470703
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 31.59,
+            "times_s": [
+              0.031586
+            ],
+            "mean_s": 0.031586,
+            "stdev_s": 0.0,
+            "min_s": 0.031586,
+            "max_s": 0.031586,
+            "median_s": 0.031586,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 340.27,
+            "throughput_mib_s": 324.51,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 1304,
+            "coverage_upper_bound": 0.5135364532470703
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 3348.62,
+            "times_s": [
+              3.348616
+            ],
+            "mean_s": 3.348616,
+            "stdev_s": 0.0,
+            "min_s": 3.348616,
+            "max_s": 3.348616,
+            "median_s": 3.348616,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 641.3,
+            "throughput_mib_s": 611.6,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 262144,
+            "coverage_upper_bound": 0.5
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 18202.03,
+            "times_s": [
+              18.202034
+            ],
+            "mean_s": 18.202034,
+            "stdev_s": 0.0,
+            "min_s": 18.202034,
+            "max_s": 18.202034,
+            "median_s": 18.202034,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 117.98,
+            "throughput_mib_s": 112.51,
+            "total_candidates": 2,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "partial_wipe_10pct",
+          "description": "First 90.00% wiped with keystream; last 10.00% (52429 blocks) holds planted PDF.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 52429,
+          "surviving_fraction": 0.10000038146972656,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 206.38,
+            "times_s": [
+              0.206377
+            ],
+            "mean_s": 0.206377,
+            "stdev_s": 0.0,
+            "min_s": 0.206377,
+            "max_s": 0.206377,
+            "median_s": 0.206377,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 52.08,
+            "throughput_mib_s": 49.67,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 251,
+            "coverage_upper_bound": 0.105682373046875
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 20.02,
+            "times_s": [
+              0.020021
+            ],
+            "mean_s": 0.020021,
+            "stdev_s": 0.0,
+            "min_s": 0.020021,
+            "max_s": 0.020021,
+            "median_s": 0.020021,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 536.82,
+            "throughput_mib_s": 511.95,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 251,
+            "coverage_upper_bound": 0.105682373046875
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 3241.59,
+            "times_s": [
+              3.241594
+            ],
+            "mean_s": 3.241594,
+            "stdev_s": 0.0,
+            "min_s": 3.241594,
+            "max_s": 3.241594,
+            "median_s": 3.241594,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 662.48,
+            "throughput_mib_s": 631.79,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 52429,
+            "coverage_upper_bound": 0.10000038146972656
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 33801.84,
+            "times_s": [
+              33.801835
+            ],
+            "mean_s": 33.801835,
+            "stdev_s": 0.0,
+            "min_s": 33.801835,
+            "max_s": 33.801835,
+            "median_s": 33.801835,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 63.53,
+            "throughput_mib_s": 60.59,
+            "total_candidates": 2,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "partial_wipe_1pct",
+          "description": "First 99.00% wiped with keystream; last 1.00% (5243 blocks) holds planted PDF.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 5243,
+          "surviving_fraction": 0.010000228881835938,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 173.65,
+            "times_s": [
+              0.173647
+            ],
+            "mean_s": 0.173647,
+            "stdev_s": 0.0,
+            "min_s": 0.173647,
+            "max_s": 0.173647,
+            "median_s": 0.173647,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 61.89,
+            "throughput_mib_s": 59.03,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 29,
+            "coverage_upper_bound": 0.015039443969726562
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 15.31,
+            "times_s": [
+              0.015306
+            ],
+            "mean_s": 0.015306,
+            "stdev_s": 0.0,
+            "min_s": 0.015306,
+            "max_s": 0.015306,
+            "median_s": 0.015306,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 702.18,
+            "throughput_mib_s": 669.65,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 29,
+            "coverage_upper_bound": 0.015039443969726562
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 2635.49,
+            "times_s": [
+              2.635487
+            ],
+            "mean_s": 2.635487,
+            "stdev_s": 0.0,
+            "min_s": 2.635487,
+            "max_s": 2.635487,
+            "median_s": 2.635487,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 814.83,
+            "throughput_mib_s": 777.09,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 5243,
+            "coverage_upper_bound": 0.010000228881835938
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 31716.3,
+            "times_s": [
+              31.716298
+            ],
+            "mean_s": 31.716298,
+            "stdev_s": 0.0,
+            "min_s": 31.716298,
+            "max_s": 31.716298,
+            "median_s": 31.716298,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 67.71,
+            "throughput_mib_s": 64.57,
+            "total_candidates": 1,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "partial_wipe_0_1pct",
+          "description": "First 99.90% wiped with keystream; last 0.10% (524 blocks) holds planted PDF.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 524,
+          "surviving_fraction": 0.00099945068359375,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 170.88,
+            "times_s": [
+              0.170877
+            ],
+            "mean_s": 0.170877,
+            "stdev_s": 0.0,
+            "min_s": 0.170877,
+            "max_s": 0.170877,
+            "median_s": 0.170877,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 62.9,
+            "throughput_mib_s": 59.98,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 3,
+            "coverage_upper_bound": 0.002948760986328125
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 15.69,
+            "times_s": [
+              0.015689
+            ],
+            "mean_s": 0.015689,
+            "stdev_s": 0.0,
+            "min_s": 0.015689,
+            "max_s": 0.015689,
+            "median_s": 0.015689,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 685.05,
+            "throughput_mib_s": 653.31,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 3,
+            "coverage_upper_bound": 0.002948760986328125
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 2643.96,
+            "times_s": [
+              2.643962
+            ],
+            "mean_s": 2.643962,
+            "stdev_s": 0.0,
+            "min_s": 2.643962,
+            "max_s": 2.643962,
+            "median_s": 2.643962,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 812.22,
+            "throughput_mib_s": 774.6,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 524,
+            "coverage_upper_bound": 0.00099945068359375
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 34360.94,
+            "times_s": [
+              34.360942
+            ],
+            "mean_s": 34.360942,
+            "stdev_s": 0.0,
+            "min_s": 34.360942,
+            "max_s": 34.360942,
+            "median_s": 34.360942,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 62.5,
+            "throughput_mib_s": 59.6,
+            "total_candidates": 1,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "partial_wipe_0_05pct",
+          "description": "First 99.95% wiped with keystream; last 0.05% (262 blocks) holds planted PDF.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 262,
+          "surviving_fraction": 0.000499725341796875,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 167.05,
+            "times_s": [
+              0.167048
+            ],
+            "mean_s": 0.167048,
+            "stdev_s": 0.0,
+            "min_s": 0.167048,
+            "max_s": 0.167048,
+            "median_s": 0.167048,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 64.34,
+            "throughput_mib_s": 61.36,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 3,
+            "coverage_upper_bound": 0.002948760986328125
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 15.35,
+            "times_s": [
+              0.015347
+            ],
+            "mean_s": 0.015347,
+            "stdev_s": 0.0,
+            "min_s": 0.015347,
+            "max_s": 0.015347,
+            "median_s": 0.015347,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 700.31,
+            "throughput_mib_s": 667.87,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 3,
+            "coverage_upper_bound": 0.002948760986328125
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 2561.92,
+            "times_s": [
+              2.561917
+            ],
+            "mean_s": 2.561917,
+            "stdev_s": 0.0,
+            "min_s": 2.561917,
+            "max_s": 2.561917,
+            "median_s": 2.561917,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 838.23,
+            "throughput_mib_s": 799.4,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 262,
+            "coverage_upper_bound": 0.000499725341796875
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 32117.51,
+            "times_s": [
+              32.117514
+            ],
+            "mean_s": 32.117514,
+            "stdev_s": 0.0,
+            "min_s": 32.117514,
+            "max_s": 32.117514,
+            "median_s": 32.117514,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 66.86,
+            "throughput_mib_s": 63.77,
+            "total_candidates": 1,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "tail_only_survivor",
+          "description": "All but last 2 blocks (8192 bytes) wiped; planted PDF sits at the tail.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 2,
+          "surviving_fraction": 3.814697265625e-06,
+          "planted_type": "pdf",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 169.14,
+            "times_s": [
+              0.169136
+            ],
+            "mean_s": 0.169136,
+            "stdev_s": 0.0,
+            "min_s": 0.169136,
+            "max_s": 0.169136,
+            "median_s": 0.169136,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 63.55,
+            "throughput_mib_s": 60.6,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 1,
+            "coverage_upper_bound": 0.001804351806640625
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 14.42,
+            "times_s": [
+              0.014417
+            ],
+            "mean_s": 0.014417,
+            "stdev_s": 0.0,
+            "min_s": 0.014417,
+            "max_s": 0.014417,
+            "median_s": 0.014417,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 745.51,
+            "throughput_mib_s": 710.98,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 1,
+            "coverage_upper_bound": 0.001804351806640625
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 2542.58,
+            "times_s": [
+              2.542585
+            ],
+            "mean_s": 2.542585,
+            "stdev_s": 0.0,
+            "min_s": 2.542585,
+            "max_s": 2.542585,
+            "median_s": 2.542585,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 844.61,
+            "throughput_mib_s": 805.48,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 2,
+            "coverage_upper_bound": 3.814697265625e-06
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 30353.12,
+            "times_s": [
+              30.353117
+            ],
+            "mean_s": 30.353117,
+            "stdev_s": 0.0,
+            "min_s": 30.353117,
+            "max_s": 30.353117,
+            "median_s": 30.353117,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 70.75,
+            "throughput_mib_s": 67.47,
+            "total_candidates": 1,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": true
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        },
+        {
+          "case": "metadata_only_survivor",
+          "description": "FAT16 data clusters wiped with keystream; boot/FAT/root directory metadata (377344 bytes, 93 blocks) left intact.",
+          "size_bytes": 2147483648,
+          "block_size": 4096,
+          "dirty_blocks": 93,
+          "surviving_fraction": 0.0001773834228515625,
+          "planted_type": "fat16_metadata_only",
+          "warmup": 0,
+          "repeats": 1,
+          "results_identical_across_repeats": true,
+          "method1_sampled_entropy": {
+            "verdict": "DIRTY",
+            "time_ms": 185.56,
+            "times_s": [
+              0.185561
+            ],
+            "mean_s": 0.185561,
+            "stdev_s": 0.0,
+            "min_s": 0.185561,
+            "max_s": 0.185561,
+            "median_s": 0.185561,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 57.92,
+            "throughput_mib_s": 55.24,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2,
+            "coverage_upper_bound": 0.0023937225341796875
+          },
+          "method2_exact_sampled": {
+            "verdict": "DIRTY",
+            "time_ms": 16.0,
+            "times_s": [
+              0.015997
+            ],
+            "mean_s": 0.015997,
+            "stdev_s": 0.0,
+            "min_s": 0.015997,
+            "max_s": 0.015997,
+            "median_s": 0.015997,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 10747904,
+            "throughput_mb_s": 671.87,
+            "throughput_mib_s": 640.75,
+            "samples_checked": 2624,
+            "sampled_fraction": 0.0050048828125,
+            "failures": 2,
+            "coverage_upper_bound": 0.0023937225341796875
+          },
+          "method2_exact_full": {
+            "verdict": "DIRTY",
+            "time_ms": 2669.73,
+            "times_s": [
+              2.669733
+            ],
+            "mean_s": 2.669733,
+            "stdev_s": 0.0,
+            "min_s": 2.669733,
+            "max_s": 2.669733,
+            "median_s": 2.669733,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_read": 2147483648,
+            "throughput_mb_s": 804.38,
+            "throughput_mib_s": 767.12,
+            "samples_checked": 524288,
+            "sampled_fraction": 1.0,
+            "failures": 93,
+            "coverage_upper_bound": 0.0001773834228515625
+          },
+          "method3_recovery_scan": {
+            "verdict": "DIRTY",
+            "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+            "verdict_including_bulk_extractor": "DIRTY",
+            "time_ms": 32865.02,
+            "times_s": [
+              32.865021
+            ],
+            "mean_s": 32.865021,
+            "stdev_s": 0.0,
+            "min_s": 32.865021,
+            "max_s": 32.865021,
+            "median_s": 32.865021,
+            "warmup": 0,
+            "repeats": 1,
+            "results_identical_across_repeats": true,
+            "repeat_discrepancies": [],
+            "bytes_scanned": 2147483648,
+            "throughput_mb_s": 65.34,
+            "throughput_mib_s": 62.32,
+            "total_candidates": 1,
+            "per_engine": {
+              "pytsk3": {
+                "status": "ran",
+                "candidates_found": 1,
+                "error": null
+              },
+              "photorec": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "png_gap_carver": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              },
+              "bulk_extractor": {
+                "status": "ran",
+                "candidates_found": 0,
+                "error": null
+              }
+            },
+            "planted_sha256_recovered": false
+          },
+          "disagreements": {
+            "m1_clean_m2_sampled_dirty": false,
+            "m1_clean_m2_full_dirty": false,
+            "m1_clean_m3_dirty": false,
+            "m2_sampled_clean_m3_dirty": false
+          }
+        }
+      ],
+      "encrypted_residue_quantification": {},
+      "detection_threshold_curve": [
+        {
+          "case": "partial_wipe_50pct",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.5158233642578125,
+          "dirty_blocks": 262144,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.5,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 1.0
+        },
+        {
+          "case": "partial_wipe_10pct",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.09771537780761719,
+          "dirty_blocks": 52429,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.10000038146972656,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 1.0
+        },
+        {
+          "case": "partial_wipe_1pct",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.011503219604492188,
+          "dirty_blocks": 5243,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.010000228881835938,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 0.999999999996707
+        },
+        {
+          "case": "partial_wipe_0_1pct",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.002948760986328125,
+          "dirty_blocks": 524,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.00099945068359375,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 0.9279546061398605
+        },
+        {
+          "case": "partial_wipe_0_05pct",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.002948760986328125,
+          "dirty_blocks": 262,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.000499725341796875,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 0.7314987814780867
+        },
+        {
+          "case": "tail_only_survivor",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.001804351806640625,
+          "dirty_blocks": 2,
+          "total_blocks": 524288,
+          "surviving_fraction": 3.814697265625e-06,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 0.009984726271330735
+        },
+        {
+          "case": "metadata_only_survivor",
+          "sampling_policy": "capacity_aware",
+          "trials": 200,
+          "sample_count": 2624,
+          "sampled_fraction": 0.0050048828125,
+          "coverage_upper_bound": 0.0023937225341796875,
+          "dirty_blocks": 93,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.0001773834228515625,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 0.3729091311638114
+        }
+      ],
+      "legacy_detection_threshold_curve": [
+        {
+          "case": "partial_wipe_50pct",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.5605316162109375,
+          "dirty_blocks": 262144,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.5,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 1.0
+        },
+        {
+          "case": "partial_wipe_10pct",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.12623023986816406,
+          "dirty_blocks": 52429,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.10000038146972656,
+          "m1_entropy_detected": 200,
+          "m1_entropy_detection_rate": 1.0,
+          "m2_exact_sampled_detected": 200,
+          "m2_exact_sampled_detection_rate": 1.0,
+          "analytical_detection_prob": 1.0
+        },
+        {
+          "case": "partial_wipe_1pct",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.017782211303710938,
+          "dirty_blocks": 5243,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.010000228881835938,
+          "m1_entropy_detected": 198,
+          "m1_entropy_detection_rate": 0.99,
+          "m2_exact_sampled_detected": 198,
+          "m2_exact_sampled_detection_rate": 0.99,
+          "analytical_detection_prob": 0.9941913805680457
+        },
+        {
+          "case": "partial_wipe_0_1pct",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.0058307647705078125,
+          "dirty_blocks": 524,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.00099945068359375,
+          "m1_entropy_detected": 90,
+          "m1_entropy_detection_rate": 0.45,
+          "m2_exact_sampled_detected": 90,
+          "m2_exact_sampled_detection_rate": 0.45,
+          "analytical_detection_prob": 0.4008386946453245
+        },
+        {
+          "case": "partial_wipe_0_05pct",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.0058307647705078125,
+          "dirty_blocks": 262,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.000499725341796875,
+          "m1_entropy_detected": 53,
+          "m1_entropy_detection_rate": 0.265,
+          "m2_exact_sampled_detected": 53,
+          "m2_exact_sampled_detection_rate": 0.265,
+          "analytical_detection_prob": 0.22589531058760592
+        },
+        {
+          "case": "tail_only_survivor",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.0058307647705078125,
+          "dirty_blocks": 2,
+          "total_blocks": 524288,
+          "surviving_fraction": 3.814697265625e-06,
+          "m1_entropy_detected": 1,
+          "m1_entropy_detection_rate": 0.005,
+          "m2_exact_sampled_detected": 1,
+          "m2_exact_sampled_detection_rate": 0.005,
+          "analytical_detection_prob": 0.0019521731865133063
+        },
+        {
+          "case": "metadata_only_survivor",
+          "sampling_policy": "legacy_capped",
+          "trials": 200,
+          "sample_count": 512,
+          "sampled_fraction": 0.0009765625,
+          "coverage_upper_bound": 0.0058307647705078125,
+          "dirty_blocks": 93,
+          "total_blocks": 524288,
+          "surviving_fraction": 0.0001773834228515625,
+          "m1_entropy_detected": 23,
+          "m1_entropy_detection_rate": 0.115,
+          "m2_exact_sampled_detected": 23,
+          "m2_exact_sampled_detection_rate": 0.115,
+          "analytical_detection_prob": 0.08686602201465154
+        }
+      ]
+    }
+  ],
+  "coverage_bounds": [
+    {
+      "policy": "legacy_capped (16 MiB @ 4 KiB)",
+      "total_blocks": 4096,
+      "sampled_blocks": 40,
+      "sampled_fraction": 0.009765625,
+      "upper_bound_fraction": 0.07177734375,
+      "upper_bound_pct": 7.178,
+      "upper_bound_blocks": 294,
+      "full_verification": false,
+      "statement": "0 of 40 sampled blocks (of 4096 addressable blocks) retained data; at 95% confidence at most 7.2% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "legacy_capped (512 MiB @ 4 KiB)",
+      "total_blocks": 131072,
+      "sampled_blocks": 512,
+      "sampled_fraction": 0.00390625,
+      "upper_bound_fraction": 0.00582122802734375,
+      "upper_bound_pct": 0.582,
+      "upper_bound_blocks": 763,
+      "full_verification": false,
+      "statement": "0 of 512 sampled blocks (of 131072 addressable blocks) retained data; at 95% confidence at most 0.6% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "legacy_capped (2 GiB @ 4 KiB)",
+      "total_blocks": 524288,
+      "sampled_blocks": 512,
+      "sampled_fraction": 0.0009765625,
+      "upper_bound_fraction": 0.0058307647705078125,
+      "upper_bound_pct": 0.583,
+      "upper_bound_blocks": 3057,
+      "full_verification": false,
+      "statement": "0 of 512 sampled blocks (of 524288 addressable blocks) retained data; at 95% confidence at most 0.6% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "legacy_capped (256 GiB @ 4 KiB)",
+      "total_blocks": 67108864,
+      "sampled_blocks": 512,
+      "sampled_fraction": 7.62939453125e-06,
+      "upper_bound_fraction": 0.005833923816680908,
+      "upper_bound_pct": 0.583,
+      "upper_bound_blocks": 391508,
+      "full_verification": false,
+      "statement": "0 of 512 sampled blocks (of 67108864 addressable blocks) retained data; at 95% confidence at most 0.6% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "legacy_capped (1 TB @ 4 KiB)",
+      "total_blocks": 244140625,
+      "sampled_blocks": 512,
+      "sampled_fraction": 2.097152e-06,
+      "upper_bound_fraction": 0.005833949184,
+      "upper_bound_pct": 0.583,
+      "upper_bound_blocks": 1424304,
+      "full_verification": false,
+      "statement": "0 of 512 sampled blocks (of 244140625 addressable blocks) retained data; at 95% confidence at most 0.6% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (16 MiB @ 4 KiB)",
+      "total_blocks": 4096,
+      "sampled_blocks": 58,
+      "sampled_fraction": 0.01416015625,
+      "upper_bound_fraction": 0.0498046875,
+      "upper_bound_pct": 4.98,
+      "upper_bound_blocks": 204,
+      "full_verification": false,
+      "statement": "0 of 58 sampled blocks (of 4096 addressable blocks) retained data; at 95% confidence at most 5.0% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (512 MiB @ 4 KiB)",
+      "total_blocks": 131072,
+      "sampled_blocks": 1311,
+      "sampled_fraction": 0.01000213623046875,
+      "upper_bound_fraction": 0.00226593017578125,
+      "upper_bound_pct": 0.227,
+      "upper_bound_blocks": 297,
+      "full_verification": false,
+      "statement": "0 of 1311 sampled blocks (of 131072 addressable blocks) retained data; at 95% confidence at most 0.2% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (2 GiB @ 4 KiB)",
+      "total_blocks": 524288,
+      "sampled_blocks": 2622,
+      "sampled_fraction": 0.005001068115234375,
+      "upper_bound_fraction": 0.0011386871337890625,
+      "upper_bound_pct": 0.114,
+      "upper_bound_blocks": 597,
+      "full_verification": false,
+      "statement": "0 of 2622 sampled blocks (of 524288 addressable blocks) retained data; at 95% confidence at most 0.1% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (256 GiB @ 4 KiB)",
+      "total_blocks": 67108864,
+      "sampled_blocks": 29659,
+      "sampled_fraction": 0.00044195353984832764,
+      "upper_bound_fraction": 0.00010097026824951172,
+      "upper_bound_pct": 0.01,
+      "upper_bound_blocks": 6776,
+      "full_verification": false,
+      "statement": "0 of 29659 sampled blocks (of 67108864 addressable blocks) retained data; at 95% confidence at most 0.01% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (1 TB @ 4 KiB)",
+      "total_blocks": 244140625,
+      "sampled_blocks": 56569,
+      "sampled_fraction": 0.000231706624,
+      "upper_bound_fraction": 5.2948992e-05,
+      "upper_bound_pct": 0.005,
+      "upper_bound_blocks": 12927,
+      "full_verification": false,
+      "statement": "0 of 56569 sampled blocks (of 244140625 addressable blocks) retained data; at 95% confidence at most 0.01% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "capacity_aware (2 GiB @ 4 MiB)",
+      "total_blocks": 512,
+      "sampled_blocks": 55,
+      "sampled_fraction": 0.107421875,
+      "upper_bound_fraction": 0.048828125,
+      "upper_bound_pct": 4.883,
+      "upper_bound_blocks": 25,
+      "full_verification": false,
+      "statement": "0 of 55 sampled blocks (of 512 addressable blocks) retained data; at 95% confidence at most 4.9% of blocks could retain data. Blocks not addressable through the host interface were not examined."
+    },
+    {
+      "policy": "full (16 MiB @ 4 KiB)",
+      "total_blocks": 4096,
+      "sampled_blocks": 4096,
+      "sampled_fraction": 1.0,
+      "upper_bound_fraction": 0.0,
+      "upper_bound_pct": 0.0,
+      "upper_bound_blocks": 0,
+      "full_verification": true,
+      "statement": "0 of 4096 blocks (100% of 4096 addressable blocks) retained data; upper bound is 0% (full addressable-range verification). Blocks not addressable through the host interface were not examined."
+    }
+  ]
+}

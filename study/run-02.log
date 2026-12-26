@@ -1,0 +1,14 @@
+2026-12-04 23:53:51.234 Python[21347:560317] 2026-12-04 23:53:51.234840 [W:onnxruntime:Default, telemetry_1ds.cc:613 operator()] Failed to persist telemetry device ID; using an in-memory identifier
+2026-12-05 00:00:30,448 INFO     app.core.recovery.photorec_engine: photorec scan of study/run-02/before.img exited (returncode=0)
+2026-12-05 00:02:03,578 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of study/run-02/before.img exited (returncode=0)
+2026-12-05 00:02:04,191 INFO     app.core.audit.ledger: audit: recovery_scan target=USB DISK 2.0 (f5f5b505a4a61909) [before] entry_id=1
+2026-12-05 00:39:42,982 INFO     app.core.audit.ledger: audit: drive_erase target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=2
+[erase_study] Unplug /dev/disk4 (USB DISK 2.0, 7751073792 bytes) now, then plug it back in. Waiting up to 1800 s...
+2026-12-05 00:43:05,613 WARNING  app.core.devices.backend_macos: could not fetch diskutil info for disk4
+[erase_study] Device gone; waiting for it to come back...
+[erase_study] Device back as /dev/disk4.
+2026-12-05 00:50:22,826 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on study/run-02/after.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1004) Error opening Volume_Info: unknown libtsk error
+2026-12-05 00:50:27,422 INFO     app.core.recovery.photorec_engine: photorec scan of study/run-02/after.img exited (returncode=0)
+2026-12-05 00:51:57,568 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of study/run-02/after.img exited (returncode=0)
+2026-12-05 00:51:57,603 INFO     app.core.audit.ledger: audit: recovery_scan target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=3
+2026-12-05 00:51:57,603 INFO     app.core.audit.ledger: audit: post_erase_verification target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=4

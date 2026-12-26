@@ -1,0 +1,39 @@
+{
+ "limit_s": 600.0,
+ "verdict": "triage",
+ "erase_ok": true,
+ "full": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   ""
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   ""
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   ""
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   9,
+   ""
+  ]
+ ],
+ "files": [
+  [
+   "photorec",
+   "f7453994.swf",
+   478543872
+  ]
+ ]
+}

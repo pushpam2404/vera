@@ -1,0 +1,11 @@
+{
+  "mode": "compare_buffered",
+  "buffered_path": "/dev/disk4",
+  "raw_path": "/dev/rdisk4",
+  "bytes_requested": 268435456,
+  "bytes_compared": 268435456,
+  "mismatching_bytes": 0,
+  "first_mismatch_offset": null,
+  "differ": false,
+  "elapsed_s": 31.698
+}

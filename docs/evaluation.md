@@ -235,7 +235,7 @@ Outputs: `study/timing_repeats/comparison_results.json` and `comparison_results.
 
 **Verdicts were identical across all repeats** at every size (`all_repeats_consistent: true`).
 
-**M3 drift caveat (2 GiB).** The 2 GiB `M3 Recovery` runs were slower than the 2026-12-03 single run in section 3. Per-fixture 2 GiB M3 means ran 0.99-3.93x that single run (about 1.0x for the two early-exit positive controls, 1.16-3.93x for the nine full-stream fixtures) (for example `clean_control_wiped`: 25.5 s in the single run, 36.5-43.5 s across the repeats). `metadata_only_survivor` took 33.4, 132.3, 112.4, 113.5 and 96.6 s over its five 2 GiB repeats, which is why the 2 GiB M3 SD is 27.328 s. The cause is not isolated: `pmset` recorded no thermal warning for the run. Treat the 2 GiB M3 numbers as unstable on this host.
+**M3 drift caveat (2 GiB).** The 2 GiB `M3 Recovery` runs were slower than the 2026-12-03 single run in section 3. Per-fixture 2 GiB M3 means ran 0.99-3.93x that single run (about 1.0x for the two early-exit positive controls, 1.16-3.93x for the nine full-stream fixtures) (for example `clean_control_wiped`: 25.5 s in the single run, 36.5-43.5 s across the repeats). `metadata_only_survivor` took 33.4, 132.3, 112.4, 113.5 and 96.6 s over its five 2 GiB repeats, which is why the 2 GiB M3 SD is 27.328 s. The cause is not isolated: `pmset` recorded no thermal warning for the run. Each repeat gets a fresh scan directory, so scratch does not build up. A later fresh-process re-run of that one cell (2026-12-07, 1 untimed + 6 timed, nothing else running) took 24.8 +/- 0.4 s (24.4-25.5 s), so the 97-132 s repeats came from conditions late in the long run, not from M3 itself; the cause is still not identified. Treat the 2 GiB M3 means as unstable on this host; the 55-run M3 medians are 0.372 s (16 MiB), 7.947 s (512 MiB) and 32.473 s (2 GiB).
 
 ---
 
@@ -323,7 +323,7 @@ in the `M3` total, and its findings are analysed in Section 5a).
 ### 5a. Measured `bulk_extractor 2.2.0` Blind Spots & Verdict Separation
 
 Across all `33/33` fixture scans (`16 MiB`, `512 MiB`, `2 GiB` in the **2026-12-03** run with `vera-*` seeds, and a prior run with `sih149-*` seeds):
-- When PII *is* present (a 16 MiB FAT16 control containing deleted/kept emails, URLs, domains, and phone numbers), `BulkExtractorEngine` recovered `10` non-empty feature/histogram files (`email.txt`, `domain.txt`, `telephone.txt`, `url.txt`, and histograms).
+- When PII *is* present: rebuilt on **2026-12-26** as a 16 MiB FAT16 image with made-up emails, URLs and phone numbers in one kept and one deleted file, `bulk_extractor 2.2.0` wrote `10` non-empty text files (`email`, `domain`, `telephone`, `url`, their histograms, `email_domain_histogram` and `url_services`; `study/bulk_pii_control/`).
 - On synthetic non-PII fixtures, `bulk_extractor 2.2.0` exhibited two false-positive mechanisms:
   1. **Accidental regex collisions in uniform random AES-CTR streams:** With the `vera-foreign-aes-ctr-key--0002` stream (`encrypted_residue`), `bulk_extractor` produced **`5`** feature files (`email`/`domain` regex matches) at `16 MiB`, `512 MiB`, and `2 GiB` (`verdict_including_bulk_extractor = DIRTY`), while `vera-experiment-wipe-seed-0001` (`clean_control_wiped`) produced `0` hits (under the prior `sih149-*` seed, `clean_control_wiped` triggered `5` hits at `512 MiB` and `2 GiB`).
   2. **Repeated all-zero `16 MiB` pages (`duplicates.txt`):** `positive_control_fat16_plaintext`, `positive_control_unwiped`, `partial_wipe_50pct`, and `partial_wipe_10pct` each triggered `1` hit (`duplicates.txt`) at `512 MiB` and `2 GiB`.
@@ -338,6 +338,7 @@ Measured **2026-12-03** on **Apple M4** (`macOS-27.2.1-arm64-arm-64bit`, `arm64`
 - Later `5,000`-trial run (`.venv/bin/python -m scripts.experiments.photorec_random_fp --trials 5000`, `89.03 s`): **`1/5000`** (`0.02%`, 95% Wilson CI: `0.00%–0.11%`), carving `swf` (`1` candidate).
 - `1,000`-trial run (`16.96 s`): **`1/1000`** (`0.1%`, 95% Wilson CI: `0.0%–0.6%`), carving `swf` (`1` candidate). Order relative to the other runs not recorded.
 - Default `100`-trial run (`.venv/bin/python -m scripts.experiments.photorec_random_fp`, `1.59 s`): `0/100` (`0.00%`, 95% Wilson CI: `0.00%–3.70%`). Order not recorded.
+- **Cause of the `swf` hits (checked 2026-12-26):** `PhotoRec 7.2` accepts a `ZWS` header with a version byte of 13 to 50 and two trivial length checks (`src/file_swf.c`, `header_check_swfz`). On random 512-byte sectors that predicts about 3.2 `swf` hits over these `11,100` images (`4` recorded), and about 9.3 over the 200 images of 1 and 4 GiB in the later large-image run (`6` seen, all `ZWS`; `study/swf_cause/`).
 - **Operational implication:** Because `PhotoRec` decides `erase_verdict`, a genuinely clean random-fill wipe (such as DoD 5220.22-M pass 3) can occasionally receive a false `"data_found"` verdict when random keystream bytes happen to match a carved signature (reproduced end-to-end in `erase_study.py::run_study()` with seed `ca74c55aebb0af9735696d4b82621468aeaba20325164c1b6499bf65f1d377f6`, yielding `erase_ok=True` and `after_scan.verdict="data_found"` with `photorec` `candidates_found=1`; re-run 2026-12-03 on commit `cf6651d`, where the study uses the app's `erase_verdict`, with the same result and `bulk_extractor` `candidates_found=0`). Exact keystream verification (`verification_mode="exact"`) remains the authoritative proof for random passes, while `tests/integration/test_erase_study.py::test_erase_study_end_to_end_on_disk_image` passes a verified-clean fixed seed (`b"vera-experiment-wipe-seed-0001"`).
 
 ---
@@ -474,10 +475,10 @@ Three layers, plus a platform self-check:
 
 | Component | Coverage gap |
 |---|---|
-| Real physical drives | No automated or recorded manual run on physical USB, HDD, or SSD targets on any OS. |
+| Real physical drives | One 7.75 GB USB 2.0 stick on macOS (H1-H6, 2026-12-04 to 06, `study/h-notes.txt`, `study/hw_rerun/`). No HDD, SSD, NVMe drive or SD card, and no Windows or Linux hardware. |
 | Firmware sanitize (Purge) | `hdparm` / `nvme` subprocesses are unit-tested with mocks only; never executed on physical hardware. |
 | Linux and Windows desktops / real USB | Enumeration & system-disk blocking run on CI VMs; USB detection and physical raw I/O (including Windows `Set-Disk` offline/online) have never run on real hardware; GUI never viewed on a physical Windows or Linux desktop. |
-| Large / damaged / non-FAT media | Recovery is only validated on small synthetic FAT/FAT16 images (<= 32 MiB) and synthetic bifragmented PNG images; never tested on NTFS/ext4/exFAT/APFS recovery, formatted volumes, or benchmark corpora (DFRWS / NIST CFReDS). |
+| Large / damaged / non-FAT media | Recovery is only validated on small synthetic FAT/FAT16 images (<= 32 MiB) and synthetic bifragmented PNG images; never tested on NTFS/ext4/exFAT/APFS recovery or formatted volumes. Public carving corpora without a filesystem (DFRWS 2006, NIST CFReDS L0-L5) were run on 2026-12-18 (see below); corpora with a filesystem were not. |
 | Non-PNG fragmented carving | `carve_bifragment_gap()` supports PNG only; non-PNG bifragment gap carving returns `None`. |
 | TestDisk partition recovery | `TestDiskEngine` is not wired into the scan service or GUI. |
 | GUI full flows | Smoke tests cover navigation, confirm gating, and certificate/export workers; file-picker user interactions and end-to-end real erases from the GUI are not automated. |
@@ -488,11 +489,52 @@ Three layers, plus a platform self-check:
 The automated recovery ground truth covers: (1) deleted plain-text and JPEG/PDF
 files on small synthetic FAT/FAT16 images recovered byte-exact by `pytsk3`
 (and by `PhotoRec` for PDF/JPEG), and (2) synthetic bifragmented PNG images
-recovered byte-exact by `PngGapEngine`. VERA has **not** been evaluated for
-precision/recall on standard forensic corpora (DFRWS, NIST CFReDS) or on
-aged, overwritten, or damaged physical media.
+recovered byte-exact by `PngGapEngine`, and (3) since 2026-12-18 the public
+carving corpora below. VERA has **not** been evaluated on corpora with a
+filesystem, for precision, or on aged, overwritten, or damaged physical media.
 
-## Manual Test Checklist (real hardware — not yet completed)
+## Public Carving Corpora and PNG Carver Recall (2026-12-18, macOS arm64)
+
+`scripts/experiments/corpus_eval.py` (results in `study/corpus_eval/`; the images themselves are not in the repository)
+ran the default engines on DFRWS 2006 (49,999,872 B, 32 files, 17 fragmented;
+raw MD5 `bd09d612fc8b3f92662b98f9456f2ada`) and NIST CFReDS `L0_Graphic`-`L5_Graphic`
+(6-7 graphics files each). None has a filesystem. A file counts as recovered when an
+output is SHA-256-identical; whole-file outputs with trailing bytes are counted separately.
+
+| Image | Layout | PhotoRec exact (+padded) | PngGapEngine | pytsk3 |
+|---|---|---|---|---|
+| DFRWS 2006 | 15 contiguous / 17 fragmented | 14/32: 12/15 contiguous, 2/17 fragmented | 0 | 0 |
+| L0, L1 | whole | 4/6 (6/6) each | 0 | 0 |
+| L2 | out-of-order fragments | 0/6 | 0 | 0 |
+| L3 | missing fragments (unrecoverable by design) | 0/6 | 0 | 0 |
+| L4 | nested | 3/7 (4/7) | 0 | 0 |
+| L5 | braided | 0/6 | 1/6 (the PNG) | 0 |
+
+Re-run 2026-12-26 (`study/corpus_eval_fix/{brew,libjpeg,nojpeg}/`) after removing
+`PhotoRecEngine`'s overwrite of fragmented outputs with a sector-padded rebuild; the
+table is the Homebrew build (no libjpeg). The same PhotoRec 7.2 source built with
+libjpeg-turbo 3.2.1 (`study/photorec_libjpeg/`) gave DFRWS 16/32 (4/17 fragmented;
+partial-prefix matches fell from 23 to 20) and L4 4/7 (5/7); a no-libjpeg build of
+that source matched the Homebrew counts.
+
+Further runs the same day: random-fill false hits with larger images (`study/false_hit_size/`,
+RAM disk, fresh seeds) 3/100 at 1 GiB and 8/100 at 4 GiB; one extra control with 1% of
+the image left as mid-stream zlib data (`study/compressed_leftover/`) read CLEAN under M1
+and M3 and DIRTY under both M2 variants at 16 MiB, 512 MiB and 2 GiB.
+
+Wipe check: one `aes-ctr` pass with fixed seed `vera-experiment-wipe-seed-0001` over a
+copy of each image; M1, M2 Sampled, M2 Full and M3 all returned CLEAN on the seven wiped
+copies and DIRTY on the seven originals.
+
+`scripts/experiments/png_gap_recall.py` (200 seeds per condition, 16 MiB AES-CTR
+backgrounds, 24 MiB for the large gap, 1,000 generated PNGs of 8.4-992.6 KiB cut at a
+random 4 KiB boundary): 1,200/1,200 two-fragment PNGs recovered for gaps of 1/8/64/512
+clusters and zero or decoy gap fill; 1,000/1,000 with five interleaved PNGs per image;
+0/200 each for gap > 16 MiB, three fragments, and reversed order; contiguous PNGs skipped
+(200/200, no duplicates); 0 false outputs and 0 exceptions in 2,200 scans. Reproduced
+once with identical counts.
+
+## Manual Test Checklist (real hardware: done only in part, on one USB stick on macOS, H1-H6)
 
 Run on a spare USB drive with no needed data (Administrator on Windows, `sudo`
 on Linux/macOS):
@@ -512,3 +554,34 @@ on Linux/macOS):
 - Simulation mode against a real device raises `SimulationModeMismatchError` before opening the device.
 - Windows raw writes are refused without Administrator privileges (tested with a stubbed privilege check).
 - Firmware sanitize refuses non-removable targets and refuses ATA drives reporting Security Freeze Lock or unknown security state (mocked).
+
+## Byte comparison of PhotoRec hits (2026-12-26, disk images only)
+
+`study/recheck_replay/`. The 11 recorded false hits on 1 and 4 GiB random-fill
+images, each replayed with a sampled and a full read-back: 1 hit set aside
+(a 20-byte `php`, verdicts became `clean`); the other 10 carved runs end
+6,144 to 24,064 bytes past the image, so they could not be compared and the
+verdict stayed `data_found` (sampled) or `triage` (full). The code has since changed: bytes of a run past the end of the scanned image are
+now ignored and the rest is compared. That rule has unit tests, but its replay and
+fresh-image runs are not finished, so these counts are for the earlier rule. Image rebuilt from the
+H6 seed, full read-back: the 2,585,449,472-byte `swf` hit was set aside
+(`triage` to `clean`). A planted PDF in an interior chunk the sample did not
+read stayed `data_found`; so did a planted BMP overlapping the fill (that
+sample did read its chunk).
+
+## nwipe negative and positive controls (2026-12-26, virtual machine)
+
+`study/nwipe_controls/`. nwipe 0.43.2, 256 MiB loop device with device-mapper,
+one run per cell, zero and random fill. Clean runs: exit 0, `Erased`. Writes
+silently dropped in a 16 MiB area: exit 1, verification mismatch, `FAILED`.
+Read errors during verify: exit 1, read error, `FAILED`. The erasure summary
+still printed 100.00% erased beside `FAILED`. No other fault was tested.
+
+## Final build over fourteen controls with 4 MiB chunks (2026-12-26, disk images only)
+
+`study/final_controls/`, 512 MiB and 2 GiB, sampled and full, one run per cell
+(56 runs). All matched the plan written first: complete wipe `clean`; foreign
+ciphertext and compressed 1% `readback_failed`; PDF and FAT leftovers
+`data_found`; a headerless 64 KiB leftover in an interior chunk `clean` after a
+sampled read-back that did not read it (computed miss chance 66% and 89%) and
+`readback_failed` after a full one.

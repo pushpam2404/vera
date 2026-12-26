@@ -1,0 +1,15 @@
+{
+ "command": "bulk_extractor -o /Users/pushpam/Documents/Projects/vera/study/bulk_pii_control/out /Users/pushpam/Documents/Projects/vera/study/bulk_pii_control/pii_16M.img",
+ "non_empty_files": [
+  "domain.txt",
+  "domain_histogram.txt",
+  "email.txt",
+  "email_domain_histogram.txt",
+  "email_histogram.txt",
+  "telephone.txt",
+  "telephone_histogram.txt",
+  "url.txt",
+  "url_histogram.txt",
+  "url_services.txt"
+ ]
+}

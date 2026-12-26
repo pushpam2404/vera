@@ -1,0 +1,41 @@
+{
+  "mode": "scan",
+  "device": {
+    "name": "f7_clean.img",
+    "model": null,
+    "size_bytes": 4294967296,
+    "topology": null
+  },
+  "started": "2026-12-25T19:58:34+0530",
+  "wall_s": 9.9,
+  "photorec_timeout_s": 600.0,
+  "verdict": "data_found",
+  "engine_runs": [
+    {
+      "name": "pytsk3",
+      "status": "ran",
+      "found": 0,
+      "error": null
+    },
+    {
+      "name": "photorec",
+      "status": "ran",
+      "found": 1,
+      "error": null
+    },
+    {
+      "name": "png_gap_carver",
+      "status": "ran",
+      "found": 0,
+      "error": null
+    }
+  ],
+  "file_candidates": [
+    {
+      "engine": "photorec",
+      "name": "f7453994.swf",
+      "size": 478543872
+    }
+  ],
+  "chain_ok": true
+}

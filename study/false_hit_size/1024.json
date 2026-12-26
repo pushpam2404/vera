@@ -1,0 +1,66 @@
+{
+  "trials": 100,
+  "attempted_trials": 100,
+  "failed_trials": [],
+  "image_size_mib": 1024,
+  "image_size_bytes": 1073741824,
+  "keystream_algorithm": "aes-ctr",
+  "photorec_binary": "/opt/homebrew/bin/photorec",
+  "platform": "macOS-27.3-arm64-arm-64bit",
+  "machine": "arm64",
+  "python": "3.12.16",
+  "elapsed_seconds": 64.85,
+  "images_with_hits": 3,
+  "false_positive_rate": 0.03,
+  "wilson_ci_95": [
+    0.010254524024038925,
+    0.0845193642905276
+  ],
+  "total_candidates": 3,
+  "carved_type_counts": {
+    "swf": 2,
+    "myi": 1
+  },
+  "images_with_type": {
+    "swf": 2,
+    "myi": 1
+  },
+  "hit_examples": [
+    {
+      "trial": 13,
+      "seed_hex": "8d0db4729acfc71a77f9255fd8e38f3e0b94f3465963d82b50c53e431be3b2dc",
+      "candidates": [
+        {
+          "suggested_name": "f1386276.swf",
+          "type": "swf",
+          "size_bytes": 363986944,
+          "source_offset": 709773312
+        }
+      ]
+    },
+    {
+      "trial": 43,
+      "seed_hex": "c283d351e86376d06424d368c590b4211e1fe0942ba35c5dbfabc5d843908245",
+      "candidates": [
+        {
+          "suggested_name": "f1989543.swf",
+          "type": "swf",
+          "size_bytes": 55115776,
+          "source_offset": 1018646016
+        }
+      ]
+    },
+    {
+      "trial": 96,
+      "seed_hex": "8dfc57f1196fdcc1502ac1e256a386abb39e9b1dc6e19291049002b97df14b50",
+      "candidates": [
+        {
+          "suggested_name": "f0745583.MYI",
+          "type": "myi",
+          "size_bytes": 692027392,
+          "source_offset": 381738496
+        }
+      ]
+    }
+  ]
+}

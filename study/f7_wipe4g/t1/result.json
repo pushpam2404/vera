@@ -1,0 +1,33 @@
+{
+ "limit_s": 1.0,
+ "verdict": "incomplete",
+ "erase_ok": true,
+ "full": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   ""
+  ],
+  [
+   "photorec",
+   "crashed",
+   0,
+   ", 'search']' timed out after 1.0 seconds"
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   ""
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   9,
+   ""
+  ]
+ ],
+ "files": []
+}

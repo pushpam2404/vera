@@ -1,0 +1,14 @@
+{
+  "mode": "keystream",
+  "device": "/dev/rdisk4",
+  "algorithm": "aes-ctr",
+  "seed_hex": "055fb66439576581ffdd63699dd937d25c541580e80197fdd39a9c3503812377",
+  "size_requested": 7751073792,
+  "bytes_compared": 7751073792,
+  "short_read": false,
+  "mismatching_bytes": 0,
+  "first_mismatch_offset": null,
+  "match": true,
+  "elapsed_s": 390.377,
+  "throughput_mib_s": 18.94
+}

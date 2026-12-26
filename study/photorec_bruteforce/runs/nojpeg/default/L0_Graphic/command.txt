@@ -1,0 +1,1 @@
+/opt/homebrew/bin/photorec /log /d /Users/pushpam/Documents/Projects/vera/study/photorec_bruteforce/runs/nojpeg/default/L0_Graphic/ /cmd /Users/pushpam/Documents/Projects/vera/study/corpora/nist_cfreds/L0_Graphic.dd search

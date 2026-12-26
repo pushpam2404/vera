@@ -23,7 +23,7 @@ exists so the gap between "a standard's procedure is implemented" and
 | Recovered files are SHA-256 hashed at recovery time | Formal forensic certification (ISO/IEC 27037, NIST CFTT), hardware write-blocker enforcement |
 | Certificates are *structured after* the BSA 2023 Section 63 certificate and signed with Ed25519 (`scripts/tools/verify_certificate.py` verifies offline) | Legal admissibility, legal review, or PKI identity binding |
 | Confidence score ranks candidates within one scan | That the score is a calibrated probability |
-| Repeated verification timing on one macOS arm64 host (2026-12-07; 1 warm-up + 5 repeats per cell, 55 runs per size): mean, SD and range per method at 16 MiB, 512 MiB and 2 GiB, with verdicts identical across all repeats (`study/timing_repeats/`, `docs/evaluation.md` 3a) | Timings on other hardware, physical drives or a cold page cache; that the 2 GiB M3 Recovery timings are stable (per-fixture means ran 0.99-3.93x the 2026-12-03 single run and the cause is not isolated) |
+| Repeated verification timing on one macOS arm64 host (2026-12-07; 1 warm-up + 5 repeats per cell, 55 runs per size): mean, SD and range per method at 16 MiB, 512 MiB and 2 GiB, with verdicts identical across all repeats (`study/timing_repeats/`, `docs/evaluation.md` 3a) | Timings on other hardware, physical drives or a cold page cache; that the 2 GiB M3 Recovery timings are stable (per-fixture means ran 0.99-3.93x the 2026-12-03 single run and the cause is not identified; a fresh-process re-run of 2 GiB `metadata_only_survivor` took 24.8 +/- 0.4 s over 6 runs against 33-132 s in the long run) |
 | On macOS 27.2.1, a zero-fill wipe with full read-back by VERA (`nist_800_88_clear`) completed in less total wall time than `dc3dd 7.3.1` `hwipe` at 16 MiB, 512 MiB and 2 GiB, and every run was independently confirmed all-zero (`study/dc3dd_baseline/`, `docs/evaluation.md` 7) | That VERA is faster than dc3dd in general; that the comparison holds for physical drives (the targets were attached disk images on an SSD), for random-fill wipes, or on Linux or Windows (nwipe was not run); that the totals isolate wipe speed (VERA's wall includes unmount and ledger writes; dc3dd hashes input and output) |
 
 ## NIST SP 800-88 Rev.1
@@ -120,12 +120,12 @@ Automatic on real (non-simulation) erases, `run_verified_drive_erase()` logs an
 records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable` / `skipped`),
 `check_performed`, `scan_source` (`image` / `device`), `engines_unavailable`,
 `engines_crashed`, `engines_skipped`, and an
-explicit `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `not_performed`), and
+explicit `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `readback_failed` / `not_performed`), and
 surfaces them in the report and certificate. A zero-candidate result is only
 `clean` when at least one non-`bulk_extractor` engine ran and **no**
 non-`bulk_extractor` engine crashed, was skipped, or was unavailable: if all fail, are skipped, or are unavailable, `verdict` is
 `not_performed`; if at least one ran and another crashed, was skipped due to cancellation, or was unavailable (not installed), `verdict` is
-`incomplete` (not `clean`). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). The GUI passes `image_before_scan=True` (with a
+`incomplete` (not `clean`). If the erase or its read-back failed (not cancelled) and no file was found, `verdict` is `readback_failed` (added 2026-12-26; shown on image files with an injected no-op writer, `study/readback_failed/`, not on hardware). If the erase itself is cancelled via `cancel_event`, `drive_erase` logs `"result": "CANCELLED"` and the recovery scan is skipped (`verdict="not_performed"`). The GUI passes `image_before_scan=True` (with a
 `>= size_bytes + 512 MiB` free-space check, falling back to direct device scan
 when space is insufficient, and deleting the temporary image afterward when
 `keep_image=False`). The verdict and image-then-scan path is unit/integration/GUI-tested and was
@@ -143,13 +143,31 @@ file signature by chance in uniform random-fill bytes — on 5,000 independent
 `3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
 Consequently, `resolve_post_erase_verdict()` (`post_erase_verification.py`,
 2026-12-06) returns `"triage"` instead of `"data_found"` when PhotoRec is the
-only engine with file candidates **and** the final pass was verified on every
+only engine with file candidates, none of them could be compared with the fill, **and** the final pass was verified on every
 block (`exact` or `constant`, `coverage_upper_bound == 0.0`, ok). The report,
 certificate limitations and GUI tell the user to review the candidates by hand.
 After a *sampled* read-back a PhotoRec hit still yields `"data_found"`
 (sampling misses small residues), so default sampled wipes can still receive a
-false `"data_found"`. If another file engine crashed, was skipped, or was unavailable, the
+false `"data_found"` when the hit cannot be compared with the fill. If another file engine crashed, was skipped, or was unavailable, the
 discounted hit yields `"incomplete"`.
+PhotoRec hits are first compared byte for byte with the wipe's own fill on the
+scanned source (`app/core/erasure/fill_check.py`, added 2026-12-26). A hit whose
+every carved byte equals the fill is set aside: still listed in the report,
+certificate, GUI and ledger, but not counted as a found file. A hit that differs
+from the fill after a full match is `data_found`. A hit that cannot be compared
+(no offsets, a run starting past the end of the source, read error, no recorded fill)
+counts as before. A PhotoRec run that exits non-zero or writes no readable report
+is recorded as `crashed`, and each scan uses a fresh output folder.
+On the recorded 1 and 4 GiB hit images only 1 of 11 hits was set aside; the other
+10 carved runs end past the image and could not be compared (`study/recheck_replay/`,
+image files, not hardware). The code has since changed: bytes of a run past the end of the scanned image are
+now ignored and the rest is compared. That rule has unit tests, but its replay and
+fresh-image runs are not finished, so the counts here are for the earlier rule.
+If the local image cannot be made (for example `dd` hits a read error), no scan runs, the
+partial image is deleted and the verdict is `not_performed`, or `readback_failed` after a failed
+erase (2026-12-26, tested with a stub `dd`, not on hardware). Before that, `dd conv=noerror,sync`
+could replace unreadable blocks with zeros and the scan could read `clean`.
+
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
 rather than the live device. This still represents same-machine software
@@ -202,6 +220,14 @@ embedded `limitations` list.
   CRC, the compressed image stream and scanline lengths validate. Other
   formats and files in three or more pieces are not reassembled. See
   [methods.md](methods.md) for how `PngGapEngine` is wired into the scan pipeline.
+- Measured 2026-12-18 (`scripts/experiments/png_gap_recall.py`, 200 seeds per
+  condition, synthetic images only): `PngGapEngine` recovered 1,200/1,200
+  two-fragment PNGs (gaps 4 KiB-2 MiB of random, zero or decoy bytes) and
+  1,000/1,000 with five interleaved per image; 0/200 for each case outside its
+  design (gap > 16 MiB, three fragments, reversed order); 0 false outputs in
+  2,200 scans. On public corpora (`scripts/experiments/corpus_eval.py`) it
+  recovered 1 file (the braided PNG in CFReDS L5). These are not claims about
+  real-disk recall.
 - Every candidate is SHA-256 hashed when recovered, and reports carry a
   "do not modify" notice.
 - On one physical 7.75 GB USB 2.0 stick on macOS (2026-12-04/05, H5 `run-02`, n=1 valid run), `pytsk3` recovered `9/10` deleted ground-truth files (including both deleted `.txt` files) and `0/10` kept files; `PhotoRec` recovered `7/10` deleted + `7/10` kept (`0/5` `.txt`); neither recovered kept `.txt` (`003`/`011`/`019`) or `gt_000.png` (union `16/20` before erase, `0/20` after).

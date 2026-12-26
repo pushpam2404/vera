@@ -1,0 +1,10 @@
+PhotoRec 7.2, Data Recovery Utility, February 2024
+Christophe GRENIER <grenier@cgsecurity.org>
+https://www.cgsecurity.org
+
+Version: 7.2
+Compiler: GCC 4.2
+ext2fs lib: none, ntfs lib: none, ewf lib: none, libjpeg: none, curses lib: ncurses 6.0, zlib: 1.2.12
+iconv support: yes
+OS: Darwin, kernel 27.3.0 (Darwin Kernel Version 27.3.0: Sat Nov 14 16:56:10 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T8132) arm64
+2d34125f46b90d03788782528b3551d50cc87b04e806b2935554e210d8b95257  /opt/homebrew/bin/photorec

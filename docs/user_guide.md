@@ -133,7 +133,10 @@ device; uncheck it explicitly for physical hardware.
 
 After a real (non-simulation) erase, VERA automatically runs a post-erase
 recovery scan against the target and logs `clean` / `data_found` /
-`not_performed`. A `PASS` verdict means every pass completed and the sampled (or
+`triage` / `incomplete` / `readback_failed` / `not_performed`. A file PhotoRec
+reports whose bytes all equal the wipe's own fill is listed as set aside and not
+counted. `triage` means a full read-back matched but a PhotoRec hit could not be
+compared: open each listed file and record what you find. A `PASS` verdict means every pass completed and the sampled (or
 full, if **Full verification** was enabled) blocks matched the expected zero,
 ones, or deterministic keystream bytes. On SSDs, overwrite verification proves
 logical sector state, not destruction of wear-leveled physical NAND cells.

@@ -1,0 +1,12 @@
+Written 26 December 2026 before the replays ran. Images only. One run per cell. App code frozen at this point.
+A1: the 11 recorded large-image hit images (study/false_hit_size/{1024,4096}.jsonl, logged seeds), wiped again with
+    the same seed, Sampled and Full, 4 MiB chunks. Expected: every PhotoRec hit is found again and set aside; verdict
+    clean. Without the re-check the same runs would read data_found (Sampled) and triage (Full).
+A2: H6 rebuilt as an image of 7,751,073,792 bytes from the seed in study/hw_rerun/audit.sqlite3, Full. Never on the stick.
+    Expected: one swf hit, set aside, verdict clean (it read triage).
+A3a: 2 GiB random-filled image, the writer skips a region at 1,511,002,112 bytes (chunk 360 of 512, 1 MiB in) that
+    holds a planted PDF. Sampled. Expected: the sample misses chunk 360 (computed chance 89%), verdict data_found.
+A3b: same place, a planted 16 KiB BMP whose first 8 KiB the writer skips and whose rest it overwrites with fill.
+    Sampled. Expected: PhotoRec carves 16 KiB (range overlaps the fill at one end), mismatch, data_found.
+Report whatever comes out. If the sample reads chunk 360, say so and do not rerun.
+Stopped after 17 cells to read why hits were not_compared (runs end past the image); no code or plan change; resumed, finished cells kept.

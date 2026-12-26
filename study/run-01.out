@@ -1,0 +1,7 @@
+{
+  "erase_ok": true,
+  "before_candidates": 51,
+  "after_verdict": "clean",
+  "after_candidates": 5,
+  "run_json": "study/run-01/run.json"
+}

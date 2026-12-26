@@ -1,0 +1,64 @@
+2026-12-26 05:18:44,591 INFO     app.core.audit.ledger: audit: drive_erase_started target=hit.img (b13bda83d08868d7) entry_id=1
+2026-12-26 05:18:46,536 INFO     app.core.audit.ledger: audit: drive_erase target=hit.img (b13bda83d08868d7) entry_id=2
+2026-12-26 05:18:46,538 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:18:48,755 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:19:37,474 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:19:39,238 INFO     app.core.audit.ledger: audit: recovery_scan target=hit.img (b13bda83d08868d7) entry_id=3
+2026-12-26 05:19:41,110 INFO     app.core.audit.ledger: audit: post_erase_verification target=hit.img (b13bda83d08868d7) entry_id=4
+A1 4096MiB trial73 full triage -> triage ['not_compared']
+2026-12-26 05:19:41,167 INFO     app.core.audit.ledger: audit: drive_erase_started target=hit.img (b13bda83d08868d7) entry_id=5
+2026-12-26 05:19:42,514 INFO     app.core.audit.ledger: audit: drive_erase target=hit.img (b13bda83d08868d7) entry_id=6
+2026-12-26 05:19:42,517 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:19:46,053 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:20:41,698 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:20:43,296 INFO     app.core.audit.ledger: audit: recovery_scan target=hit.img (b13bda83d08868d7) entry_id=7
+2026-12-26 05:20:44,406 INFO     app.core.audit.ledger: audit: post_erase_verification target=hit.img (b13bda83d08868d7) entry_id=8
+A1 4096MiB trial76 sampled data_found -> data_found ['not_compared']
+2026-12-26 05:20:44,473 INFO     app.core.audit.ledger: audit: drive_erase_started target=hit.img (b13bda83d08868d7) entry_id=9
+2026-12-26 05:20:46,434 INFO     app.core.audit.ledger: audit: drive_erase target=hit.img (b13bda83d08868d7) entry_id=10
+2026-12-26 05:20:46,436 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:20:49,511 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:21:48,798 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:21:50,386 INFO     app.core.audit.ledger: audit: recovery_scan target=hit.img (b13bda83d08868d7) entry_id=11
+2026-12-26 05:21:51,512 INFO     app.core.audit.ledger: audit: post_erase_verification target=hit.img (b13bda83d08868d7) entry_id=12
+A1 4096MiB trial76 full triage -> triage ['not_compared']
+2026-12-26 05:21:51,575 INFO     app.core.audit.ledger: audit: drive_erase_started target=hit.img (b13bda83d08868d7) entry_id=13
+2026-12-26 05:21:52,937 INFO     app.core.audit.ledger: audit: drive_erase target=hit.img (b13bda83d08868d7) entry_id=14
+2026-12-26 05:21:52,940 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:21:56,112 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:23:01,727 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:23:03,870 INFO     app.core.audit.ledger: audit: recovery_scan target=hit.img (b13bda83d08868d7) entry_id=15
+2026-12-26 05:23:05,709 INFO     app.core.audit.ledger: audit: post_erase_verification target=hit.img (b13bda83d08868d7) entry_id=16
+A1 4096MiB trial80 sampled data_found -> data_found ['not_compared']
+2026-12-26 05:23:05,817 INFO     app.core.audit.ledger: audit: drive_erase_started target=hit.img (b13bda83d08868d7) entry_id=17
+2026-12-26 05:23:09,157 INFO     app.core.audit.ledger: audit: drive_erase target=hit.img (b13bda83d08868d7) entry_id=18
+2026-12-26 05:23:09,160 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:23:12,475 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:24:15,980 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/hit.img exited (returncode=0)
+2026-12-26 05:24:18,010 INFO     app.core.audit.ledger: audit: recovery_scan target=hit.img (b13bda83d08868d7) entry_id=19
+2026-12-26 05:24:19,788 INFO     app.core.audit.ledger: audit: post_erase_verification target=hit.img (b13bda83d08868d7) entry_id=20
+A1 4096MiB trial80 full triage -> triage ['not_compared']
+2026-12-26 05:24:19,856 INFO     app.core.audit.ledger: audit: drive_erase_started target=h6.img (b054e1c09e11c5b4) entry_id=21
+2026-12-26 05:24:24,884 INFO     app.core.audit.ledger: audit: drive_erase target=h6.img (b054e1c09e11c5b4) entry_id=22
+2026-12-26 05:24:24,891 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/h6.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:24:35,174 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/h6.img exited (returncode=0)
+2026-12-26 05:26:30,581 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/h6.img exited (returncode=0)
+2026-12-26 05:26:32,202 INFO     app.core.audit.ledger: audit: recovery_scan target=h6.img (b054e1c09e11c5b4) entry_id=23
+2026-12-26 05:26:32,979 INFO     app.core.audit.ledger: audit: post_erase_verification target=h6.img (b054e1c09e11c5b4) entry_id=24
+A2 H6 full triage -> clean ['match']
+2026-12-26 05:26:33,216 INFO     app.core.audit.ledger: audit: drive_erase_started target=plant.img (4fc9638d41b0f2f1) entry_id=25
+2026-12-26 05:26:33,980 INFO     app.core.audit.ledger: audit: drive_erase target=plant.img (4fc9638d41b0f2f1) entry_id=26
+2026-12-26 05:26:33,983 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:26:35,288 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img exited (returncode=0)
+2026-12-26 05:27:04,849 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img exited (returncode=0)
+2026-12-26 05:27:04,876 INFO     app.core.audit.ledger: audit: recovery_scan target=plant.img (4fc9638d41b0f2f1) entry_id=27
+2026-12-26 05:27:04,877 INFO     app.core.audit.ledger: audit: post_erase_verification target=plant.img (4fc9638d41b0f2f1) entry_id=28
+A3a planted PDF data_found -> data_found ['mismatch']
+2026-12-26 05:27:04,937 INFO     app.core.audit.ledger: audit: drive_erase_started target=plant.img (4fc9638d41b0f2f1) entry_id=29
+2026-12-26 05:27:05,695 INFO     app.core.audit.ledger: audit: drive_erase target=plant.img (4fc9638d41b0f2f1) entry_id=30
+2026-12-26 05:27:05,698 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1008) Error opening Volume_Info: unknown libtsk error
+2026-12-26 05:27:06,411 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img exited (returncode=0)
+2026-12-26 05:27:36,099 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/recheck_replay/tmpjxp11on6/plant.img exited (returncode=0)
+2026-12-26 05:27:36,132 INFO     app.core.audit.ledger: audit: recovery_scan target=plant.img (4fc9638d41b0f2f1) entry_id=31
+2026-12-26 05:27:36,132 INFO     app.core.audit.ledger: audit: post_erase_verification target=plant.img (4fc9638d41b0f2f1) entry_id=32
+A3b BMP half overwritten data_found -> data_found ['mismatch']

@@ -1,0 +1,1 @@
+/opt/homebrew/bin/photorec /log /d /Users/pushpam/Documents/Projects/vera/study/photorec_bruteforce/runs/nojpeg/default/dfrws2006/ /cmd /Users/pushpam/Documents/Projects/vera/study/corpora/dfrws2006/dfrws-2006-challenge.raw search

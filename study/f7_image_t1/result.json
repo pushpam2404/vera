@@ -1,0 +1,35 @@
+{
+  "mode": "scan",
+  "device": {
+    "name": "f7_clean.img",
+    "model": null,
+    "size_bytes": 4294967296,
+    "topology": null
+  },
+  "started": "2026-12-25T19:58:34+0530",
+  "wall_s": 7.4,
+  "photorec_timeout_s": 1.0,
+  "verdict": "incomplete",
+  "engine_runs": [
+    {
+      "name": "pytsk3",
+      "status": "ran",
+      "found": 0,
+      "error": null
+    },
+    {
+      "name": "photorec",
+      "status": "crashed",
+      "found": 0,
+      "error": "Command '['/opt/homebrew/bin/photorec', '/log', '/d', '/Users/pushpam/Documents/Projects/vera/study/f7_image_t1/scan/', '/cmd', '/Users/pushpam/Documents/Projects/vera/study/f7_clean.img', 'search']' timed out after 1.0 seconds"
+    },
+    {
+      "name": "png_gap_carver",
+      "status": "ran",
+      "found": 0,
+      "error": null
+    }
+  ],
+  "file_candidates": [],
+  "chain_ok": true
+}

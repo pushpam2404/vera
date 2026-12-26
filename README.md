@@ -43,7 +43,8 @@ boundaries):
   zlib validation), and `bulk_extractor` (PII/metadata extraction, excluded
   from `erase_verdict` to avoid false-positive `DIRTY` verdicts on random
   ciphertext). Non-simulation erases run post-erase recovery automatically and
-  record `clean`, `data_found`, or `not_performed`.
+  record `clean`, `data_found`, `triage`, `incomplete`, `readback_failed`, or `not_performed`. PhotoRec hits whose bytes equal the wipe's
+  own fill are listed but not counted.
 - **Tamper-evident audit ledger and offline-verifiable certificates
   (`app/core/audit/`):** Links entries via SHA-256 hash chaining, per-entry
   ratcheted HMAC tags, SQLite `UPDATE`/`DELETE` triggers, an external
@@ -62,7 +63,8 @@ boundaries):
 
 All timing and detection figures below were measured on **2026-12-03** on an
 **Apple M4** (`macOS 27.2.1`, 16 GiB RAM, internal SSD, Python 3.12.16) against
-disk-image files — not physical HDDs, SSDs, or USB flash drives. The only
+disk-image files, not physical drives (the USB stick runs are listed under
+[Project Status](#project-status)). The only
 exceptions are the labelled *pre-fix* baselines (`43.06 s`, `50.36 MB/s`), which
 come from an earlier run dated in the evaluation doc. Full tables,
 methodology, and hardware caveats are in [docs/evaluation.md](docs/evaluation.md).
@@ -112,7 +114,7 @@ Run all commands from the repository root after setup:
 
 | Claim / Figure | Command | Output |
 |---|---|---|
-| Full automated suite (`201` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
+| Full automated suite (`280` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
 | Drive, file, and recovery benchmarks | `.venv/bin/python -m scripts.experiments.benchmark` | Markdown tables on stdout (`docs/evaluation.md` Part I) |
 | M1 / M2 / M3 comparison + 200-trial curves | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --trials 200 --out-dir ./study/compare` | `comparison_results.json` and `comparison_results.md` (`docs/evaluation.md` Part II) |
 | Repeated verification timing (1 warm-up + 5 repeats per cell) | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --warmup 1 --repeats 5 --out-dir study/timing_repeats` | `study/timing_repeats/comparison_results.json` and `.md` (`docs/evaluation.md` section 3a) |
@@ -121,22 +123,26 @@ Run all commands from the repository root after setup:
 | Detection-threshold figure (SVG + PNG) | `.venv/bin/python -m scripts.experiments.plot_detection_threshold --input ./study/compare/comparison_results.json` | `docs/figures/detection_threshold.svg` and `.png` |
 | Live RFC 3161 TSA anchor + offline check | `.venv/bin/python -m scripts.experiments.tsa_live_check` | Sends only SHA-256 digest to DigiCert TSA; verifies cert offline |
 | Offline certificate verification | `.venv/bin/python -m scripts.tools.verify_certificate path/to/cert.json --ca-file app/config/tsa/digicert_tsa_ca.pem` | Verifies SHA-384 digest, Ed25519 signature, checkpoint, and TSA anchor |
+| Public carving images (DFRWS 2006, NIST CFReDS; download them first) | `.venv/bin/python -m scripts.experiments.corpus_eval --help` | `study/corpus_eval/`, `study/corpus_eval_fix/` |
+| PNG carver recall | `.venv/bin/python -m scripts.experiments.png_gap_recall --help` | `study/png_gap_recall/` |
+| USB stick run (**erases the stick**) | `sudo .venv/bin/python -m scripts.experiments.hardware_rerun wipe --device /dev/diskN --out-dir OUT` | `result.json` |
+| nwipe controls, compressed controls, 1 and 4 GiB trials and every other run | see [study/README.md](study/README.md) | raw results in `study/` |
 | Host platform & safety self-check | `.venv/bin/python -m scripts.tools.check_platform --gui` | Lists devices, confirms system disk `BLOCKED`, builds GUI offscreen |
 | Packaged executable + `--self-check` | `.venv/bin/pyinstaller vera.spec --clean --noconfirm && QT_QPA_PLATFORM=offscreen dist/VERA --self-check` | `dist/VERA` binary + module load and offscreen window report |
 
 ## Project Status
 
-Labels: **Done and tested**, **Done, not tested on real hardware**, **Gap**, **Not done**.
+Labels: **Done and tested**, **Partly tested on real hardware**, **Done, not tested on real hardware**, **Gap**, **Not done**.
 
 | Feature / Area | Status | Notes |
 |---|---|---|
 | Deny-list-first target safety & system-disk block | Done and tested | Unit-tested across mocked backends (`test_safety.py`, `test_backend_*.py`) and verified on CI VMs |
 | Simulation-mode drive erasure & exact keystream verification | Done and tested | Tested on disk images (`aes-ctr` / `sha256-ctr`, `capacity_aware` + `verify_fraction=1.0`) |
 | Secure file & folder erasure + filesystem warnings | Done and tested | Overwrite, rename, xattr clear, unlink, and warning detection tested; logical erasure only |
-| `pytsk3` + `PhotoRec` recovery & PNG bifragment gap carving (`PngGapEngine`) | Done and tested | Tested on synthetic FAT/FAT16 images and split PNGs; not benchmarked on DFRWS/CFReDS corpora |
+| `pytsk3` + `PhotoRec` recovery & PNG bifragment gap carving (`PngGapEngine`) | Done and tested | Tested on synthetic FAT/FAT16 images and split PNGs, and run on DFRWS 2006 and NIST CFReDS L0-L5 (PhotoRec rebuilt 14 of 32 DFRWS files exactly) |
 | Hash-chained audit ledger, HMAC, checkpoint & migration | Done and tested | Tamper/truncation detection and legacy `SIH149-SecureEraseRecovery` → `VERA` migration unit-tested |
 | PDF/JSON reports & Ed25519-signed Sec. 63-style certificates | Done and tested | Structure modelled on BSA 2023 Sec. 63; not legally reviewed |
-| Real USB wipe / recovery | Done, not tested on real hardware | real USB wipe/recovery: never tested (no physical USB run recorded on any OS) |
+| Real USB wipe / recovery | Partly tested on real hardware | Six runs on one 7.75 GB USB 2.0 stick, macOS only, 4-6 December 2026 ([notes](study/h-notes.txt), [H6](study/hw_rerun/)). They predate the end-block reads, the PhotoRec byte comparison and the imaging fix. No other drive, no Windows or Linux hardware |
 | Windows PC / Linux desktop execution | Done, not tested on real hardware | real Windows PC / Linux desktop: only CI VMs (`windows-latest`, `ubuntu-latest` VMs + PyInstaller `--self-check`) |
 | Firmware Purge (Linux `hdparm` / `nvme sanitize`) | Done, not tested on real hardware | firmware purge: never run on hardware (unit-tested with mocked subprocesses only) |
 | Keystore-backed Ed25519 certificate signing | Done and tested | Offline-verifiable with `scripts/tools/verify_certificate.py` |
@@ -205,10 +211,11 @@ app/
   gui/          PySide6 views, theme, non-native dialogs, QThread workers
 scripts/
   experiments/  benchmark.py, compare_verification.py, erase_study.py,
-                plot_detection_threshold.py, tsa_live_check.py
+                plot_detection_threshold.py, tsa_live_check.py, hardware_rerun.py, ...
   tools/        setup_env.sh, setup_env.ps1, check_platform.py,
                 make_practice_image.py, render_screenshots.py, verify_certificate.py
 tests/          Unit, integration, and headless Qt GUI tests
+study/          Raw results of the recorded runs, with the scripts that made them
 docs/           methods.md, evaluation.md, claims.md, user_guide.md, figures/, screenshots/
 vera.spec       PyInstaller spec producing dist/VERA
 ```

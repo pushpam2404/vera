@@ -1,0 +1,130 @@
+{
+  "trials": 100,
+  "attempted_trials": 100,
+  "failed_trials": [],
+  "image_size_mib": 4096,
+  "image_size_bytes": 4294967296,
+  "keystream_algorithm": "aes-ctr",
+  "photorec_binary": "/opt/homebrew/bin/photorec",
+  "platform": "macOS-27.3-arm64-arm-64bit",
+  "machine": "arm64",
+  "python": "3.12.16",
+  "elapsed_seconds": 545.91,
+  "images_with_hits": 8,
+  "false_positive_rate": 0.08,
+  "wilson_ci_95": [
+    0.041093461484380624,
+    0.14998107700948735
+  ],
+  "total_candidates": 8,
+  "carved_type_counts": {
+    "swf": 4,
+    "gpg": 2,
+    "wad": 1,
+    "php": 1
+  },
+  "images_with_type": {
+    "swf": 4,
+    "gpg": 2,
+    "wad": 1,
+    "php": 1
+  },
+  "hit_examples": [
+    {
+      "trial": 15,
+      "seed_hex": "e67474c53a962eea1776ded5981c400c8dc10afaa492605078ee2f1a2b1297af",
+      "candidates": [
+        {
+          "suggested_name": "f8212896.gpg",
+          "type": "gpg",
+          "size_bytes": 89980928,
+          "source_offset": 4205002752
+        }
+      ]
+    },
+    {
+      "trial": 32,
+      "seed_hex": "831cc544b93fcbf1ee9a6bf5e9c3ad8fa7fe2e619b688e6b282f43a8efd6233b",
+      "candidates": [
+        {
+          "suggested_name": "f4227351.wad",
+          "type": "wad",
+          "size_bytes": 2130575360,
+          "source_offset": 2164403712
+        }
+      ]
+    },
+    {
+      "trial": 45,
+      "seed_hex": "72acc81570ef1bf1e667ee1142cc7d82f922b68e9418163767b2cf63ec944f1e",
+      "candidates": [
+        {
+          "suggested_name": "f5402508.swf",
+          "type": "swf",
+          "size_bytes": 1528889344,
+          "source_offset": 2766084096
+        }
+      ]
+    },
+    {
+      "trial": 50,
+      "seed_hex": "460cd479d857077039aef2a28ffef87f6dec84dd7beeae0c43f979fccd0d1b2d",
+      "candidates": [
+        {
+          "suggested_name": "f2775005.swf",
+          "type": "swf",
+          "size_bytes": 2874179584,
+          "source_offset": 1420802560
+        }
+      ]
+    },
+    {
+      "trial": 70,
+      "seed_hex": "3c9c621cd315009b7dadbfcf9790769c750c027e6971b6ad61216d28f2fdc5e6",
+      "candidates": [
+        {
+          "suggested_name": "f3249240.php",
+          "type": "php",
+          "size_bytes": 20,
+          "source_offset": 1663610880
+        }
+      ]
+    },
+    {
+      "trial": 73,
+      "seed_hex": "e2aa211f216bdd464902f1545a99e15ef01c8eca1f3b9cab6e9e1358b4dccaf8",
+      "candidates": [
+        {
+          "suggested_name": "f1209934.gpg",
+          "type": "gpg",
+          "size_bytes": 3675488256,
+          "source_offset": 619486208
+        }
+      ]
+    },
+    {
+      "trial": 76,
+      "seed_hex": "69574df9d06a1fd49f020f3ac6edee2c1b79730a76079b5cea22ac8fcd0b785b",
+      "candidates": [
+        {
+          "suggested_name": "f2425001.swf",
+          "type": "swf",
+          "size_bytes": 3053387776,
+          "source_offset": 1241600512
+        }
+      ]
+    },
+    {
+      "trial": 80,
+      "seed_hex": "143a71d51e708b2f12d4b7e7a0d1f31de15d0fa13f20fc24b35f30a539d4e1a5",
+      "candidates": [
+        {
+          "suggested_name": "f2338667.swf",
+          "type": "swf",
+          "size_bytes": 3097591808,
+          "source_offset": 1197397504
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+Written 26 December 2026 before the run. Images only, app code frozen. One run per cell.
+14 controls at 512 MiB and 2 GiB, run through run_verified_drive_erase (single_pass_random, 4 MiB chunks) with the
+default sample (Sampled) and sampling_policy="full" (Full). The controls are prebuilt images; write_pass is replaced by
+a writer that writes nothing, and random_seed is the control's wipe seed, so read-back, scan, re-check, verdict and
+ledger run on the control as built.
+Controls 1-13 are Table 1's. Control 14: 64 KiB from the middle of a zlib stream (no header, high entropy) at chunk
+index round(0.7 * chunks), 1 MiB into the chunk; the rest is the wipe keystream.
+Expected: complete wipe clean. Foreign ciphertext readback_failed. Controls with a PDF or a FAT volume left:
+data_found. Compressed 1% at the end: readback_failed. Control 14: Full readback_failed; Sampled clean, with computed
+miss chance 1 - k/n (66% at 512 MiB, 89% at 2 GiB). If a sample reads that chunk, report it and do not rerun.

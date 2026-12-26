@@ -1,0 +1,1 @@
+/Users/pushpam/Documents/Projects/vera/study/photorec_libjpeg/build_jpeg/src/photorec /log /d /Users/pushpam/Documents/Projects/vera/study/photorec_bruteforce/runs/libjpeg/bf_keep/L2_Graphic/ /cmd /Users/pushpam/Documents/Projects/vera/study/corpora/nist_cfreds/L2_Graphic.dd options,paranoid_bf,keep_corrupted_file,search

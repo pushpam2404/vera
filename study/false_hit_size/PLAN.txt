@@ -1,0 +1,3 @@
+Fixed before the real run (pilot: 3+3 images, kept in pilot/, not counted). 100 images of 1 GiB, 100 of 4 GiB, fresh os.urandom seeds, PhotoRecEngine command as in the tool.
+prediction 1 GiB (independent 16 MiB pieces): P(>=1 false file) = 0.0284, from CI 0.0123-0.0653; mean files 0.029
+prediction 4 GiB (independent 16 MiB pieces): P(>=1 false file) = 0.1089, from CI 0.0482-0.2366; mean files 0.115

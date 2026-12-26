@@ -1,0 +1,54 @@
+{
+ "wall_s": 2744.0,
+ "erase_ok": true,
+ "erase_error": null,
+ "passes": [
+  {
+   "mode": "exact",
+   "checked": 1848,
+   "total": 1848,
+   "bound": 0.0,
+   "failures": 0,
+   "ok": true
+  }
+ ],
+ "full_readback_confirmed": true,
+ "verdict": "triage",
+ "scan_source": "image",
+ "scanned_image_sha256": "451f632d633e753299032770487ddc279ecd51db79fceb111a25a56cba9923b7",
+ "scanned_image_deleted": true,
+ "engine_runs": [
+  {
+   "name": "pytsk3",
+   "status": "ran",
+   "found": 0,
+   "error": null
+  },
+  {
+   "name": "photorec",
+   "status": "ran",
+   "found": 1,
+   "error": null
+  },
+  {
+   "name": "png_gap_carver",
+   "status": "ran",
+   "found": 0,
+   "error": null
+  },
+  {
+   "name": "bulk_extractor",
+   "status": "ran",
+   "found": 5,
+   "error": null
+  }
+ ],
+ "file_candidates": [
+  {
+   "engine": "photorec",
+   "name": "f1989038.swf",
+   "size": 2585449472
+  }
+ ],
+ "chain_ok": true
+}

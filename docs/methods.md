@@ -110,7 +110,8 @@ after **every** pass in one of three modes:
   keystream (`seed_hex` and `keystream_algorithm` logged in the audit entry).
 - `entropy`: fallback (`shannon_entropy() >= 7.5` bits/byte) only when no
   seed is provided. `shannon_entropy()` is skipped in `constant` and `exact`
-  modes unless `compute_entropy=True` is requested.
+  modes unless `compute_entropy=True` is requested. Every random pass
+  of the current wiper records a seed, so no wipe path reaches this fallback.
 
 By default, verification uses the **`capacity_aware`** sampling policy
 (`resolve_sampling_plan()`, `coverage.py`):
@@ -157,13 +158,25 @@ erases (non-simulation), it automatically runs a recovery scan
 (`run_recovery_scan()`, optionally preceded by `dd` imaging when
 `image_before_scan=True`) against the target immediately after wiping it,
 logs an `ACTION_POST_ERASE_VERIFICATION` entry linked via `erase_entry_id`,
-records per-engine `EngineRun` status (`ran` / `crashed` / `unavailable`),
-and sets `verdict` (`clean` / `data_found` / `not_performed`). Only
+records per-engine `EngineRun` status (`ran` / `crashed` / `skipped` / `unavailable`),
+and sets `verdict` (`clean` / `data_found` / `triage` / `incomplete` / `readback_failed` /
+`not_performed`; a failed read-back with no file found is `readback_failed`). Only
 file-recovery engines (`pytsk3`, `PhotoRec`, `PngGapEngine`) decide
 `verdict`; `bulk_extractor` hits are logged as `pii_artifacts_found`
 without flipping `verdict` because regex matches occur by chance on random
 ciphertext at >= 512 MiB. This is still same-machine software checking
 itself through a different engine, not a third party.
+
+PhotoRec hits are first compared byte for byte with the wipe's own fill on the
+scanned source (`app/core/erasure/fill_check.py`, added 2026-12-26). A hit whose
+every carved byte equals the fill is set aside: still listed in the report,
+certificate, GUI and ledger, but not counted as a found file. A hit that differs
+from the fill after a full match is `data_found`. A hit that cannot be compared
+(no offsets, a run starting past the end of the source, read error, no recorded fill)
+counts as before. A PhotoRec run that exits non-zero or writes no readable report
+is recorded as `crashed`, and each scan uses a fresh output folder. If the local image
+cannot be made, nothing is scanned and the verdict is `not_performed`: `dd` runs without
+`conv=noerror`, which would hide unreadable blocks as zeros.
 
 ## Filesystem-Aware File Erasure — Warning text unit-tested; detection checked per OS
 

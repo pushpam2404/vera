@@ -1,0 +1,32 @@
+{
+ "seed": "sih149-experiment-wipe-seed-0001",
+ "runs": [
+  {
+   "mib": 16,
+   "command": "bulk_extractor -o /Users/pushpam/Documents/Projects/vera/study/bulk_random_hits/16M /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/tmpcec2d8ng/wiped.img",
+   "non_empty_files": []
+  },
+  {
+   "mib": 512,
+   "command": "bulk_extractor -o /Users/pushpam/Documents/Projects/vera/study/bulk_random_hits/512M /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/tmpgrra46hs/wiped.img",
+   "non_empty_files": [
+    "domain.txt",
+    "domain_histogram.txt",
+    "email.txt",
+    "email_domain_histogram.txt",
+    "email_histogram.txt"
+   ]
+  },
+  {
+   "mib": 2048,
+   "command": "bulk_extractor -o /Users/pushpam/Documents/Projects/vera/study/bulk_random_hits/2048M /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/tmpzrn64141/wiped.img",
+   "non_empty_files": [
+    "domain.txt",
+    "domain_histogram.txt",
+    "email.txt",
+    "email_domain_histogram.txt",
+    "email_histogram.txt"
+   ]
+  }
+ ]
+}

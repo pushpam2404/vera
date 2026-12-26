@@ -1,0 +1,192 @@
+2026-12-06 13:25:57.747 Python[2735:1768786] 2026-12-06 13:25:57.747309 [W:onnxruntime:Default, telemetry_1ds.cc:613 operator()] Failed to persist telemetry device ID; using an in-memory identifier
+target: USB DISK 2.0 7751073792 True
+2026-12-06 13:25:57,932 INFO     app.core.audit.ledger: audit: drive_erase_started target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=1
+13:25:58 random-fill 4194304 7751073792
+13:26:08 random-fill 79691776 7751073792
+13:26:26 random-fill 155189248 7751073792
+13:26:46 random-fill 234881024 7751073792
+13:27:04 random-fill 310378496 7751073792
+13:27:24 random-fill 390070272 7751073792
+13:27:42 random-fill 465567744 7751073792
+13:28:01 random-fill 545259520 7751073792
+13:28:19 random-fill 620756992 7751073792
+13:28:39 random-fill 700448768 7751073792
+13:28:57 random-fill 775946240 7751073792
+13:29:17 random-fill 855638016 7751073792
+13:29:35 random-fill 931135488 7751073792
+13:29:54 random-fill 1010827264 7751073792
+13:30:12 random-fill 1086324736 7751073792
+13:30:32 random-fill 1166016512 7751073792
+13:30:50 random-fill 1241513984 7751073792
+13:31:10 random-fill 1321205760 7751073792
+13:31:28 random-fill 1396703232 7751073792
+13:31:47 random-fill 1476395008 7751073792
+13:32:05 random-fill 1551892480 7751073792
+13:32:25 random-fill 1631584256 7751073792
+13:32:43 random-fill 1707081728 7751073792
+13:33:03 random-fill 1786773504 7751073792
+13:33:22 random-fill 1862270976 7751073792
+13:33:40 random-fill 1937768448 7751073792
+13:33:59 random-fill 2017460224 7751073792
+13:34:17 random-fill 2092957696 7751073792
+13:34:37 random-fill 2172649472 7751073792
+13:34:55 random-fill 2248146944 7751073792
+13:35:15 random-fill 2327838720 7751073792
+13:35:33 random-fill 2403336192 7751073792
+13:35:52 random-fill 2483027968 7751073792
+13:36:10 random-fill 2558525440 7751073792
+13:36:30 random-fill 2638217216 7751073792
+13:36:48 random-fill 2713714688 7751073792
+13:37:08 random-fill 2793406464 7751073792
+13:37:26 random-fill 2868903936 7751073792
+13:37:45 random-fill 2948595712 7751073792
+13:38:03 random-fill 3024093184 7751073792
+13:38:23 random-fill 3103784960 7751073792
+13:38:41 random-fill 3179282432 7751073792
+13:39:01 random-fill 3258974208 7751073792
+13:39:19 random-fill 3334471680 7751073792
+13:39:38 random-fill 3414163456 7751073792
+13:39:56 random-fill 3489660928 7751073792
+13:40:16 random-fill 3569352704 7751073792
+13:40:34 random-fill 3644850176 7751073792
+13:40:54 random-fill 3724541952 7751073792
+13:41:12 random-fill 3800039424 7751073792
+13:41:31 random-fill 3875536896 7751073792
+13:41:49 random-fill 3955228672 7751073792
+13:42:08 random-fill 4030726144 7751073792
+13:42:27 random-fill 4110417920 7751073792
+13:42:46 random-fill 4185915392 7751073792
+13:43:05 random-fill 4265607168 7751073792
+13:43:24 random-fill 4341104640 7751073792
+13:43:42 random-fill 4420796416 7751073792
+13:44:01 random-fill 4496293888 7751073792
+13:44:20 random-fill 4575985664 7751073792
+13:44:39 random-fill 4651483136 7751073792
+13:44:58 random-fill 4731174912 7751073792
+13:45:16 random-fill 4806672384 7751073792
+13:45:35 random-fill 4886364160 7751073792
+13:45:53 random-fill 4961861632 7751073792
+13:46:13 random-fill 5041553408 7751073792
+13:46:31 random-fill 5117050880 7751073792
+13:46:50 random-fill 5196742656 7751073792
+13:47:02 random-fill 5272240128 7751073792
+13:47:21 random-fill 5351931904 7751073792
+13:47:39 random-fill 5427429376 7751073792
+13:47:59 random-fill 5507121152 7751073792
+13:48:17 random-fill 5582618624 7751073792
+13:48:37 random-fill 5662310400 7751073792
+13:48:55 random-fill 5737807872 7751073792
+13:49:13 random-fill 5813305344 7751073792
+13:49:32 random-fill 5892997120 7751073792
+13:49:50 random-fill 5968494592 7751073792
+13:50:10 random-fill 6048186368 7751073792
+13:50:28 random-fill 6123683840 7751073792
+13:50:48 random-fill 6203375616 7751073792
+13:51:06 random-fill 6278873088 7751073792
+13:51:24 random-fill 6358564864 7751073792
+13:51:43 random-fill 6434062336 7751073792
+13:52:02 random-fill 6513754112 7751073792
+13:52:20 random-fill 6589251584 7751073792
+13:52:40 random-fill 6668943360 7751073792
+13:52:58 random-fill 6744440832 7751073792
+13:53:17 random-fill 6824132608 7751073792
+13:53:35 random-fill 6899630080 7751073792
+13:53:54 random-fill 6979321856 7751073792
+13:54:13 random-fill 7054819328 7751073792
+13:54:32 random-fill 7134511104 7751073792
+13:54:50 random-fill 7210008576 7751073792
+13:55:09 random-fill 7289700352 7751073792
+13:55:27 random-fill 7365197824 7751073792
+13:55:47 random-fill 7444889600 7751073792
+13:56:05 random-fill 7520387072 7751073792
+13:56:24 random-fill 7600078848 7751073792
+13:56:42 random-fill 7675576320 7751073792
+13:57:00 random-fill 7751073792 7751073792
+13:57:31 verify random-fill 148 1848
+13:58:03 verify random-fill 296 1848
+13:58:34 verify random-fill 444 1848
+13:59:06 verify random-fill 592 1848
+13:59:37 verify random-fill 740 1848
+14:00:09 verify random-fill 888 1848
+14:00:40 verify random-fill 1035 1848
+14:01:11 verify random-fill 1183 1848
+14:01:42 verify random-fill 1331 1848
+14:02:14 verify random-fill 1479 1848
+14:02:45 verify random-fill 1627 1848
+14:03:17 verify random-fill 1775 1848
+2026-12-06 14:03:32,634 INFO     app.core.audit.ledger: audit: drive_erase target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=2
+14:03:32 Running independent recovery verification...
+14:03:32 Imaging target before recovery scan...
+14:04:13 imaging 768/7392 MiB
+14:04:54 imaging 1540/7392 MiB
+14:05:34 imaging 2304/7392 MiB
+14:06:15 imaging 3076/7392 MiB
+14:06:55 imaging 3840/7392 MiB
+14:07:36 imaging 4612/7392 MiB
+14:08:17 imaging 5380/7392 MiB
+14:08:57 imaging 6148/7392 MiB
+14:09:37 imaging 6916/7392 MiB
+14:10:05 scanning with pytsk3...
+2026-12-06 14:10:05,808 WARNING  app.core.recovery.tsk_engine: pytsk3 could not open a filesystem on /Users/pushpam/Documents/Projects/vera/study/hw_rerun/images/f5f5b505a4a61909_after.img: no filesystem and no partition table found: Volume_Info_Con: (tsk3.cpp:1004) Error opening Volume_Info: unknown libtsk error
+14:10:05 scanning with photorec...
+2026-12-06 14:10:15,181 INFO     app.core.recovery.photorec_engine: photorec scan of /Users/pushpam/Documents/Projects/vera/study/hw_rerun/images/f5f5b505a4a61909_after.img exited (returncode=0)
+14:10:15 scanning with png_gap_carver...
+14:10:20 scanning with bulk_extractor...
+2026-12-06 14:11:39,919 INFO     app.core.recovery.bulk_extractor_engine: bulk_extractor scan of /Users/pushpam/Documents/Projects/vera/study/hw_rerun/images/f5f5b505a4a61909_after.img exited (returncode=0)
+14:11:39 hashing and classifying recovered candidates...
+2026-12-06 14:11:41,792 INFO     app.core.audit.ledger: audit: recovery_scan target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=3
+2026-12-06 14:11:41,884 INFO     app.core.audit.ledger: audit: post_erase_verification target=USB DISK 2.0 (f5f5b505a4a61909) entry_id=4
+{
+ "wall_s": 2744.0,
+ "erase_ok": true,
+ "erase_error": null,
+ "passes": [
+  {
+   "mode": "exact",
+   "checked": 1848,
+   "total": 1848,
+   "bound": 0.0,
+   "failures": 0,
+   "ok": true
+  }
+ ],
+ "full_readback_confirmed": true,
+ "verdict": "triage",
+ "scan_source": "image",
+ "scanned_image_sha256": "451f632d633e753299032770487ddc279ecd51db79fceb111a25a56cba9923b7",
+ "scanned_image_deleted": true,
+ "engine_runs": [
+  {
+   "name": "pytsk3",
+   "status": "ran",
+   "found": 0,
+   "error": null
+  },
+  {
+   "name": "photorec",
+   "status": "ran",
+   "found": 1,
+   "error": null
+  },
+  {
+   "name": "png_gap_carver",
+   "status": "ran",
+   "found": 0,
+   "error": null
+  },
+  {
+   "name": "bulk_extractor",
+   "status": "ran",
+   "found": 5,
+   "error": null
+  }
+ ],
+ "file_candidates": [
+  {
+   "engine": "photorec",
+   "name": "f1989038.swf",
+   "size": 2585449472
+  }
+ ],
+ "chain_ok": true
+}

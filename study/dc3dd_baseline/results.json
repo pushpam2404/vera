@@ -1,0 +1,996 @@
+{
+  "environment": {
+    "date": "2026-12-07T20:25:25+05:30",
+    "macos_version": "macOS 27.2.1 (26B131)",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "python_version": "3.12.16",
+    "dc3dd_bin": "/opt/homebrew/bin/dc3dd",
+    "dc3dd_version": "dc3dd (dc3dd) 7.3.1",
+    "vera_standard": "nist_800_88_clear",
+    "vera_verify_fraction": 1.0,
+    "vera_chunk_size_bytes": 4194304,
+    "warmup": 1,
+    "repeats": 5,
+    "sizes_bytes": [
+      16777216,
+      536870912,
+      2147483648
+    ],
+    "io_path_per_tool": {
+      "dc3dd": "/dev/rdiskN (via hdiutil attach -imagekey diskimage-class=CRawDiskImage -nomount)",
+      "vera": "/dev/diskN -> /dev/rdiskN via MacOSDeviceBackend.open_raw()"
+    },
+    "total_wall_time_s": 248.9334
+  },
+  "sizes": [
+    {
+      "size_bytes": 16777216,
+      "size_label": "16 MiB",
+      "dc3dd": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 0.20806,
+          "stdev": 0.002654,
+          "min": 0.20566,
+          "median": 0.206763,
+          "max": 0.210952
+        },
+        "verify_s": {
+          "mean": 9.6e-05,
+          "stdev": 2.6e-05,
+          "min": 6e-05,
+          "median": 9.2e-05,
+          "max": 0.000133
+        },
+        "wall_s": {
+          "mean": 0.215218,
+          "stdev": 0.002711,
+          "min": 0.2128,
+          "median": 0.214105,
+          "max": 0.218252
+        },
+        "write_mb_s": {
+          "mean": 80.65,
+          "stdev": 1.02,
+          "min": 79.53,
+          "median": 81.14,
+          "max": 81.58,
+          "from_mean_s": 80.64
+        },
+        "verify_mb_s": {
+          "mean": 187319.58,
+          "stdev": 56481.82,
+          "min": 126144.48,
+          "median": 182361.04,
+          "max": 279620.27,
+          "from_mean_s": 175493.89
+        },
+        "wall_mb_s": {
+          "mean": 77.96,
+          "stdev": 0.98,
+          "min": 76.87,
+          "median": 78.36,
+          "max": 78.84,
+          "from_mean_s": 77.95
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 0.206008,
+            "verify_s": 6e-05,
+            "wall_s": 0.2128,
+            "bytes_written": 16777216,
+            "bytes_verified": 16777216,
+            "hash_match": true,
+            "input_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "output_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 0.210952,
+            "verify_s": 0.000133,
+            "wall_s": 0.218252,
+            "bytes_written": 16777216,
+            "bytes_verified": 16777216,
+            "hash_match": true,
+            "input_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "output_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 0.206763,
+            "verify_s": 9.2e-05,
+            "wall_s": 0.214105,
+            "bytes_written": 16777216,
+            "bytes_verified": 16777216,
+            "hash_match": true,
+            "input_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "output_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 0.210917,
+            "verify_s": 9.2e-05,
+            "wall_s": 0.218014,
+            "bytes_written": 16777216,
+            "bytes_verified": 16777216,
+            "hash_match": true,
+            "input_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "output_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 0.20566,
+            "verify_s": 0.000101,
+            "wall_s": 0.21292,
+            "bytes_written": 16777216,
+            "bytes_verified": 16777216,
+            "hash_match": true,
+            "input_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "output_sha256": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+            "all_zeros_confirmed": true
+          }
+        ]
+      },
+      "vera": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 0.004335,
+          "stdev": 0.00029,
+          "min": 0.003933,
+          "median": 0.004307,
+          "max": 0.004663
+        },
+        "verify_s": {
+          "mean": 0.013252,
+          "stdev": 0.000127,
+          "min": 0.013033,
+          "median": 0.013308,
+          "max": 0.013339
+        },
+        "wall_s": {
+          "mean": 0.042302,
+          "stdev": 0.001207,
+          "min": 0.040987,
+          "median": 0.042352,
+          "max": 0.043715
+        },
+        "write_mb_s": {
+          "mean": 3883.99,
+          "stdev": 264.88,
+          "min": 3597.94,
+          "median": 3895.34,
+          "max": 4265.76,
+          "from_mean_s": 3869.82
+        },
+        "verify_mb_s": {
+          "mean": 1266.09,
+          "stdev": 12.22,
+          "min": 1257.76,
+          "median": 1260.69,
+          "max": 1287.29,
+          "from_mean_s": 1265.99
+        },
+        "wall_mb_s": {
+          "mean": 396.87,
+          "stdev": 11.33,
+          "min": 383.79,
+          "median": 396.14,
+          "max": 409.33,
+          "from_mean_s": 396.61
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.004211,
+            "verify_s": 0.013033,
+            "wall_s": 0.040987,
+            "ledger_write_s": 0.0,
+            "ledger_verify_s": 0.0,
+            "ledger_duration_s": 0.0,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 4,
+            "total_blocks": 4,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.004563,
+            "verify_s": 0.013339,
+            "wall_s": 0.043249,
+            "ledger_write_s": 0.0,
+            "ledger_verify_s": 0.0,
+            "ledger_duration_s": 0.0,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 4,
+            "total_blocks": 4,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.004663,
+            "verify_s": 0.013256,
+            "wall_s": 0.043715,
+            "ledger_write_s": 0.0,
+            "ledger_verify_s": 0.0,
+            "ledger_duration_s": 0.0,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 4,
+            "total_blocks": 4,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.004307,
+            "verify_s": 0.013308,
+            "wall_s": 0.042352,
+            "ledger_write_s": 0.0,
+            "ledger_verify_s": 0.0,
+            "ledger_duration_s": 0.0,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 4,
+            "total_blocks": 4,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.003933,
+            "verify_s": 0.013325,
+            "wall_s": 0.041205,
+            "ledger_write_s": 0.0,
+            "ledger_verify_s": 0.0,
+            "ledger_duration_s": 0.0,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 4,
+            "total_blocks": 4,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          }
+        ]
+      }
+    },
+    {
+      "size_bytes": 536870912,
+      "size_label": "512 MiB",
+      "dc3dd": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 2.05644,
+          "stdev": 0.009051,
+          "min": 2.05077,
+          "median": 2.05171,
+          "max": 2.07218
+        },
+        "verify_s": {
+          "mean": 0.922537,
+          "stdev": 0.007005,
+          "min": 0.917424,
+          "median": 0.919197,
+          "max": 0.934626
+        },
+        "wall_s": {
+          "mean": 2.068326,
+          "stdev": 0.008818,
+          "min": 2.062522,
+          "median": 2.063738,
+          "max": 2.083453
+        },
+        "write_mb_s": {
+          "mean": 261.07,
+          "stdev": 1.14,
+          "min": 259.09,
+          "median": 261.67,
+          "max": 261.79,
+          "from_mean_s": 261.07
+        },
+        "verify_mb_s": {
+          "mean": 581.98,
+          "stdev": 4.38,
+          "min": 574.42,
+          "median": 584.07,
+          "max": 585.19,
+          "from_mean_s": 581.95
+        },
+        "wall_mb_s": {
+          "mean": 259.57,
+          "stdev": 1.1,
+          "min": 257.68,
+          "median": 260.14,
+          "max": 260.3,
+          "from_mean_s": 259.57
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 2.05613,
+            "verify_s": 0.918958,
+            "wall_s": 2.06881,
+            "bytes_written": 536870912,
+            "bytes_verified": 536870912,
+            "hash_match": true,
+            "input_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "output_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 2.07218,
+            "verify_s": 0.934626,
+            "wall_s": 2.083453,
+            "bytes_written": 536870912,
+            "bytes_verified": 536870912,
+            "hash_match": true,
+            "input_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "output_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 2.05141,
+            "verify_s": 0.919197,
+            "wall_s": 2.063106,
+            "bytes_written": 536870912,
+            "bytes_verified": 536870912,
+            "hash_match": true,
+            "input_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "output_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 2.05171,
+            "verify_s": 0.922479,
+            "wall_s": 2.063738,
+            "bytes_written": 536870912,
+            "bytes_verified": 536870912,
+            "hash_match": true,
+            "input_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "output_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 2.05077,
+            "verify_s": 0.917424,
+            "wall_s": 2.062522,
+            "bytes_written": 536870912,
+            "bytes_verified": 536870912,
+            "hash_match": true,
+            "input_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "output_sha256": "9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767",
+            "all_zeros_confirmed": true
+          }
+        ]
+      },
+      "vera": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 0.133011,
+          "stdev": 0.005831,
+          "min": 0.124684,
+          "median": 0.133388,
+          "max": 0.140699
+        },
+        "verify_s": {
+          "mean": 0.451382,
+          "stdev": 0.007537,
+          "min": 0.444336,
+          "median": 0.451236,
+          "max": 0.462867
+        },
+        "wall_s": {
+          "mean": 0.609564,
+          "stdev": 0.00621,
+          "min": 0.602541,
+          "median": 0.609929,
+          "max": 0.618119
+        },
+        "write_mb_s": {
+          "mean": 4042.55,
+          "stdev": 178.92,
+          "min": 3815.74,
+          "median": 4024.88,
+          "max": 4305.85,
+          "from_mean_s": 4036.28
+        },
+        "verify_mb_s": {
+          "mean": 1189.66,
+          "stdev": 19.7,
+          "min": 1159.88,
+          "median": 1189.78,
+          "max": 1208.25,
+          "from_mean_s": 1189.39
+        },
+        "wall_mb_s": {
+          "mean": 880.82,
+          "stdev": 8.96,
+          "min": 868.56,
+          "median": 880.22,
+          "max": 891.01,
+          "from_mean_s": 880.75
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.131219,
+            "verify_s": 0.453504,
+            "wall_s": 0.609929,
+            "ledger_write_s": 0.1,
+            "ledger_verify_s": 0.5,
+            "ledger_duration_s": 0.6,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 128,
+            "total_blocks": 128,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.135066,
+            "verify_s": 0.444965,
+            "wall_s": 0.604754,
+            "ledger_write_s": 0.1,
+            "ledger_verify_s": 0.4,
+            "ledger_duration_s": 0.6,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 128,
+            "total_blocks": 128,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.133388,
+            "verify_s": 0.444336,
+            "wall_s": 0.602541,
+            "ledger_write_s": 0.1,
+            "ledger_verify_s": 0.4,
+            "ledger_duration_s": 0.6,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 128,
+            "total_blocks": 128,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.124684,
+            "verify_s": 0.462867,
+            "wall_s": 0.612476,
+            "ledger_write_s": 0.1,
+            "ledger_verify_s": 0.5,
+            "ledger_duration_s": 0.6,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 128,
+            "total_blocks": 128,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.140699,
+            "verify_s": 0.451236,
+            "wall_s": 0.618119,
+            "ledger_write_s": 0.1,
+            "ledger_verify_s": 0.5,
+            "ledger_duration_s": 0.6,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 128,
+            "total_blocks": 128,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          }
+        ]
+      }
+    },
+    {
+      "size_bytes": 2147483648,
+      "size_label": "2 GiB",
+      "dc3dd": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 10.255764,
+          "stdev": 2.673557,
+          "min": 8.58144,
+          "median": 9.21396,
+          "max": 14.9855
+        },
+        "verify_s": {
+          "mean": 4.897196,
+          "stdev": 1.177785,
+          "min": 4.1563,
+          "median": 4.33245,
+          "max": 6.96694
+        },
+        "wall_s": {
+          "mean": 10.276595,
+          "stdev": 2.677555,
+          "min": 8.595691,
+          "median": 9.24229,
+          "max": 15.012851
+        },
+        "write_mb_s": {
+          "mean": 218.36,
+          "stdev": 43.2,
+          "min": 143.3,
+          "median": 233.07,
+          "max": 250.25,
+          "from_mean_s": 209.39
+        },
+        "verify_mb_s": {
+          "mean": 454.86,
+          "stdev": 85.33,
+          "min": 308.24,
+          "median": 495.67,
+          "max": 516.68,
+          "from_mean_s": 438.51
+        },
+        "wall_mb_s": {
+          "mean": 217.92,
+          "stdev": 43.11,
+          "min": 143.04,
+          "median": 232.35,
+          "max": 249.83,
+          "from_mean_s": 208.97
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 8.85832,
+            "verify_s": 4.33245,
+            "wall_s": 8.873935,
+            "bytes_written": 2147483648,
+            "bytes_verified": 2147483648,
+            "hash_match": true,
+            "input_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "output_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 9.21396,
+            "verify_s": 4.74436,
+            "wall_s": 9.24229,
+            "bytes_written": 2147483648,
+            "bytes_verified": 2147483648,
+            "hash_match": true,
+            "input_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "output_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 9.6396,
+            "verify_s": 4.28593,
+            "wall_s": 9.65821,
+            "bytes_written": 2147483648,
+            "bytes_verified": 2147483648,
+            "hash_match": true,
+            "input_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "output_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 8.58144,
+            "verify_s": 4.1563,
+            "wall_s": 8.595691,
+            "bytes_written": 2147483648,
+            "bytes_verified": 2147483648,
+            "hash_match": true,
+            "input_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "output_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "returncode": 0,
+            "ok": true,
+            "write_s": 14.9855,
+            "verify_s": 6.96694,
+            "wall_s": 15.012851,
+            "bytes_written": 2147483648,
+            "bytes_verified": 2147483648,
+            "hash_match": true,
+            "input_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "output_sha256": "a7c744c13cc101ed66c29f672f92455547889cc586ce6d44fe76ae824958ea51",
+            "all_zeros_confirmed": true
+          }
+        ]
+      },
+      "vera": {
+        "repeats": 5,
+        "all_ok": true,
+        "all_zeros_confirmed": true,
+        "io_nodes": [
+          "/dev/rdisk4"
+        ],
+        "write_s": {
+          "mean": 0.694605,
+          "stdev": 0.037041,
+          "min": 0.668676,
+          "median": 0.68446,
+          "max": 0.758966
+        },
+        "verify_s": {
+          "mean": 2.439639,
+          "stdev": 0.102668,
+          "min": 2.347435,
+          "median": 2.40466,
+          "max": 2.575965
+        },
+        "wall_s": {
+          "mean": 3.173958,
+          "stdev": 0.137073,
+          "min": 3.051505,
+          "median": 3.111063,
+          "max": 3.383446
+        },
+        "write_mb_s": {
+          "mean": 3098.31,
+          "stdev": 155.78,
+          "min": 2829.49,
+          "median": 3137.49,
+          "max": 3211.55,
+          "from_mean_s": 3091.66
+        },
+        "verify_mb_s": {
+          "mean": 881.48,
+          "stdev": 36.58,
+          "min": 833.66,
+          "median": 893.05,
+          "max": 914.82,
+          "from_mean_s": 880.25
+        },
+        "wall_mb_s": {
+          "mean": 677.58,
+          "stdev": 28.5,
+          "min": 634.7,
+          "median": 690.27,
+          "max": 703.75,
+          "from_mean_s": 676.59
+        },
+        "runs": [
+          {
+            "run_index": 0,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.689694,
+            "verify_s": 2.351968,
+            "wall_s": 3.084334,
+            "ledger_write_s": 0.7,
+            "ledger_verify_s": 2.4,
+            "ledger_duration_s": 3.1,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 512,
+            "total_blocks": 512,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 1,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.671228,
+            "verify_s": 2.347435,
+            "wall_s": 3.051505,
+            "ledger_write_s": 0.7,
+            "ledger_verify_s": 2.3,
+            "ledger_duration_s": 3.1,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 512,
+            "total_blocks": 512,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 2,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.668676,
+            "verify_s": 2.40466,
+            "wall_s": 3.111063,
+            "ledger_write_s": 0.7,
+            "ledger_verify_s": 2.4,
+            "ledger_duration_s": 3.1,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 512,
+            "total_blocks": 512,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 3,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.68446,
+            "verify_s": 2.518168,
+            "wall_s": 3.23944,
+            "ledger_write_s": 0.7,
+            "ledger_verify_s": 2.5,
+            "ledger_duration_s": 3.2,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 512,
+            "total_blocks": 512,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          },
+          {
+            "run_index": 4,
+            "attached_node": "/dev/disk4",
+            "io_node": "/dev/rdisk4",
+            "target_kind": "attached_raw_device",
+            "safety_verdict": "external/removable device",
+            "prepare_actions": [
+              "diskutil unmountDisk disk4"
+            ],
+            "ok": true,
+            "write_s": 0.758966,
+            "verify_s": 2.575965,
+            "wall_s": 3.383446,
+            "ledger_write_s": 0.8,
+            "ledger_verify_s": 2.6,
+            "ledger_duration_s": 3.4,
+            "verification_mode": "constant",
+            "sampling_policy": "full",
+            "samples_checked": 512,
+            "total_blocks": 512,
+            "failures": 0,
+            "coverage_upper_bound": 0.0,
+            "all_zeros_confirmed": true
+          }
+        ]
+      }
+    }
+  ],
+  "capability_matrix": [
+    {
+      "capability": "Zero / pattern fill read-back",
+      "dc3dd": "Yes (hwipe SHA-256 of device vs 00 / pat= / tpat=)",
+      "vera": "Yes (verify_pass constant mode: is_constant_fill)",
+      "status": "Clean 16 MiB zero-fill wipe passed on both (independent zero-check OK); un-overwritten residue cannot be injected under full overwrite \u2014 by design (not measured)"
+    },
+    {
+      "capability": "Random fill exact read-back (recorded seed)",
+      "dc3dd": "No (hwipe supports zeros or fixed pat=/tpat= only)",
+      "vera": "Yes (AES-CTR / SHA256-CTR keystream from recorded seed)",
+      "status": "by design (not measured)"
+    },
+    {
+      "capability": "Sampling with statistical bound",
+      "dc3dd": "No (full-device hash only)",
+      "vera": "Yes (capacity_aware / target_bound 95% hypergeometric upper bound)",
+      "status": "by design (not measured)"
+    },
+    {
+      "capability": "Post-wipe recovery-engine scan",
+      "dc3dd": "No",
+      "vera": "Yes (pytsk3, PhotoRec, PngGapEngine, bulk_extractor)",
+      "status": "by design (not measured)"
+    }
+  ]
+}

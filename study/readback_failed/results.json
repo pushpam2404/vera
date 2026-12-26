@@ -1,0 +1,92 @@
+[
+ {
+  "size_mib": 16,
+  "erase_ok": false,
+  "report_result": "FAIL",
+  "scan_only_verdict_old_rule": "clean",
+  "verdict": "readback_failed",
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0
+   ],
+   [
+    "photorec",
+    "ran",
+    0
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0
+   ],
+   [
+    "bulk_extractor",
+    "ran",
+    5
+   ]
+  ],
+  "notice": "The erase or its read-back FAILED. The recovery scan found no files, but that does NOT show the drive was wiped."
+ },
+ {
+  "size_mib": 512,
+  "erase_ok": false,
+  "report_result": "FAIL",
+  "scan_only_verdict_old_rule": "clean",
+  "verdict": "readback_failed",
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0
+   ],
+   [
+    "photorec",
+    "ran",
+    0
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0
+   ],
+   [
+    "bulk_extractor",
+    "ran",
+    5
+   ]
+  ],
+  "notice": "The erase or its read-back FAILED. The recovery scan found no files, but that does NOT show the drive was wiped."
+ },
+ {
+  "size_mib": 2048,
+  "erase_ok": false,
+  "report_result": "FAIL",
+  "scan_only_verdict_old_rule": "clean",
+  "verdict": "readback_failed",
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0
+   ],
+   [
+    "photorec",
+    "ran",
+    0
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0
+   ],
+   [
+    "bulk_extractor",
+    "ran",
+    5
+   ]
+  ],
+  "notice": "The erase or its read-back FAILED. The recovery scan found no files, but that does NOT show the drive was wiped."
+ }
+]
