@@ -605,9 +605,9 @@ and 4 GiB produced zero PhotoRec hits (`clean_sampled` under `S`; `clean` under
 writes returned `readback_failed`.
 
 Independent-seed sampling sweeps (`indep_seeds/`): this build always reads the
-first and last blocks, so the default sample caught every case in 200 of 200 trials. The
-draws-only counts quoted above and in `study/indep_seeds/` are from the build
-before that change.
+first and last blocks, so the default sample caught every case in 200 of 200 trials. Counting
+only the blocks drawn at random (`draws_only/`) gives the same counts as
+`study/indep_seeds/` and `study/rev1_baseline/interior.json` in every cell.
 
 Single checks (`checks/16M`, `checks/512M`, `checks/2G`), interior 2-block check (`interior_checks/`),
 and public-corpus runs (`corpus_brew/`, `corpus_libjpeg/`) were also repeated

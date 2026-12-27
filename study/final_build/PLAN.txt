@@ -39,3 +39,8 @@ build stands behind them: the four single checks and 200-trial sampling sweeps a
 with independent seeds, the interior control, and the DFRWS/NIST images with both PhotoRec builds. Expected: same counts.
 Not repeated, because they measure PhotoRec or bulk_extractor and not our code: the 11,100 images of 16 MiB, the 200 of 1 and
 4 GiB, the bulk_extractor counts. The USB stick runs keep their older builds.
+
+Part 6, draws_only/run.py (added 27 December, before it ran): part 5's sweep cannot show what random draws alone catch, because this
+build also reads the first and last blocks. Same seeds, same verifier, unmodified; the random generator records the blocks it drew,
+and a trial counts as caught by draws only if a drawn block failed. Adds the interior two-block case. Expected: the counts of
+study/indep_seeds and study/rev1_baseline/interior.json, and every partial, tail and header case caught 200 of 200 with the ends.
