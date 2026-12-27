@@ -665,6 +665,10 @@ faults and safe verdicts unchanged, results in `results_copy/`): `misdirected_wr
 `recovered_file_quarantined` `clean` (wrong), `old_block_read_once` `clean` (wrong; the bad block is then
 on the disk holding the copy). With the copy on for all eight, the verdict was unsafe in 5 of 8, always `clean`.
 
+**The two dismissed-photo faults on `v1.0`.** `v1.0` still had the `triage` verdict for a hit it could
+not compare. Rerun there (`run_v10.sh`, `results_v1.0/`), `image_grows_after_selection` and
+`old_block_read_once` both gave `triage`, not `clean`. Dropping `triage` in `0615700` removed that warning.
+
 In the earlier fault matrix, counting only the eight broken steps (without the two
 missed-leftover rows and cancellation), `clean` came out in 7 (`A`), 5 (`B`) and 0 (`C`).
 

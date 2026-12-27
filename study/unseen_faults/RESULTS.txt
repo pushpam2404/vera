@@ -6,3 +6,5 @@ Follow-up with the copy on (FOLLOWUP_PLAN.txt, results_copy/): 3 of the 5 no-cop
 With the copy on in all eight: unsafe in 5 of 8. The guess for misdirected_write in the plan (readback_failed) was wrong: it was
 data_found, which is also safe, because a found file outranks a failed read-back. After the main run, run.py got a `results`
 argument for the output folder; nothing else in it changed.
+
+On tag v1.0 (run_v10.sh, results_v1.0/) the two faults in which PhotoRec recovers real photos gave `triage`.
