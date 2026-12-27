@@ -44,3 +44,7 @@ Part 6, draws_only/run.py (added 27 December, before it ran): part 5's sweep can
 build also reads the first and last blocks. Same seeds, same verifier, unmodified; the random generator records the blocks it drew,
 and a trial counts as caught by draws only if a drawn block failed. Adds the interior two-block case. Expected: the counts of
 study/indep_seeds and study/rev1_baseline/interior.json, and every partial, tail and header case caught 200 of 200 with the ends.
+
+Part 7 (added 27 December, before it ran): two older results in the paper that parts 5 and 6 missed. compressed_checks/run.py: the
+"1% left, compressed" control through the four single checks. rev1/: scripts.experiments.rev1_baseline, both modes. Expected: same
+as study/compressed_leftover and study/rev1_baseline.

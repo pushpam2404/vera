@@ -589,7 +589,8 @@ beside `data_found` for the tail SWF).
   `photorec_no_report`, `old_reports`, `writes_dropped`, `copy_read_error`,
   `leftover_missed`, and `leftover_missed_copy`).
 - Build `C` (`0615700`) returned the safe verdict on all 11 faults, as written
-  in `PLAN.txt` before the run (`incomplete`, `not_performed`, `data_found`, `readback_failed`, or
+  in `PLAN.txt` before the run; the cancel fault was first injected too early and was
+  corrected and rerun (`incomplete`, `not_performed`, `data_found`, `readback_failed`, or
   `clean_sampled` for the missed leftover without a copy).
 
 Fourteen controls at 512 MiB (`controls_512.json`) and 2 GiB
@@ -608,6 +609,8 @@ Independent-seed sampling sweeps (`indep_seeds/`): this build always reads the
 first and last blocks, so the default sample caught every case in 200 of 200 trials. Counting
 only the blocks drawn at random (`draws_only/`) gives the same counts as
 `study/indep_seeds/` and `study/rev1_baseline/interior.json` in every cell.
+The compressed-leftover control (`compressed_checks/`) and the Rev. 1 sampler (`rev1/`)
+were repeated too, with the same verdicts and counts.
 
 Single checks (`checks/16M`, `checks/512M`, `checks/2G`), interior 2-block check (`interior_checks/`),
 and public-corpus runs (`corpus_brew/`, `corpus_libjpeg/`) were also repeated

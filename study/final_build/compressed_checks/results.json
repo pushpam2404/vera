@@ -1,0 +1,413 @@
+[
+ {
+  "size_mib": 16,
+  "dirty_blocks": 41,
+  "last_block_entropy": 7.953,
+  "result": {
+   "case": "compressed_survivor",
+   "description": "Last 41 blocks hold mid-stream zlib data; the rest is wiped.",
+   "size_bytes": 16777216,
+   "block_size": 4096,
+   "dirty_blocks": 41,
+   "surviving_fraction": 0.010009765625,
+   "planted_type": "zlib",
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "method1_sampled_entropy": {
+    "verdict": "CLEAN",
+    "time_ms": 4.56,
+    "times_s": [
+     0.004557
+    ],
+    "mean_s": 0.004557,
+    "stdev_s": 0.0,
+    "min_s": 0.004557,
+    "max_s": 0.004557,
+    "median_s": 0.004557,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 245760,
+    "throughput_mb_s": 53.93,
+    "throughput_mib_s": 51.43,
+    "samples_checked": 60,
+    "sampled_fraction": 0.0146484375,
+    "failures": 0,
+    "coverage_upper_bound": 0.0498046875
+   },
+   "method2_exact_sampled": {
+    "verdict": "DIRTY",
+    "time_ms": 0.67,
+    "times_s": [
+     0.000671
+    ],
+    "mean_s": 0.000671,
+    "stdev_s": 0.0,
+    "min_s": 0.000671,
+    "max_s": 0.000671,
+    "median_s": 0.000671,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 245760,
+    "throughput_mb_s": 366.46,
+    "throughput_mib_s": 349.49,
+    "samples_checked": 60,
+    "sampled_fraction": 0.0146484375,
+    "failures": 1,
+    "coverage_upper_bound": 0.07861328125
+   },
+   "method2_exact_full": {
+    "verdict": "DIRTY",
+    "time_ms": 21.62,
+    "times_s": [
+     0.021621
+    ],
+    "mean_s": 0.021621,
+    "stdev_s": 0.0,
+    "min_s": 0.021621,
+    "max_s": 0.021621,
+    "median_s": 0.021621,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 16777216,
+    "throughput_mb_s": 775.98,
+    "throughput_mib_s": 740.04,
+    "samples_checked": 4096,
+    "sampled_fraction": 1.0,
+    "failures": 41,
+    "coverage_upper_bound": 0.010009765625
+   },
+   "method3_recovery_scan": {
+    "verdict": "CLEAN",
+    "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+    "verdict_including_bulk_extractor": "CLEAN",
+    "time_ms": 472.49,
+    "times_s": [
+     0.472488
+    ],
+    "mean_s": 0.472488,
+    "stdev_s": 0.0,
+    "min_s": 0.472488,
+    "max_s": 0.472488,
+    "median_s": 0.472488,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_scanned": 16777216,
+    "throughput_mb_s": 35.51,
+    "throughput_mib_s": 33.86,
+    "total_candidates": 0,
+    "per_engine": {
+     "pytsk3": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "photorec": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "png_gap_carver": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "bulk_extractor": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     }
+    },
+    "planted_sha256_recovered": false
+   },
+   "disagreements": {
+    "m1_clean_m2_sampled_dirty": true,
+    "m1_clean_m2_full_dirty": true,
+    "m1_clean_m3_dirty": false,
+    "m2_sampled_clean_m3_dirty": false
+   }
+  }
+ },
+ {
+  "size_mib": 512,
+  "dirty_blocks": 1311,
+  "last_block_entropy": 7.956,
+  "result": {
+   "case": "compressed_survivor",
+   "description": "Last 1311 blocks hold mid-stream zlib data; the rest is wiped.",
+   "size_bytes": 536870912,
+   "block_size": 4096,
+   "dirty_blocks": 1311,
+   "surviving_fraction": 0.01000213623046875,
+   "planted_type": "zlib",
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "method1_sampled_entropy": {
+    "verdict": "CLEAN",
+    "time_ms": 81.63,
+    "times_s": [
+     0.081631
+    ],
+    "mean_s": 0.081631,
+    "stdev_s": 0.0,
+    "min_s": 0.081631,
+    "max_s": 0.081631,
+    "median_s": 0.081631,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 5378048,
+    "throughput_mb_s": 65.88,
+    "throughput_mib_s": 62.83,
+    "samples_checked": 1313,
+    "sampled_fraction": 0.01001739501953125,
+    "failures": 0,
+    "coverage_upper_bound": 0.00226593017578125
+   },
+   "method2_exact_sampled": {
+    "verdict": "DIRTY",
+    "time_ms": 8.45,
+    "times_s": [
+     0.008445
+    ],
+    "mean_s": 0.008445,
+    "stdev_s": 0.0,
+    "min_s": 0.008445,
+    "max_s": 0.008445,
+    "median_s": 0.008445,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 5378048,
+    "throughput_mb_s": 636.8,
+    "throughput_mib_s": 607.3,
+    "samples_checked": 1313,
+    "sampled_fraction": 0.01001739501953125,
+    "failures": 16,
+    "coverage_upper_bound": 0.01844024658203125
+   },
+   "method2_exact_full": {
+    "verdict": "DIRTY",
+    "time_ms": 877.91,
+    "times_s": [
+     0.877914
+    ],
+    "mean_s": 0.877914,
+    "stdev_s": 0.0,
+    "min_s": 0.877914,
+    "max_s": 0.877914,
+    "median_s": 0.877914,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 536870912,
+    "throughput_mb_s": 611.53,
+    "throughput_mib_s": 583.2,
+    "samples_checked": 131072,
+    "sampled_fraction": 1.0,
+    "failures": 1311,
+    "coverage_upper_bound": 0.01000213623046875
+   },
+   "method3_recovery_scan": {
+    "verdict": "CLEAN",
+    "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+    "verdict_including_bulk_extractor": "CLEAN",
+    "time_ms": 11333.09,
+    "times_s": [
+     11.333094
+    ],
+    "mean_s": 11.333094,
+    "stdev_s": 0.0,
+    "min_s": 11.333094,
+    "max_s": 11.333094,
+    "median_s": 11.333094,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_scanned": 536870912,
+    "throughput_mb_s": 47.37,
+    "throughput_mib_s": 45.18,
+    "total_candidates": 0,
+    "per_engine": {
+     "pytsk3": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "photorec": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "png_gap_carver": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "bulk_extractor": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     }
+    },
+    "planted_sha256_recovered": false
+   },
+   "disagreements": {
+    "m1_clean_m2_sampled_dirty": true,
+    "m1_clean_m2_full_dirty": true,
+    "m1_clean_m3_dirty": false,
+    "m2_sampled_clean_m3_dirty": false
+   }
+  }
+ },
+ {
+  "size_mib": 2048,
+  "dirty_blocks": 5243,
+  "last_block_entropy": 7.942,
+  "result": {
+   "case": "compressed_survivor",
+   "description": "Last 5243 blocks hold mid-stream zlib data; the rest is wiped.",
+   "size_bytes": 2147483648,
+   "block_size": 4096,
+   "dirty_blocks": 5243,
+   "surviving_fraction": 0.010000228881835938,
+   "planted_type": "zlib",
+   "warmup": 0,
+   "repeats": 1,
+   "results_identical_across_repeats": true,
+   "method1_sampled_entropy": {
+    "verdict": "CLEAN",
+    "time_ms": 171.38,
+    "times_s": [
+     0.17138
+    ],
+    "mean_s": 0.17138,
+    "stdev_s": 0.0,
+    "min_s": 0.17138,
+    "max_s": 0.17138,
+    "median_s": 0.17138,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 10747904,
+    "throughput_mb_s": 62.71,
+    "throughput_mib_s": 59.81,
+    "samples_checked": 2624,
+    "sampled_fraction": 0.0050048828125,
+    "failures": 0,
+    "coverage_upper_bound": 0.0011386871337890625
+   },
+   "method2_exact_sampled": {
+    "verdict": "DIRTY",
+    "time_ms": 15.93,
+    "times_s": [
+     0.015929
+    ],
+    "mean_s": 0.015929,
+    "stdev_s": 0.0,
+    "min_s": 0.015929,
+    "max_s": 0.015929,
+    "median_s": 0.015929,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 10747904,
+    "throughput_mb_s": 674.74,
+    "throughput_mib_s": 643.48,
+    "samples_checked": 2624,
+    "sampled_fraction": 0.0050048828125,
+    "failures": 29,
+    "coverage_upper_bound": 0.015039443969726562
+   },
+   "method2_exact_full": {
+    "verdict": "DIRTY",
+    "time_ms": 2784.1,
+    "times_s": [
+     2.784101
+    ],
+    "mean_s": 2.784101,
+    "stdev_s": 0.0,
+    "min_s": 2.784101,
+    "max_s": 2.784101,
+    "median_s": 2.784101,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_read": 2147483648,
+    "throughput_mb_s": 771.34,
+    "throughput_mib_s": 735.61,
+    "samples_checked": 524288,
+    "sampled_fraction": 1.0,
+    "failures": 5243,
+    "coverage_upper_bound": 0.010000228881835938
+   },
+   "method3_recovery_scan": {
+    "verdict": "CLEAN",
+    "verdict_rule": "file-recovery engines only (bulk_extractor excluded)",
+    "verdict_including_bulk_extractor": "CLEAN",
+    "time_ms": 28572.89,
+    "times_s": [
+     28.572892
+    ],
+    "mean_s": 28.572892,
+    "stdev_s": 0.0,
+    "min_s": 28.572892,
+    "max_s": 28.572892,
+    "median_s": 28.572892,
+    "warmup": 0,
+    "repeats": 1,
+    "results_identical_across_repeats": true,
+    "repeat_discrepancies": [],
+    "bytes_scanned": 2147483648,
+    "throughput_mb_s": 75.16,
+    "throughput_mib_s": 71.68,
+    "total_candidates": 0,
+    "per_engine": {
+     "pytsk3": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "photorec": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "png_gap_carver": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     },
+     "bulk_extractor": {
+      "status": "ran",
+      "candidates_found": 0,
+      "error": null
+     }
+    },
+    "planted_sha256_recovered": false
+   },
+   "disagreements": {
+    "m1_clean_m2_sampled_dirty": true,
+    "m1_clean_m2_full_dirty": true,
+    "m1_clean_m3_dirty": false,
+    "m2_sampled_clean_m3_dirty": false
+   }
+  }
+ }
+]
