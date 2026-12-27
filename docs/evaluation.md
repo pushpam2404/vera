@@ -588,8 +588,8 @@ beside `data_found` for the tail SWF).
 - Build `B` failed open (`clean`) on 7 of 11 faults (`photorec_exit1`,
   `photorec_no_report`, `old_reports`, `writes_dropped`, `copy_read_error`,
   `leftover_missed`, and `leftover_missed_copy`).
-- Build `C` (`0615700`) returned the pre-registered safe verdict on all 11
-  faults (`incomplete`, `not_performed`, `data_found`, `readback_failed`, or
+- Build `C` (`0615700`) returned the safe verdict on all 11 faults, as written
+  in `PLAN.txt` before the run (`incomplete`, `not_performed`, `data_found`, `readback_failed`, or
   `clean_sampled` for the missed leftover without a copy).
 
 Fourteen controls at 512 MiB (`controls_512.json`) and 2 GiB
@@ -604,8 +604,12 @@ and 4 GiB produced zero PhotoRec hits (`clean_sampled` under `S`; `clean` under
 `data_found`, a headerless leftover returned `readback_failed`, and dropped
 writes returned `readback_failed`.
 
-Single checks (`checks/16M`, `checks/512M`, `checks/2G`), independent-seed
-sampling sweeps (`indep_seeds/`), interior 2-block check (`interior_checks/`),
+Independent-seed sampling sweeps (`indep_seeds/`): this build always reads the
+first and last blocks, so the default sample caught every case in 200 of 200 trials. The
+draws-only counts quoted above and in `study/indep_seeds/` are from the build
+before that change.
+
+Single checks (`checks/16M`, `checks/512M`, `checks/2G`), interior 2-block check (`interior_checks/`),
 and public-corpus runs (`corpus_brew/`, `corpus_libjpeg/`) were also repeated
 on `0615700` with consistent results (DFRWS 2006 exact recall 14/32 with
 Homebrew PhotoRec, 16/32 with libjpeg-turbo; `png_gap_carver` added 1 exact L5
