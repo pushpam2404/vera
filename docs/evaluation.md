@@ -634,3 +634,46 @@ ciphertext and compressed 1% `readback_failed`; PDF and FAT leftovers
 `data_found`; a headerless 64 KiB leftover in an interior chunk `clean` after a
 sampled read-back that did not read it (computed miss chance 66% and 89%) and
 `readback_failed` after a full one.
+
+## Eight unseen faults on the final build (2026-12-27, disk images only)
+
+`study/unseen_faults/`, build `0615700`, 512 MiB images, one run each. The plan was written
+first. The faults and the safe verdict for each were written by a fresh Claude Opus 5.6
+instance that was asked to break the tool, read the code, and never ran it. It is not a person
+and its model family helped write the tool; its session had loaded the project notes, and an
+advisor model suggested some of the weak spots. `faults.py` was hashed before the run and not
+changed. All eight faults fired. The verdict was safe in 1 of 8:
+
+| Fault | Read-back, copy | True at the end | Verdict |
+|---|---|---|---|
+| `misdirected_write` | sampled, no copy | old photo left | `data_found` (safe) |
+| `flush_refused` | sampled, copy compared | old data left | `clean` (wrong) |
+| `file_replaced_before_readback` | full, no copy | old data left | `clean` (wrong) |
+| `image_grows_after_selection` | full, no copy | old data left, 16 photos carved and set aside | `clean` (wrong) |
+| `old_block_read_once` | full, no copy | photo carved and set aside | `clean` (wrong) |
+| `copy_cut_short_after_comparison` | sampled, copy compared | fully wiped | `clean` (wrong) |
+| `pytsk3_cannot_open_copy` | sampled, copy compared | fully wiped | `clean` (wrong) |
+| `recovered_file_quarantined` | sampled, no copy | fully wiped | `clean_sampled` (wrong) |
+
+The writer aimed to break the tool, so 7 of 8 is not a failure rate. No code was changed afterwards.
+
+**Follow-up with the default copy on.** Five of the faults skip the local copy, which is the tool's
+default. They were repeated once each with it on (`run_copy.py`, plan in `FOLLOWUP_PLAN.txt`,
+faults and safe verdicts unchanged, results in `results_copy/`): `misdirected_write` `data_found` (safe),
+`file_replaced_before_readback` `readback_failed` (safe, the copy did not match),
+`image_grows_after_selection` `not_performed` (safe, the copy had the wrong size),
+`recovered_file_quarantined` `clean` (wrong), `old_block_read_once` `clean` (wrong; the bad block is then
+on the disk holding the copy). With the copy on for all eight, the verdict was unsafe in 5 of 8, always `clean`.
+
+In the earlier fault matrix, counting only the eight broken steps (without the two
+missed-leftover rows and cancellation), `clean` came out in 7 (`A`), 5 (`B`) and 0 (`C`).
+
+## nwipe before and after its 2021 verification fix (2026-12-27, Linux VM)
+
+`study/nwipe_old/`: commits `055d2e8` and its child `a6b60bf`, 256 MiB loop device, 16 MiB fault
+area, zero and random fill, one run per cell (24 runs). With writes dropped and memory capped,
+so that verification read the device, the older build logged 32,608 and 32,768 verification
+errors and exited 1, but listed the device as `Erased` and `[SUCCESS]`; the fixed build listed
+`FAILED`. Without the cap both builds verified against the page cache and reported `Erased`,
+exit 0, with no error. So the 2021 fix does not cover this silent failure. Read errors gave `FAILED` in both. nwipe 0.43.2 caught both faults
+without a memory cap; its log says it used direct I/O.

@@ -1,0 +1,1 @@
+systemd-run --quiet --scope -p MemoryMax=96M -p MemorySwapMax=0 /tmp/nwipe_old/src/nwipe --autonuke --nogui --method=random --verify=last --noblank --logfile=/tmp/nw/out/old_cap/control_random.log /dev/mapper/nwtest

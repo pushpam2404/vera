@@ -1,0 +1,44 @@
+[2026/12/27 16:35:16]    info: nwipe 0.30.004
+[2026/12/27 16:35:16]    info: Linux version 7.0.0-44-generic (buildd@bos03-arm
+                               64-054) (aarch64-linux-gnu-gcc (Ubuntu 15.2.0-1
+                               6ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubun
+                               tu) 2.46) #44-Ubuntu SMP PREEMPT_DYNAMIC Fri No
+                               v  6 02:50:28 UTC 2026
+[2026/12/27 16:35:16] warning: /dev/mapper/nwtest USB bridge, no passthru support
+[2026/12/27 16:35:16]  notice: Found /dev/mapper/nwtest,  UNK, Linux device-mapper (linear), 268 MB, S/N=
+[2026/12/27 16:35:16]  notice: bios-version = 2167.0.0.0.0
+[2026/12/27 16:35:16]  notice: bios-release-date = 11/14/2026
+[2026/12/27 16:35:16]  notice: system-manufacturer = Apple Inc.
+[2026/12/27 16:35:16]  notice: system-product-name = Apple Virtualization Generic Platform
+[2026/12/27 16:35:16]  notice: system-version = 1
+[2026/12/27 16:35:16]  notice: system-serial-number = Virtualization-da9afe25-5563-4860-a8b5-3b3c99a57703
+[2026/12/27 16:35:16]  notice: system-uuid = 25fe9ada-6355-6048-a8b5-3b3c99a57703
+[2026/12/27 16:35:16]  notice: chassis-manufacturer = Apple Inc.
+[2026/12/27 16:35:16]  notice: chassis-type = Desktop
+[2026/12/27 16:35:16]  notice: chassis-version = 1
+[2026/12/27 16:35:16]  notice: chassis-serial-number = Virtualization-da9afe25-5563-4860-a8b5-3b3c99a57703
+[2026/12/27 16:35:16]  notice: chassis-asset-tag = Not Specified
+[2026/12/27 16:35:16]  notice: processor-family = ARMv8
+[2026/12/27 16:35:16]  notice: processor-manufacturer = Apple Inc.
+[2026/12/27 16:35:16]  notice: processor-version = Not Specified
+[2026/12/27 16:35:16]  notice: processor-frequency = Unknown
+[2026/12/27 16:35:16]  notice: Opened entropy source '/dev/urandom'.
+[2026/12/27 16:35:16]  notice: /dev/mapper/nwtest, sect/blk/dev 512/4096/268435456
+[2026/12/27 16:35:16]  notice: Invoking method 'PRNG Stream' on /dev/mapper/nwtest
+[2026/12/27 16:35:16]  notice: Starting round 1 of 1 on /dev/mapper/nwtest
+[2026/12/27 16:35:16]  notice: Starting pass 1/1, round 1/1, on /dev/mapper/nwtest
+[2026/12/27 16:35:20]  notice: 268435456 bytes written to /dev/mapper/nwtest
+[2026/12/27 16:35:20]  notice: Verifying pass 1 of 1, round 1 of 1, on /dev/mapper/nwtest
+[2026/12/27 16:35:20]  notice: Verified pass 1 of 1, round 1 of 1, on '/dev/mapper/nwtest'.
+[2026/12/27 16:35:20]  notice: Finished pass 1/1, round 1/1, on /dev/mapper/nwtest
+[2026/12/27 16:35:20]  notice: Finished final round 1 of 1 on /dev/mapper/nwtest
+
+********************************************************************************
+! Device | Status | Thru-put | HH:MM:SS | Model/Serial Number
+--------------------------------------------------------------------------------
+  nwtest | Erased |   0 B/s | 00:00:04 | Linux device-mapp/
+--------------------------------------------------------------------------------
+[2026/12/27 16:35:21] Total Throughput   0 B/s, PRNG Stream, 1R+NB+VL
+********************************************************************************
+
+[2026/12/27 16:35:21]    info: Nwipe successfully completed. See summary table for details.

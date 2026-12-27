@@ -1,0 +1,8 @@
+27 December 2026, app = tag v1.1, faults.py SHA-256 in faults.sha256 (unchanged). All eight fired. Safe: 1 of 8 (misdirected_write).
+No repairs were needed. A first launch did nothing because of a shell quoting mistake; each fault then ran exactly once.
+Per-fault JSON in results/. Table: docs/evaluation.md. Writer's own guesses matched all eight verdicts.
+
+Follow-up with the copy on (FOLLOWUP_PLAN.txt, results_copy/): 3 of the 5 no-copy faults became or stayed safe, 2 stayed `clean`.
+With the copy on in all eight: unsafe in 5 of 8. The guess for misdirected_write in the plan (readback_failed) was wrong: it was
+data_found, which is also safe, because a found file outranks a failed read-back. After the main run, run.py got a `results`
+argument for the output folder; nothing else in it changed.

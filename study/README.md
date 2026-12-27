@@ -22,6 +22,8 @@ that are not published.
 | `corpus_eval/`, `corpus_eval_fix/`, `photorec_bruteforce/` | DFRWS 2006 and NIST CFReDS L0-L5 |
 | `png_gap_recall/` | Two-fragment PNG carver |
 | `nwipe_controls/` | nwipe 0.43.2 in a virtual machine, with injected faults |
+| `nwipe_old/` | nwipe just before and after its 2021 verification fix, same faults |
+| `unseen_faults/` | Eight faults the final build had not seen, plus the five no-copy ones repeated with the copy on |
 | `dc3dd_baseline/`, `timing_repeats/` | Timing |
 
 `recheck_replay/` was made before the comparison learned to ignore bytes past the end

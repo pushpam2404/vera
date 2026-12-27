@@ -1,0 +1,12 @@
+nwipe before and after commit a6b60bf ("Fixes contradictory log messages", 27 May 2021). Written 27 December 2026, before the run.
+
+Builds: `old` = 055d2e8 (its parent), `fix` = a6b60bf itself. Same faults and script as study/nwipe_controls (256 MiB file, loop,
+device-mapper, 16 MiB bad area: writes dropped, read errors; zero and random; one run each, plus two clean controls), last-pass verification.
+From the commit message we expect `old` to log verification errors but list the drive as erased, and `fix` to list it as FAILED.
+A silent pass with no logged error would be a stronger failure. Report exit code, log lines and the summary-table status as they come.
+Note: old versions may read back through the page cache, so sectors_read at the device is recorded for each run.
+
+Added before any run, after reading the source: both builds open the drive without O_DIRECT and never drop the cache. Each case is
+therefore run twice: `ram` = memory unlimited, so the 256 MiB device fits in the cache and verification may never touch it;
+`cap` = nwipe limited to 96 MiB of memory (cgroup), as on a drive larger than RAM, so verification must read the device.
+Expected: `ram` may pass silently in both builds (a different fault, not fixed by a6b60bf); `cap` shows the contradiction in `old` only.

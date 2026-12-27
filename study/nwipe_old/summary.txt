@@ -1,0 +1,25 @@
+build memory case exit table_status verification_errors final_line device_kept_old_data
+old | ram | control_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+old | ram | control_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+old | ram | drop_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | YES
+old | ram | drop_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | YES
+old | ram | readerr_zero | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+old | ram | readerr_random | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+old | cap | control_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+old | cap | control_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+old | cap | drop_zero | 1 | Erased | 32608 | Nwipe successfully completed. See summary table for details. | YES
+old | cap | drop_random | 1 | Erased | 32768 | Nwipe successfully completed. See summary table for details. | YES
+old | cap | readerr_zero | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+old | cap | readerr_random | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+fix | ram | control_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+fix | ram | control_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+fix | ram | drop_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | YES
+fix | ram | drop_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | YES
+fix | ram | readerr_zero | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+fix | ram | readerr_random | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+fix | cap | control_zero | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+fix | cap | control_random | 0 | Erased | 0 | Nwipe successfully completed. See summary table for details. | no
+fix | cap | drop_zero | 1 | FAILED | 32768 | Nwipe exited with errors, check the log & summary table for individual dri | YES
+fix | cap | drop_random | 1 | FAILED | 32768 | Nwipe exited with errors, check the log & summary table for individual dri | YES
+fix | cap | readerr_zero | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES
+fix | cap | readerr_random | 255 | FAILED | 0 | Nwipe exited with fatal errors on device = /dev/mapper/nwtest | YES

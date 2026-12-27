@@ -1,0 +1,11 @@
+Unseen faults. Written 27 December 2026, before the faults existed.
+
+Question: does the frozen final build (0615700, tag v1.1) say `clean` wrongly under faults its authors did not choose?
+Writer: a fresh Claude Opus 5.6 instance (xhigh effort), not a person. It gets the code in code/app, run.py and the list of the
+  eight known broken steps, and is asked for exactly eight new ones. It has not seen this project's conversation. The same model
+  family wrote much of the tool, so this is weaker than a stranger: say so wherever the result is used.
+Order: the writer states the safe verdicts for each fault in faults.py and never runs the tool. We record the SHA-256 of
+  faults.py, then run all eight once on 512 MiB images. We do not change the code under app/ whatever comes out.
+Allowed repair: only if a fault did not fire (its witness is false) or its script has a bug. Every repair is listed in REPAIRS.txt with
+  the first result. Safe verdicts are never edited.
+Reporting: all eight, including any wrong `clean`, any crash and any fault that could not be made to fire.

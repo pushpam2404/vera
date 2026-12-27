@@ -1,0 +1,10 @@
+Follow-up, written 27 December 2026 before it ran, after the main result (7 of 8 unsafe) was known.
+
+Why: five of the eight faults skip the local copy (copy=False). The copy is the tool's default, so that is a weaker setup.
+What: the same five faults, faults.py unchanged (same SHA-256), run once each through run_copy.py, which only forces copy=True.
+Safe verdicts: unchanged, as the writer set them. The first result stands and is still reported; this is reported beside it.
+Expected from the code: misdirected_write and file_replaced_before_readback -> readback_failed (the copy is compared);
+  image_grows_after_selection -> not clean, if dd copies the grown file; recovered_file_quarantined -> clean, still unsafe (the copy
+  matches and the vanished file is still skipped); old_block_read_once -> clean, still unsafe.
+Known limit: with the copy on, the stand-in for old_block_read_once changes the copy while PhotoRec reads it, so the bad block is
+  then on the disk that holds the copy, not on the wiped drive.

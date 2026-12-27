@@ -1,0 +1,2 @@
+nwipe version 0.30.003
+7.0.0-44-generic

@@ -1,0 +1,43 @@
+[2026/12/27 16:35:21] warning: /dev/mapper/nwtest USB bridge, no passthru support
+[2026/12/27 16:35:21]  notice: Found /dev/mapper/nwtest,  UNK, Linux device-mapper (linear), 268 MB, S/N=
+[2026/12/27 16:35:21]  notice: bios-version = 2167.0.0.0.0
+[2026/12/27 16:35:21]  notice: bios-release-date = 11/14/2026
+[2026/12/27 16:35:21]  notice: system-manufacturer = Apple Inc.
+[2026/12/27 16:35:21]  notice: system-product-name = Apple Virtualization Generic Platform
+[2026/12/27 16:35:21]  notice: system-version = 1
+[2026/12/27 16:35:21]  notice: system-serial-number = Virtualization-da9afe25-5563-4860-a8b5-3b3c99a57703
+[2026/12/27 16:35:21]  notice: system-uuid = 25fe9ada-6355-6048-a8b5-3b3c99a57703
+[2026/12/27 16:35:21]  notice: chassis-manufacturer = Apple Inc.
+[2026/12/27 16:35:21]  notice: chassis-type = Desktop
+[2026/12/27 16:35:21]  notice: chassis-version = 1
+[2026/12/27 16:35:21]  notice: chassis-serial-number = Virtualization-da9afe25-5563-4860-a8b5-3b3c99a57703
+[2026/12/27 16:35:21]  notice: chassis-asset-tag = Not Specified
+[2026/12/27 16:35:21]  notice: processor-family = ARMv8
+[2026/12/27 16:35:21]  notice: processor-manufacturer = Apple Inc.
+[2026/12/27 16:35:21]  notice: processor-version = Not Specified
+[2026/12/27 16:35:21]  notice: processor-frequency = Unknown
+[2026/12/27 16:35:21]  notice: Opened entropy source '/dev/urandom'.
+[2026/12/27 16:35:21]  notice: /dev/mapper/nwtest, sect/blk/dev 512/4096/268435456
+[2026/12/27 16:35:21]  notice: Invoking method 'Zero Fill' on /dev/mapper/nwtest
+[2026/12/27 16:35:21]  notice: Starting round 1 of 1 on /dev/mapper/nwtest
+[2026/12/27 16:35:21]  notice: Starting pass 1/1, round 1/1, on /dev/mapper/nwtest
+[2026/12/27 16:35:25]  notice: 268435456 bytes written to /dev/mapper/nwtest
+[2026/12/27 16:35:25]  notice: Finished pass 1/1, round 1/1, on /dev/mapper/nwtest
+[2026/12/27 16:35:25]  notice: Finished final round 1 of 1 on /dev/mapper/nwtest
+[2026/12/27 16:35:25]  notice: Blanking device /dev/mapper/nwtest
+[2026/12/27 16:35:29]  notice: Verifying that /dev/mapper/nwtest is empty.
+[2026/12/27 16:35:29]  notice: [FAILURE] /dev/mapper/nwtest Verification errors, not empty
+[2026/12/27 16:35:29]  notice: [FAILURE] /dev/mapper/nwtest may not be blanked
+[2026/12/27 16:35:29]   error: 32768 verification errors on '/dev/mapper/nwtest'.
+[2026/12/27 16:35:29]   fatal: Nwipe exited with non fatal errors on device = /dev/mapper/nwtest
+
+
+********************************************************************************
+! Device | Status | Thru-put | HH:MM:SS | Model/Serial Number
+--------------------------------------------------------------------------------
+! nwtest |-FAILED-|   0 B/s | 00:00:08 | Linux device-mapp/
+--------------------------------------------------------------------------------
+[2026/12/27 16:35:29] Total Throughput   0 B/s, Zero Fill, 1R+B+VL
+********************************************************************************
+
+[2026/12/27 16:35:29]    info: Nwipe exited with errors, check the log & summary table for individual drive status.

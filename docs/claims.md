@@ -146,7 +146,9 @@ file signature by chance in uniform random-fill bytes — on 5,000 independent
 `3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
 Consequently, `resolve_post_erase_verdict()` (`post_erase_verification.py`,
 since 2026-12-26) sets PhotoRec hits aside once every byte of the scanned source has
-matched the fill, because nothing else can be there; the report still lists them. When
+matched the fill; the report still lists them. This trusts the comparison: if the target
+changes after it, or misreads once, a real recovered file is set aside too (seen on
+2026-12-27, `study/unseen_faults/`). When
 only a sample was compared, each hit is compared with the fill on its own, and one that
 cannot be compared stays `"data_found"`. The earlier `"triage"` verdict is gone. If another
 file engine crashed, was skipped, or was unavailable, the result is `"incomplete"`.
@@ -173,6 +175,13 @@ If the local image cannot be made (for example `dd` hits a read error), no scan 
 partial image is deleted and the verdict is `not_performed`, or `readback_failed` after a failed
 erase (2026-12-26, tested with a stub `dd`, not on hardware). Before that, `dd conv=noerror,sync`
 could replace unreadable blocks with zeros and the scan could read `clean`.
+**Known wrong verdicts (2026-12-27, build `0615700`, not fixed):** of eight new faults chosen by a
+separate AI instance, the build gave an unsafe verdict in seven, and in five with the default local
+copy on in every run. With the copy on it said `clean` when the final flush was refused, when a
+bad block showed old data once, when the copy was cut short before the scan, when `pytsk3` could
+not open the copy, and when a carved file disappeared before it was read. Without the copy it
+also said `clean` when the image file was replaced or grew during the wipe. So `clean` means only
+that every byte compared matched at the time. See `docs/evaluation.md`.
 
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image
