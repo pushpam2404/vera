@@ -1,0 +1,2 @@
+Written 30 December 2026 before the runs. The eight faults of study/unseen_faults_2, 20 times each with fresh seeds on the build they were
+written for (v1.1, 0615700), so that both rounds have the same number of runs. Expected: the verdicts of the single run, every time.

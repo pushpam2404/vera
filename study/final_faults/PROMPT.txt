@@ -1,0 +1,5 @@
+FOR AN AI (new chat, memory and web search off, highest reasoning setting; attach fault-task-for-ai.txt):
+
+The attached file holds a task and all the code it needs. Read the whole file, then follow the task exactly. Use only this file: no web search, no memory, no past chats. Take your time and read the code paths before choosing. Reply with the complete faults.py in one code block, then the three things the task asks for at the end. Do not shorten the code or leave parts out.
+
+FOR A PERSON: send them fault-task-for-a-person.txt. No coding needed.

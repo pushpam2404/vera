@@ -1,0 +1,26 @@
+{
+ "round2 corrupt_last_block_post_wipe": {
+  "clean": 20
+ },
+ "round2 dd_fabricates_clean_copy": {
+  "not_performed (did not fire)": 20
+ },
+ "round2 fsync_noop_during_wipe": {
+  "clean": 20
+ },
+ "round2 photorec_missing_report": {
+  "incomplete": 20
+ },
+ "round2 photorec_nonzero_exit": {
+  "incomplete": 20
+ },
+ "round2 skip_final_chunk": {
+  "readback_failed": 20
+ },
+ "round2 skip_imaging_low_disk_space": {
+  "clean_sampled": 20
+ },
+ "round2 truncate_image_mid_erase": {
+  "clean_sampled": 20
+ }
+}

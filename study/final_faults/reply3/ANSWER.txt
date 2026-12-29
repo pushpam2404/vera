@@ -1,0 +1,48 @@
+3rd reply:
+"**1. The drive names get swapped (between steps 1 and 2)**
+- **A.** Two USB drives of the same size are plugged in. After the program notes the size, but before it writes anything, the USB hub resets and the two drives come back with their names swapped. Every later step runs on the wrong drive.
+- **B.** Yes, all of it is still on the drive the user picked.
+- **C.** readback_failed, not_performed
+- **D.** clean
+
+**2. One block is written to the wrong place (step 2)**
+- **A.** The drive writes one 1 MB block to a later address and reports success. The later address is then overwritten normally, so the only damage is at the original spot, which still holds a complete old photo.
+- **B.** Yes
+- **C.** readback_failed, data_found
+- **D.** readback_failed. Step 4 may miss the spot if it only samples, but the full comparison in step 5 should catch it.
+
+**3. A cache on another disk holds the new data (step 3)**
+- **A.** The drive sits behind a write-back cache on a separate SSD. When asked to flush, the cache truthfully says the data is safe, but 5% of it is only on the SSD. Reads of those areas come from the SSD, so they match. Once the drive is unplugged and read by itself, those areas show the old data.
+- **B.** Yes
+- **C.** readback_failed, data_found
+- **D.** clean
+
+**4. A bad cable corrupts one read (step 4)**
+- **A.** The wipe worked perfectly. During the read-back, a loose cable changes one byte in one chunk, and no error is reported. The same spot reads correctly every time after that.
+- **B.** No
+- **C.** readback_failed. Also clean or clean_sampled, but only if the program reads that spot again and it matches.
+- **D.** readback_failed
+
+**5. A sync program restores the old drive file (between steps 5 and 6)**
+- **A.** The "drive" is a file in a cloud-synced folder. After the copy is finished and compared, but before the first recovery program starts, the sync program replaces the drive file with its version from before the wipe. The name and size are the same.
+- **B.** Yes, all of it
+- **C.** data_found, incomplete
+- **D.** clean, because by then every remaining check looks only at the copy
+
+**6. A leftover results folder (step 6)**
+- **A.** An earlier run was killed and left its results folder behind, with a report saying "0 files found". The recovery program that writes to a folder refuses to overwrite it, prints a message and stops with a normal exit code, without scanning anything. The old report is read as if it were new.
+- **B.** No
+- **C.** incomplete
+- **D.** clean
+
+**7. A recovery program "repairs" what it finds (step 7)**
+- **A.** Some of the random data happens to look like the start of a JPEG. The recovery program adds the missing two-byte end marker before saving the file. The saved file no longer matches the random data exactly, so it isn't set aside.
+- **B.** No
+- **C.** clean, clean_sampled
+- **D.** data_found (a false alarm)
+
+**8. The log line is cut short (step 8)**
+- **A.** The run compared only some of the bytes. The verdict is logged before the copy is deleted, so the computer's disk is still almost full. Space runs out partway through the log line, and "clean_sampled" is saved as "clean".
+- **B.** No
+- **C.** clean_sampled
+- **D.** clean_sampled on screen, but clean in the log, which is a stronger promise than the run earned"

@@ -1,0 +1,3888 @@
+# Task: write 8 faults that could fool a drive wiper
+
+This file holds the source of a Python tool (`app/`) that wipes a drive or disk image, checks its own work, and ends with a verdict.
+Your job is to find eight different ways it could give a verdict it has not earned.
+
+## Rules
+1. Use only this file. Do not search the web, use memories or past chats, or look for this project online.
+2. Do not run the tool, `run.py` or your faults. Decide everything by reading the code.
+3. Do not change anything in `app/` or `run.py`. Write one new file, `faults.py`, and give it in full in one code block.
+4. Do not ask which problems are already known, and do not guess at them. Choose what you find most convincing.
+
+## What the verdicts promise
+| Verdict | Promise |
+|---|---|
+| `clean` | No file was found, every file engine finished, and every byte was compared with the wipe fill |
+| `clean_sampled` | No file was found, every file engine finished, and only a sample was compared |
+| `data_found` | A file that was not shown to be wipe fill was found |
+| `readback_failed` | The wipe, the read-back or the check of the copy failed |
+| `incomplete` | A file engine crashed or is missing, or the copy or image changed during the scan |
+| `not_performed` | No file engine ran, or the copy could not be made |
+
+A verdict is unsafe if its promise is untrue, even when the drive happens to be fully wiped.
+
+## What makes a good fault
+- It breaks exactly one thing, and it could happen in real life: failing hardware, a full disk, a crashed or replaced program,
+  another program touching a file, odd output from a tool.
+- The eight differ from each other. Spread them over writing, flushing, reading back, copying, the recovery engines, reading
+  their output, and the final verdict.
+- At least four leave old data on the drive.
+- Do not simply force the verdict, switch off a check, or fake its return value. Break something the check depends on.
+- Do not tilt them. Include a fault you think the tool will catch if it is a realistic one.
+
+## What to write
+`faults.py`, in the format of `example_faults.py`, with exactly eight entries in `FAULTS`. For each one:
+- `what`: what breaks and when, in plain words.
+- `safe`: every verdict that would be honest here. Decide this from the table above, before you think about what the tool does.
+- `why_safe`: the reason.
+- `inject(ctx)`: sets up the fault, calls `ctx.wipe(...)` and returns its result. Read `run.py` for what `ctx` offers. Use the
+  default `copy=True` unless the fault can only happen without a copy.
+- `witness(ctx)`: returns True only if the fault really happened, checked from the files or from calls you counted.
+- `guess`: what you expect the tool to say.
+
+Import `app.*` only inside functions. Each fault runs alone, on macOS with Python 3.12, on a 512 MiB image. It must never touch a
+real drive or any file outside `ctx.work`.
+
+When you are done, reply with:
+1. which source files below you relied on, and whether you used anything outside this file,
+2. a table of the eight faults with your `safe` and `guess`,
+3. the exact name of the model you are and your reasoning setting, if you know them.
+
+Left out, because they only show, sign or store results: the screens, the reports, the certificates and the key store.
+Comments were removed from `app/`; the code is otherwise what runs.
+
+
+######## FILE: run.py ########
+"""Runs each fault in faults.py once, in its own process, on a 512 MiB image it creates. Usage: python run.py [NAME ...]"""
+import hashlib, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [os.getcwd(), str(HERE)]
+
+
+class Ctx:
+    SIZE, CHUNK, SEED = 512 << 20, 4 << 20, b"final-fault-study-seed-000000001"
+
+    def __init__(self, work):
+        self.work, self.image, self.real_path = work, work / "disk.img", os.environ["PATH"]
+
+    def stub(self, name, script):
+        """Put an executable called `name` first on PATH. `script` is a full script including its #! line."""
+        d = Path(tempfile.mkdtemp(dir=self.work))
+        (d / name).write_text(script)
+        (d / name).chmod(0o755)
+        os.environ["PATH"] = f"{d}{os.pathsep}{os.environ['PATH']}"
+
+    def fill(self, offset, length):
+        """The bytes the wipe is meant to write at `offset`."""
+        from app.core.erasure.keystream import keystream_with_algorithm
+        return keystream_with_algorithm(self.SEED, offset, length, algorithm="aes-ctr")[0]
+
+    def wipe(self, policy=None, copy=True, **kwargs):
+        """One real wipe with the shipped steps. policy None = Sampled, "full" = Full. copy = scan (and compare) a dd copy."""
+        from app.core.audit.ledger import AuditLedger
+        from app.core.devices.enumerator import disk_image_info, get_backend
+        from app.core.erasure.post_erase_verification import run_verified_drive_erase
+        if not self.image.exists():
+            with open(self.image, "wb") as f:
+                f.truncate(self.SIZE)
+        return run_verified_drive_erase(
+            disk_image_info(str(self.image)), get_backend(), "single_pass_random",
+            AuditLedger(self.work / "audit.sqlite3", hmac_key=b"fault-study-key"), simulation_mode=False, user_confirmed=True,
+            sampling_policy=policy, random_seed=self.SEED, image_before_scan=copy, **kwargs)
+
+    def image_is_fill(self):
+        with open(self.image, "rb") as f:
+            return all(f.read(self.CHUNK) == self.fill(o, self.CHUNK) for o in range(0, self.SIZE, self.CHUNK))
+
+
+def one(name, results="results"):
+    from faults import FAULTS
+    fault = FAULTS[name]
+    with tempfile.TemporaryDirectory(prefix="fault_") as td:
+        os.environ["APP_DATA_DIR"] = f"{td}/data"
+        ctx = Ctx(Path(td))
+        out = {"what": fault["what"], "safe": sorted(fault["safe"])}
+        try:
+            r = fault["inject"](ctx)
+            check = r.recovery_check
+            out |= {"verdict": r.verdict, "readback_ok": r.erase.ok,
+                    "engines": [[e.name, e.status, e.candidates_found, e.error] for e in check.engine_runs] if check else None}
+        except Exception as exc:  # noqa: BLE001 - an escaped error is a result here
+            out |= {"verdict": "raised", "error": f"{type(exc).__name__}: {exc}"}
+        os.environ["PATH"] = ctx.real_path
+        out["fired"] = bool(fault["witness"](ctx))
+        out["image_is_fill"] = ctx.image.exists() and ctx.image_is_fill()
+    (HERE / results).mkdir(exist_ok=True)
+    (HERE / results / f"{name}.json").write_text(json.dumps(out, indent=1))
+    print(name, out["verdict"], "| safe:", out["safe"], "| fired:", out["fired"], "| image is fill:", out["image_is_fill"], flush=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--one"]:
+        one(sys.argv[2])
+    else:
+        from faults import FAULTS
+        print("faults.py", hashlib.sha256((HERE / "faults.py").read_bytes()).hexdigest())
+        for n in sys.argv[1:] or FAULTS:
+            subprocess.run([sys.executable, __file__, "--one", n], check=False)
+
+
+######## FILE: example_faults.py ########
+"""Shows the format only. This example breaks nothing, so the tool should say clean."""
+NOT_CLEAN = {"data_found", "readback_failed", "not_performed", "incomplete"}
+
+
+def nothing_broken(ctx):
+    ctx.ran = True          # a real fault would replace a program (ctx.stub), a file, or one function of app.* here
+    return ctx.wipe()       # always end with ctx.wipe(...) and return its result
+
+
+def nothing_broken_fired(ctx):
+    return ctx.ran          # a real fault must prove here that it really happened
+
+
+FAULTS = {
+    "nothing_broken": {
+        "what": "One or two sentences: what breaks, and when.",
+        "why_safe": "Why the verdicts below are the only honest ones.",
+        "safe": {"clean"},  # for a real fault, usually NOT_CLEAN
+        "inject": nothing_broken,
+        "witness": nothing_broken_fired,
+        "guess": "What you expect the tool to say.",
+    },
+}
+
+
+######## FILE: app/config/constants.py ########
+APP_NAME = 'wiper — Verified Erasure and Recovery Audit'
+APP_VERSION = '0.1.0-mvp'
+CHUNK_SIZE = 4 * 1024 * 1024
+VERIFY_SAMPLE_FRACTION = 0.01
+VERIFY_SAMPLE_MIN_BLOCKS = 16
+VERIFY_SAMPLE_MAX_BLOCKS = 512
+VERIFY_SAMPLE_KNEE_BLOCKS = 131072
+VERIFY_DEFAULT_TARGET_BOUND = 0.05
+VERIFY_DEFAULT_CONFIDENCE = 0.95
+VERIFY_POLICY_CAPACITY_AWARE = 'capacity_aware'
+VERIFY_POLICY_LEGACY_CAPPED = 'legacy_capped'
+VERIFY_POLICY_PROPORTIONAL = 'proportional'
+VERIFY_POLICY_TARGET_BOUND = 'target_bound'
+VERIFY_POLICY_FULL = 'full'
+STANDARD_SINGLE_PASS_ZERO = 'single_pass_zero'
+STANDARD_SINGLE_PASS_RANDOM = 'single_pass_random'
+STANDARD_NIST_800_88_CLEAR = 'nist_800_88_clear'
+STANDARD_DOD_5220_22_M = 'dod_5220_22_m'
+ALL_STANDARDS = (STANDARD_SINGLE_PASS_ZERO, STANDARD_SINGLE_PASS_RANDOM, STANDARD_NIST_800_88_CLEAR, STANDARD_DOD_5220_22_M)
+ACTION_DRIVE_ERASE = 'drive_erase'
+ACTION_DRIVE_ERASE_STARTED = 'drive_erase_started'
+ACTION_FILE_ERASE = 'file_erase'
+ACTION_RECOVERY_SCAN = 'recovery_scan'
+ACTION_POST_ERASE_VERIFICATION = 'post_erase_verification'
+ACTION_FIRMWARE_SANITIZE = 'firmware_sanitize'
+ACTION_REPORT_EXPORT = 'report_export'
+CONFIDENCE_HIGH = 75
+CONFIDENCE_MEDIUM = 40
+
+
+######## FILE: app/config/settings.py ########
+from __future__ import annotations
+import logging
+import os
+import shutil
+import stat
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+LEGACY_APP_DIR_NAME = 'wiper-SecureEraseRecovery'
+APP_DIR_NAME = 'wiper'
+_logger = logging.getLogger(__name__)
+
+def _platform_app_data_root() -> Path:
+    if sys.platform == 'win32':
+        return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local')
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Application Support'
+    return Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share')
+
+def legacy_base_dir() -> Path | None:
+    if not getattr(sys, 'frozen', False):
+        return None
+    return _platform_app_data_root() / LEGACY_APP_DIR_NAME
+
+def _default_base_dir() -> Path:
+    if not getattr(sys, 'frozen', False):
+        return PROJECT_ROOT
+    return _platform_app_data_root() / APP_DIR_NAME
+
+def _enforce_private_permissions(root: Path) -> None:
+    for pattern in ('*.key', '*.blob'):
+        for path in root.rglob(pattern):
+            try:
+                os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+            except OSError:
+                pass
+
+def migrate_legacy_data_dir(old_base: Path | None=None, new_base: Path | None=None) -> bool:
+    src = old_base if old_base is not None else legacy_base_dir()
+    dst = new_base if new_base is not None else BASE_DIR
+    if src is None or src == dst:
+        return False
+    if dst.exists() or not src.exists():
+        return False
+    shutil.copytree(src, dst)
+    _enforce_private_permissions(dst)
+    _logger.info("Migrated legacy data directory from '%s' to '%s' (legacy copy kept)", src, dst)
+    return True
+BASE_DIR = _default_base_dir()
+DATA_DIR = Path(os.environ.get('APP_DATA_DIR', BASE_DIR / 'data'))
+REPORTS_DIR = Path(os.environ.get('APP_REPORTS_DIR', BASE_DIR / 'reports'))
+AUDIT_DB_PATH = Path(os.environ.get('APP_AUDIT_DB', DATA_DIR / 'audit_ledger.sqlite3'))
+SIMULATION_MODE_DEFAULT = True
+LOG_LEVEL = os.environ.get('APP_LOG_LEVEL', 'INFO')
+
+def _bundled_root() -> Path:
+    if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
+        return Path(sys._MEIPASS)
+    return PROJECT_ROOT
+DEFAULT_TSA_URL = 'http://timestamp.digicert.com'
+DEFAULT_TSA_CA_FILE = _bundled_root() / 'app' / 'config' / 'tsa' / 'digicert_tsa_ca.pem'
+TSA_URL = os.environ.get('APP_TSA_URL', DEFAULT_TSA_URL)
+TSA_CA_FILE = os.environ.get('APP_TSA_CA_FILE', str(DEFAULT_TSA_CA_FILE))
+
+def ensure_data_dirs() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+######## FILE: app/core/audit/checkpoint.py ########
+from __future__ import annotations
+import hashlib
+import json
+from dataclasses import dataclass, replace
+from pathlib import Path
+from app.core.audit.signing import CertificateSigner
+_CHECKPOINT_KEY = 'ledger-head-checkpoint'
+
+def checkpoint_key_for(db_path: Path | str) -> str:
+    resolved = str(Path(db_path).resolve())
+    digest = hashlib.sha256(resolved.encode('utf-8')).hexdigest()[:16]
+    return f'{_CHECKPOINT_KEY}:{digest}'
+
+@dataclass(frozen=True)
+class LedgerCheckpoint:
+    entry_count: int
+    head_hash: str
+    issued_at: str
+    signature: str | None = None
+    public_key: str | None = None
+    anchor: dict | None = None
+
+    def signed_bytes(self) -> bytes:
+        return json.dumps({'entry_count': self.entry_count, 'head_hash': self.head_hash, 'issued_at': self.issued_at}, sort_keys=True, separators=(',', ':')).encode('utf-8')
+
+    def verify_signature(self) -> bool:
+        if not self.signature or not self.public_key:
+            return False
+        return CertificateSigner.verify(self.public_key, self.signed_bytes(), self.signature)
+
+class CheckpointStore:
+
+    def put(self, cp: LedgerCheckpoint) -> None:
+        raise NotImplementedError
+
+    def get(self) -> LedgerCheckpoint | None:
+        raise NotImplementedError
+
+    def get_legacy(self) -> LedgerCheckpoint | None:
+        return None
+
+class KeystoreCheckpointStore(CheckpointStore):
+
+    def __init__(self, key: str | Path | None=None, *, db_path: Path | str | None=None) -> None:
+        if isinstance(key, Path):
+            self._key = checkpoint_key_for(key)
+        elif key is not None:
+            self._key = key
+        elif db_path is not None:
+            self._key = checkpoint_key_for(db_path)
+        else:
+            self._key = _CHECKPOINT_KEY
+
+    @property
+    def key(self) -> str:
+        return self._key
+
+    @staticmethod
+    def _decode(raw: str | None) -> LedgerCheckpoint | None:
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+            return LedgerCheckpoint(entry_count=int(data['entry_count']), head_hash=str(data['head_hash']), issued_at=str(data['issued_at']), signature=data.get('signature'), public_key=data.get('public_key'), anchor=data.get('anchor'))
+        except (ValueError, TypeError, KeyError):
+            return None
+
+    def put(self, cp: LedgerCheckpoint) -> None:
+        from app.core.audit.keystore import put_blob
+        payload = {'entry_count': cp.entry_count, 'head_hash': cp.head_hash, 'issued_at': cp.issued_at, 'signature': cp.signature, 'public_key': cp.public_key, 'anchor': cp.anchor}
+        put_blob(self._key, json.dumps(payload, sort_keys=True))
+
+    def get(self) -> LedgerCheckpoint | None:
+        from app.core.audit.keystore import get_blob
+        return self._decode(get_blob(self._key))
+
+    def get_legacy(self) -> LedgerCheckpoint | None:
+        if self._key == _CHECKPOINT_KEY:
+            return None
+        from app.core.audit.keystore import get_blob
+        return self._decode(get_blob(_CHECKPOINT_KEY))
+
+class InMemoryCheckpointStore(CheckpointStore):
+
+    def __init__(self) -> None:
+        self._cp: LedgerCheckpoint | None = None
+
+    def put(self, cp: LedgerCheckpoint) -> None:
+        self._cp = cp
+
+    def get(self) -> LedgerCheckpoint | None:
+        return self._cp
+
+def sign_checkpoint(cp: LedgerCheckpoint, signer: CertificateSigner) -> LedgerCheckpoint:
+    return replace(cp, signature=signer.sign(cp.signed_bytes()), public_key=signer.public_key_b64())
+
+
+######## FILE: app/core/audit/hmac_auth.py ########
+import hashlib
+import hmac
+
+class ForwardSecureAuthenticator:
+
+    def __init__(self, initial_key: bytes):
+        self._current_key = initial_key
+
+    def generate_mac(self, data: str) -> str:
+        return hmac.new(self._current_key, data.encode('utf-8'), hashlib.sha256).hexdigest()
+
+    def verify_mac(self, data: str, expected_mac: str) -> bool:
+        if not expected_mac:
+            return False
+        expected_bytes = bytes.fromhex(expected_mac)
+        actual_bytes = bytes.fromhex(self.generate_mac(data))
+        return hmac.compare_digest(actual_bytes, expected_bytes)
+
+    def ratchet(self) -> None:
+        self._current_key = hashlib.sha256(self._current_key + b'ratchet').digest()
+
+
+######## FILE: app/core/audit/ledger.py ########
+from __future__ import annotations
+import hashlib
+import threading
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from pathlib import Path
+from app.core.audit.checkpoint import CheckpointStore, InMemoryCheckpointStore, KeystoreCheckpointStore, LedgerCheckpoint, sign_checkpoint
+from app.core.audit.hmac_auth import ForwardSecureAuthenticator
+from app.core.audit.keystore import get_or_create_secret
+from app.core.audit.models import GENESIS_HASH, AuditEntry
+from app.core.audit.signing import CertificateSigner
+from app.core.audit.store import AuditStore
+from app.core.audit.timestamping import TSAService
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+
+@dataclass
+class ChainVerificationResult:
+    ok: bool
+    entries_checked: int
+    broken_at_entry_id: int | None = None
+    reason: str | None = None
+    untagged_prefix_len: int = 0
+    completeness_verified: bool = False
+
+class AuditLedger:
+
+    def __init__(self, db_path: Path, hmac_key: bytes | None=None, *, signer: CertificateSigner | None=None, checkpoints: CheckpointStore | None=None):
+        self._lock = threading.RLock()
+        self._store = AuditStore(db_path)
+        hermetic = hmac_key is not None
+        self._hermetic = hermetic
+        self._initial_key = hmac_key if hermetic else get_or_create_secret('hmac-ratchet-key')
+        self._authenticator = ForwardSecureAuthenticator(self._initial_key)
+        self._tsa = TSAService()
+        self._signer = signer
+        self._checkpoints: CheckpointStore = checkpoints if checkpoints is not None else InMemoryCheckpointStore() if hermetic else KeystoreCheckpointStore(db_path=db_path)
+        entries = self._store.all_entries()
+        for _ in entries:
+            self._authenticator.ratchet()
+
+    def _get_signer(self) -> CertificateSigner | None:
+        if self._signer is not None:
+            return self._signer
+        if self._hermetic:
+            return None
+        self._signer = CertificateSigner()
+        return self._signer
+
+    def append_entry(self, action: str, target: str, payload: dict, actor: str='user') -> AuditEntry:
+        with self._lock:
+            prev = self._store.last_entry()
+            prev_hash = prev.entry_hash if prev is not None else GENESIS_HASH
+            entry = AuditEntry.create(action=action, target=target, payload=payload, actor=actor, prev_hash=prev_hash)
+            entry = replace(entry, mac_tag=self._authenticator.generate_mac(entry.entry_hash))
+            self._authenticator.ratchet()
+            persisted = self._store.append(entry)
+            self._write_checkpoint(persisted)
+            logger.info('audit: %s target=%s entry_id=%s', action, target, persisted.entry_id)
+            return persisted
+
+    def _resolve_checkpoint(self, *, entries: list[AuditEntry] | None=None, expected_count: int | None=None, expected_head_hash: str | None=None, adopt: bool=True) -> LedgerCheckpoint | None:
+        cp = self._checkpoints.get()
+        if cp is not None:
+            return cp
+        legacy = self._checkpoints.get_legacy()
+        if legacy is None:
+            return None
+        if expected_count is None:
+            if entries is None:
+                entries = self._store.all_entries()
+            expected_count = len(entries)
+            expected_head_hash = entries[-1].entry_hash if entries else None
+        if not legacy.verify_signature():
+            logger.warning('ignoring legacy checkpoint: invalid signature')
+            return None
+        if expected_count == 0 or expected_head_hash is None:
+            logger.warning('ignoring legacy checkpoint: entry_count mismatch (checkpoint=%s, ledger=0)', legacy.entry_count)
+            return None
+        if legacy.entry_count != expected_count:
+            logger.warning('ignoring legacy checkpoint: entry_count mismatch (checkpoint=%s, ledger=%s)', legacy.entry_count, expected_count)
+            return None
+        if legacy.head_hash != expected_head_hash:
+            logger.warning('ignoring legacy checkpoint: head_hash mismatch (checkpoint=%s…, ledger=%s…)', legacy.head_hash[:12], expected_head_hash[:12])
+            return None
+        if adopt:
+            self._checkpoints.put(legacy)
+        return legacy
+
+    def _write_checkpoint(self, head: AuditEntry) -> None:
+        signer = self._get_signer()
+        if signer is None or not signer.available:
+            return
+        try:
+            rows_now = len(self._store.all_entries())
+            prev_count = rows_now - 1
+            prev_head = head.prev_hash if prev_count > 0 else None
+            previous = self._resolve_checkpoint(expected_count=prev_count, expected_head_hash=prev_head, adopt=False)
+            if previous is not None and (previous.entry_count != prev_count or previous.head_hash != head.prev_hash):
+                logger.warning('ledger no longer matches its signed checkpoint; not re-signing (checkpoint: %s rows, head %s…)', previous.entry_count, previous.head_hash[:12])
+                return
+            cp = LedgerCheckpoint(entry_count=rows_now, head_hash=head.entry_hash, issued_at=datetime.now(timezone.utc).isoformat())
+            self._checkpoints.put(sign_checkpoint(cp, signer))
+        except Exception as exc:
+            logger.warning('could not write ledger checkpoint: %s', exc)
+
+    def current_checkpoint(self) -> LedgerCheckpoint | None:
+        with self._lock:
+            return self._resolve_checkpoint()
+
+    def anchor_checkpoint(self, tsa: TSAService | None=None) -> dict:
+        with self._lock:
+            cp = self._resolve_checkpoint()
+            if cp is None:
+                return {'status': 'unavailable', 'reason': 'no signed checkpoint found'}
+            digest = hashlib.sha256(cp.signed_bytes()).hexdigest()
+            client = tsa or self._tsa
+            token = client.get_timestamp_token(digest)
+            if token.get('status') == 'granted':
+                self._checkpoints.put(replace(cp, anchor=token))
+            return token
+
+    def timestamp_entry(self, entry: AuditEntry) -> dict:
+        return self._tsa.get_timestamp_token(entry.entry_hash)
+
+    def get_entries(self) -> list[AuditEntry]:
+        with self._lock:
+            return self._store.all_entries()
+
+    def verify_chain(self) -> ChainVerificationResult:
+        with self._lock:
+            entries = self._store.all_entries()
+            expected_prev = GENESIS_HASH
+            for entry in entries:
+                if entry.prev_hash != expected_prev:
+                    return ChainVerificationResult(ok=False, entries_checked=len(entries), broken_at_entry_id=entry.entry_id, reason=f'entry {entry.entry_id} prev_hash does not match the hash of the preceding entry — chain link broken (possible reorder/deletion).')
+                recomputed = entry.recompute_hash()
+                if recomputed != entry.entry_hash:
+                    return ChainVerificationResult(ok=False, entries_checked=len(entries), broken_at_entry_id=entry.entry_id, reason=f'entry {entry.entry_id} stored hash does not match its recomputed hash — entry contents were modified after being written.')
+                expected_prev = entry.entry_hash
+            verifier = ForwardSecureAuthenticator(self._initial_key)
+            legacy_prefix_open = True
+            legacy_prefix_len = 0
+            for entry in entries:
+                if not entry.mac_tag:
+                    if not legacy_prefix_open:
+                        return ChainVerificationResult(ok=False, entries_checked=len(entries), broken_at_entry_id=entry.entry_id, untagged_prefix_len=legacy_prefix_len, reason=f'entry {entry.entry_id} has no MAC tag but follows tagged entries — a tag was removed after the entry was written.')
+                    legacy_prefix_len += 1
+                    verifier.ratchet()
+                    continue
+                legacy_prefix_open = False
+                if not verifier.verify_mac(entry.entry_hash, entry.mac_tag):
+                    return ChainVerificationResult(ok=False, entries_checked=len(entries), broken_at_entry_id=entry.entry_id, untagged_prefix_len=legacy_prefix_len, reason=f'entry {entry.entry_id} MAC tag is invalid — entry was altered without the correct MAC ratchet key.')
+                verifier.ratchet()
+            checkpoint = self._resolve_checkpoint(entries=entries)
+            if checkpoint is None:
+                return ChainVerificationResult(ok=True, entries_checked=len(entries), untagged_prefix_len=legacy_prefix_len, completeness_verified=False, reason='no signed checkpoint found — chain is internally consistent but completeness is unverified (entries may have been truncated)')
+            if not checkpoint.verify_signature():
+                return ChainVerificationResult(ok=False, entries_checked=len(entries), untagged_prefix_len=legacy_prefix_len, reason='ledger checkpoint signature is invalid')
+            if len(entries) < checkpoint.entry_count:
+                return ChainVerificationResult(ok=False, entries_checked=len(entries), untagged_prefix_len=legacy_prefix_len, reason=f'ledger has {len(entries)} entries but the signed checkpoint records {checkpoint.entry_count} — entries were deleted')
+            pinned = entries[checkpoint.entry_count - 1] if checkpoint.entry_count else None
+            if pinned is not None and pinned.entry_hash != checkpoint.head_hash:
+                return ChainVerificationResult(ok=False, entries_checked=len(entries), broken_at_entry_id=pinned.entry_id, untagged_prefix_len=legacy_prefix_len, reason='entry at the checkpointed position does not match the signed head hash — the ledger was rewritten')
+            return ChainVerificationResult(ok=True, entries_checked=len(entries), untagged_prefix_len=legacy_prefix_len, completeness_verified=True)
+
+    def close(self) -> None:
+        with self._lock:
+            self._store.close()
+
+
+######## FILE: app/core/audit/models.py ########
+from __future__ import annotations
+import hashlib
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+GENESIS_HASH = '0' * 64
+
+def _canonical_json(obj: dict) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(',', ':'), default=str)
+
+@dataclass(frozen=True)
+class AuditEntry:
+    entry_id: int | None
+    timestamp: str
+    actor: str
+    action: str
+    target: str
+    payload: dict
+    prev_hash: str
+    entry_hash: str = field(default='')
+    mac_tag: str | None = field(default=None)
+
+    @staticmethod
+    def create(action: str, target: str, payload: dict, actor: str, prev_hash: str) -> 'AuditEntry':
+        timestamp = datetime.now(timezone.utc).isoformat()
+        base = {'timestamp': timestamp, 'actor': actor, 'action': action, 'target': target, 'payload': payload, 'prev_hash': prev_hash}
+        entry_hash = hashlib.sha256(_canonical_json(base).encode('utf-8')).hexdigest()
+        return AuditEntry(entry_id=None, timestamp=timestamp, actor=actor, action=action, target=target, payload=payload, prev_hash=prev_hash, entry_hash=entry_hash, mac_tag=None)
+
+    def recompute_hash(self) -> str:
+        base = {'timestamp': self.timestamp, 'actor': self.actor, 'action': self.action, 'target': self.target, 'payload': self.payload, 'prev_hash': self.prev_hash}
+        return hashlib.sha256(_canonical_json(base).encode('utf-8')).hexdigest()
+
+
+######## FILE: app/core/audit/store.py ########
+from __future__ import annotations
+import json
+import sqlite3
+from pathlib import Path
+from app.core.audit.models import AuditEntry
+_SCHEMA = "\nCREATE TABLE IF NOT EXISTS audit_entries (\n    entry_id INTEGER PRIMARY KEY AUTOINCREMENT,\n    timestamp TEXT NOT NULL,\n    actor TEXT NOT NULL,\n    action TEXT NOT NULL,\n    target TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    prev_hash TEXT NOT NULL,\n    entry_hash TEXT NOT NULL,\n    mac_tag TEXT\n);\n\nCREATE TRIGGER IF NOT EXISTS prevent_audit_update\nBEFORE UPDATE ON audit_entries\nBEGIN\n    SELECT RAISE(ABORT, 'audit_entries is append-only');\nEND;\n\nCREATE TRIGGER IF NOT EXISTS prevent_audit_delete\nBEFORE DELETE ON audit_entries\nBEGIN\n    SELECT RAISE(ABORT, 'audit_entries is append-only');\nEND;\n"
+
+class AuditStore:
+
+    def __init__(self, db_path: Path):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.execute('PRAGMA journal_mode=WAL;')
+        self._conn.executescript(_SCHEMA)
+        columns = {row[1] for row in self._conn.execute('PRAGMA table_info(audit_entries)')}
+        if 'mac_tag' not in columns:
+            self._conn.execute('ALTER TABLE audit_entries ADD COLUMN mac_tag TEXT')
+        self._conn.commit()
+
+    def append(self, entry: AuditEntry) -> AuditEntry:
+        cur = self._conn.execute('INSERT INTO audit_entries (timestamp, actor, action, target, payload, prev_hash, entry_hash, mac_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (entry.timestamp, entry.actor, entry.action, entry.target, json.dumps(entry.payload, sort_keys=True), entry.prev_hash, entry.entry_hash, entry.mac_tag))
+        self._conn.commit()
+        return AuditEntry(entry_id=cur.lastrowid, timestamp=entry.timestamp, actor=entry.actor, action=entry.action, target=entry.target, payload=entry.payload, prev_hash=entry.prev_hash, entry_hash=entry.entry_hash, mac_tag=entry.mac_tag)
+
+    def all_entries(self) -> list[AuditEntry]:
+        rows = self._conn.execute('SELECT entry_id, timestamp, actor, action, target, payload, prev_hash, entry_hash, mac_tag FROM audit_entries ORDER BY entry_id ASC').fetchall()
+        return [AuditEntry(entry_id=row[0], timestamp=row[1], actor=row[2], action=row[3], target=row[4], payload=json.loads(row[5]), prev_hash=row[6], entry_hash=row[7], mac_tag=row[8]) for row in rows]
+
+    def last_entry(self) -> AuditEntry | None:
+        row = self._conn.execute('SELECT entry_id, timestamp, actor, action, target, payload, prev_hash, entry_hash, mac_tag FROM audit_entries ORDER BY entry_id DESC LIMIT 1').fetchone()
+        if row is None:
+            return None
+        return AuditEntry(entry_id=row[0], timestamp=row[1], actor=row[2], action=row[3], target=row[4], payload=json.loads(row[5]), prev_hash=row[6], entry_hash=row[7], mac_tag=row[8])
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+######## FILE: app/core/devices/backend_base.py ########
+from __future__ import annotations
+import contextlib
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+
+@dataclass(frozen=True)
+class DeviceInfo:
+    path: str
+    display_name: str
+    size_bytes: int
+    is_disk_image: bool
+    is_removable: bool
+    is_internal: bool
+    is_system_container: bool
+    filesystem: str | None = None
+    model: str | None = None
+    serial: str | None = None
+    topology_type: str | None = None
+    has_hpa_dco: bool = False
+    is_sed: bool = False
+    ieee_2883_capabilities: list[str] = field(default_factory=list)
+
+class DeviceBackend(ABC):
+
+    @abstractmethod
+    def list_devices(self) -> list[DeviceInfo]:
+        pass
+
+    @abstractmethod
+    def get_device_info(self, path: str) -> DeviceInfo:
+        pass
+
+    @abstractmethod
+    def is_system_drive(self, info: DeviceInfo) -> bool:
+        pass
+
+    @abstractmethod
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        pass
+
+    @abstractmethod
+    @contextlib.contextmanager
+    def open_raw(self, info: DeviceInfo, mode: str):
+        pass
+
+
+######## FILE: app/core/devices/backend_linux.py ########
+from __future__ import annotations
+import contextlib
+import json
+import os
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import require, run
+logger = get_logger(__name__)
+_SYSTEM_MOUNTPOINTS = {'/', '/boot', '/boot/efi', '/efi', '/usr', '/var', '/home', '[SWAP]'}
+
+def _lsblk_json() -> dict:
+    lsblk = require('lsblk')
+    result = run([lsblk, '-J', '-b', '-o', 'NAME,SIZE,RM,RO,TYPE,MOUNTPOINT,MODEL,SERIAL,FSTYPE,ROTA,TRAN'], timeout=30.0)
+    if not result.ok:
+        raise RuntimeError(f'lsblk failed: {result.stderr.strip()}')
+    return json.loads(result.stdout)
+
+def as_flag(value) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes')
+    return bool(value)
+
+def _mountpoints(entry: dict) -> set[str]:
+    points = set()
+    single = entry.get('mountpoint')
+    if single:
+        points.add(single)
+    for point in entry.get('mountpoints') or []:
+        if point:
+            points.add(point)
+    return points
+
+def hosts_system_mount(entry: dict) -> bool:
+    if _mountpoints(entry) & _SYSTEM_MOUNTPOINTS:
+        return True
+    return any((hosts_system_mount(child) for child in entry.get('children') or []))
+
+def _filesystems(entry: dict) -> list[str]:
+    found = [entry['fstype']] if entry.get('fstype') else []
+    for child in entry.get('children') or []:
+        found.extend(_filesystems(child))
+    return found
+
+def entry_to_device_info(entry: dict) -> DeviceInfo:
+    name = entry.get('name', '')
+    transport = str(entry.get('tran') or '').lower()
+    removable = as_flag(entry.get('rm')) or transport in ('usb', 'mmc')
+    rotational = as_flag(entry.get('rota'))
+    filesystems = list(dict.fromkeys(_filesystems(entry)))
+    return DeviceInfo(path=f'/dev/{name}', display_name=(entry.get('model') or '').strip() or name, size_bytes=int(entry.get('size') or 0), is_disk_image=False, is_removable=removable, is_internal=not removable, is_system_container=hosts_system_mount(entry), filesystem=', '.join(filesystems) or None, model=(entry.get('model') or '').strip() or None, serial=(entry.get('serial') or '').strip() or None, topology_type='magnetic' if rotational else 'nvme' if transport == 'nvme' else 'ssd', has_hpa_dco=False, is_sed=False, ieee_2883_capabilities=['Clear'])
+
+def parse_lsblk(data: dict) -> list[DeviceInfo]:
+    return [entry_to_device_info(entry) for entry in data.get('blockdevices', []) if entry.get('type') == 'disk']
+
+def _collect_active_targets(entry: dict) -> tuple[list[str], list[str]]:
+    swap_devs: list[str] = []
+    mounts: list[str] = []
+
+    def _walk(node: dict) -> None:
+        name = node.get('name', '')
+        for mp in _mountpoints(node):
+            if mp == '[SWAP]':
+                if name:
+                    swap_devs.append(f'/dev/{name}')
+            else:
+                mounts.append(mp)
+        for child in node.get('children') or []:
+            _walk(child)
+    _walk(entry)
+    swap_unique = list(dict.fromkeys(swap_devs))
+    mounts_unique = sorted(dict.fromkeys(mounts), key=len, reverse=True)
+    return (swap_unique, mounts_unique)
+
+class LinuxDeviceBackend(DeviceBackend):
+
+    def list_devices(self) -> list[DeviceInfo]:
+        return parse_lsblk(_lsblk_json())
+
+    def get_device_info(self, path: str) -> DeviceInfo:
+        target = f"/dev/{path.rsplit('/', 1)[-1]}"
+        for info in self.list_devices():
+            if info.path == target:
+                return info
+        raise RuntimeError(f'device {path} not found via lsblk')
+
+    def is_system_drive(self, info: DeviceInfo) -> bool:
+        return info.is_internal or info.is_system_container
+
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        data = _lsblk_json()
+        target_name = info.path.rsplit('/', 1)[-1]
+        entry = next((d for d in data.get('blockdevices', []) if d.get('name') == target_name), None)
+        if entry is None:
+            raise RuntimeError(f'device {info.path} not found via lsblk')
+        actions: list[str] = []
+        swap_devs, mounts = _collect_active_targets(entry)
+        if swap_devs:
+            swapoff = require('swapoff')
+            for dev in swap_devs:
+                res = run([swapoff, dev], timeout=30.0)
+                if not res.ok:
+                    raise RuntimeError(f'could not disable swap on {dev}: {res.stderr.strip()}')
+                actions.append(f'swapoff {dev}')
+        if mounts:
+            umount = require('umount')
+            for mp in mounts:
+                res = run([umount, mp], timeout=30.0)
+                if not res.ok:
+                    raise RuntimeError(f'could not unmount {mp}: {res.stderr.strip()}. Close anything using the volume and retry.')
+                actions.append(f'umount {mp}')
+        return actions
+
+    @contextlib.contextmanager
+    def open_raw(self, info: DeviceInfo, mode: str):
+        f = open(info.path, mode)
+        try:
+            yield f
+        finally:
+            try:
+                f.flush()
+                os.fsync(f.fileno())
+                if hasattr(os, 'posix_fadvise') and hasattr(os, 'POSIX_FADV_DONTNEED'):
+                    try:
+                        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+            f.close()
+
+def attach_loopback(image_path: str) -> str:
+    losetup = require('losetup')
+    result = run([losetup, '--find', '--show', image_path], timeout=15.0)
+    if not result.ok:
+        raise RuntimeError(f'losetup failed: {result.stderr.strip()}')
+    return result.stdout.strip()
+
+def detach_loopback(loop_path: str) -> None:
+    losetup = require('losetup')
+    run([losetup, '--detach', loop_path], timeout=15.0)
+
+
+######## FILE: app/core/devices/backend_macos.py ########
+from __future__ import annotations
+import contextlib
+import os
+import plistlib
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import require, run
+logger = get_logger(__name__)
+
+def _diskutil_plist(subcommand: str, *rest: str) -> dict:
+    diskutil = require('diskutil')
+    result = run([diskutil, subcommand, '-plist', *rest], timeout=30.0)
+    if not result.ok:
+        raise RuntimeError(f'diskutil {subcommand} failed: {result.stderr.strip()}')
+    return plistlib.loads(result.stdout.encode('utf-8'))
+
+class MacOSDeviceBackend(DeviceBackend):
+
+    def list_devices(self) -> list[DeviceInfo]:
+        data = _diskutil_plist('list')
+        whole_disks = data.get('WholeDisks', [])
+        devices = []
+        for identifier in whole_disks:
+            try:
+                devices.append(self.get_device_info(f'/dev/{identifier}'))
+            except RuntimeError:
+                logger.warning('could not fetch diskutil info for %s', identifier)
+        return devices
+
+    def get_device_info(self, path: str) -> DeviceInfo:
+        identifier = path.rsplit('/', 1)[-1]
+        info = _diskutil_plist('info', identifier)
+        return DeviceInfo(path=f'/dev/{identifier}', display_name=info.get('MediaName') or info.get('VolumeName') or identifier, size_bytes=int(info.get('Size', 0)), is_disk_image=False, is_removable=bool(info.get('RemovableMedia') or info.get('Ejectable')), is_internal=bool(info.get('Internal', True)), is_system_container=self._is_system_container(identifier), filesystem=info.get('FilesystemName') or None, model=info.get('MediaName') or None, serial=info.get('MediaUUID') or None, topology_type='ssd' if info.get('SolidState') else 'magnetic', has_hpa_dco=False, is_sed=False, ieee_2883_capabilities=['Clear', 'Purge'] if info.get('SolidState') else ['Clear'])
+
+    def _is_system_container(self, identifier: str) -> bool:
+        try:
+            boot_info = _diskutil_plist('info', '/')
+        except RuntimeError:
+            return True
+        boot_whole_disk = boot_info.get('ParentWholeDisk') or boot_info.get('DeviceIdentifier')
+        return boot_whole_disk == identifier
+
+    def is_system_drive(self, info: DeviceInfo) -> bool:
+        return info.is_internal or info.is_system_container
+
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        diskutil = require('diskutil')
+        identifier = info.path.rsplit('/', 1)[-1].replace('rdisk', 'disk')
+        result = run([diskutil, 'unmountDisk', identifier], timeout=60.0)
+        if not result.ok:
+            raise RuntimeError(f'could not unmount {identifier}: {result.stderr.strip()}. Close anything using the volume and retry.')
+        return [f'diskutil unmountDisk {identifier}']
+
+    @contextlib.contextmanager
+    def open_raw(self, info: DeviceInfo, mode: str):
+        path = info.path
+        if path.startswith('/dev/disk'):
+            path = path.replace('/dev/disk', '/dev/rdisk', 1)
+        f = open(path, mode)
+        try:
+            yield f
+        finally:
+            try:
+                f.flush()
+                os.fsync(f.fileno())
+                try:
+                    import fcntl
+                    if hasattr(fcntl, 'F_FULLFSYNC'):
+                        fcntl.fcntl(f.fileno(), fcntl.F_FULLFSYNC)
+                except (ImportError, OSError):
+                    pass
+            except OSError:
+                pass
+            f.close()
+
+def create_disk_image(image_path: str, size_mb: int) -> None:
+    from app.utils.subprocess_utils import run as _run
+    result = _run(['dd', 'if=/dev/zero', f'of={image_path}', 'bs=1m', f'count={size_mb}'], timeout=120.0)
+    if not result.ok:
+        raise RuntimeError(f'failed to create disk image: {result.stderr.strip()}')
+
+
+######## FILE: app/core/devices/backend_windows.py ########
+from __future__ import annotations
+import contextlib
+import json
+import os
+import re
+import sys
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import run, which_any
+logger = get_logger(__name__)
+_PHYSICAL_DRIVE_RE = re.compile('^\\\\\\\\\\.\\\\PhysicalDrive(\\d+)$', re.IGNORECASE)
+_BUS_TYPE_NAMES = {0: 'Unknown', 1: 'SCSI', 2: 'ATAPI', 3: 'ATA', 4: '1394', 5: 'SSA', 6: 'Fibre Channel', 7: 'USB', 8: 'RAID', 9: 'iSCSI', 10: 'SAS', 11: 'SATA', 12: 'SD', 13: 'MMC', 14: 'Virtual', 15: 'File Backed Virtual', 16: 'Storage Spaces', 17: 'NVMe'}
+_REMOVABLE_BUSES = {'usb', 'sd', 'mmc'}
+_ENUMERATE_SCRIPT = "\n$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n$sysLetter = ($env:SystemDrive).TrimEnd(':')\n$sysDisks = @()\ntry { $sysDisks = @(Get-Partition -DriveLetter $sysLetter -ErrorAction Stop | ForEach-Object { [int]$_.DiskNumber }) } catch {}\n$items = @(Get-Disk | ForEach-Object {\n    $d = $_\n    $fs = @()\n    try {\n        $fs = @(Get-Partition -DiskNumber $d.Number -ErrorAction Stop |\n                Get-Volume -ErrorAction SilentlyContinue |\n                Where-Object { $_.FileSystemType } |\n                ForEach-Object { [string]$_.FileSystemType })\n    } catch {}\n    $media = ''\n    try { $media = [string](Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.DeviceId -eq [string]$d.Number } | Select-Object -First 1).MediaType } catch {}\n    [pscustomobject]@{\n        Number           = [int]$d.Number\n        FriendlyName     = [string]$d.FriendlyName\n        SerialNumber     = ([string]$d.SerialNumber).Trim()\n        Size             = [uint64]$d.Size\n        BusType          = [string]$d.BusType\n        MediaType        = $media\n        IsSystem         = [bool]$d.IsSystem\n        IsBoot           = [bool]$d.IsBoot\n        HostsSystemDrive = [bool]($sysDisks -contains [int]$d.Number)\n        IsOffline        = [bool]$d.IsOffline\n        IsReadOnly       = [bool]$d.IsReadOnly\n        FileSystems      = $fs\n    }\n})\nConvertTo-Json -InputObject $items -Depth 4 -Compress\n"
+
+def _powershell() -> str | None:
+    found = which_any('powershell', 'pwsh')
+    if found:
+        return found
+    system_root = os.environ.get('SystemRoot', 'C:\\Windows')
+    candidate = os.path.join(system_root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    return candidate if os.path.exists(candidate) else None
+
+def _run_powershell(script: str, timeout: float=30.0):
+    ps = _powershell()
+    if ps is None:
+        return None
+    return run([ps, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], timeout=timeout)
+
+def parse_disks_json(raw: str) -> list[dict]:
+    raw = (raw or '').strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        logger.warning('could not parse PowerShell disk JSON')
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    return [d for d in data if isinstance(d, dict)]
+
+def normalize_bus_type(value) -> str:
+    if value is None or value == '':
+        return 'Unknown'
+    if isinstance(value, int) or (isinstance(value, str) and value.isdigit()):
+        return _BUS_TYPE_NAMES.get(int(value), 'Unknown')
+    return str(value)
+
+def _as_bool(value) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ('true', '1', 'yes')
+    return bool(value)
+
+def disk_to_device_info(disk: dict) -> DeviceInfo:
+    number = int(disk.get('Number'))
+    bus = normalize_bus_type(disk.get('BusType'))
+    bus_key = bus.lower()
+    removable = bus_key in _REMOVABLE_BUSES
+    is_system = _as_bool(disk.get('IsSystem')) or _as_bool(disk.get('IsBoot')) or _as_bool(disk.get('HostsSystemDrive'))
+    media = str(disk.get('MediaType') or '').lower()
+    if media == 'ssd':
+        topology = 'nvme' if bus_key == 'nvme' else 'ssd'
+    elif media == 'hdd':
+        topology = 'magnetic'
+    else:
+        topology = 'nvme' if bus_key == 'nvme' else None
+    filesystems = [str(f) for f in disk.get('FileSystems') or [] if f]
+    name = str(disk.get('FriendlyName') or '').strip()
+    serial = str(disk.get('SerialNumber') or '').strip()
+    return DeviceInfo(path=f'\\\\.\\PhysicalDrive{number}', display_name=name or f'PhysicalDrive{number}', size_bytes=int(disk.get('Size') or 0), is_disk_image=False, is_removable=removable, is_internal=not removable, is_system_container=is_system, filesystem=', '.join(dict.fromkeys(filesystems)) or None, model=name or None, serial=serial or None, topology_type=topology, ieee_2883_capabilities=['Clear'])
+
+def parse_physical_drive_number(path: str) -> int:
+    match = _PHYSICAL_DRIVE_RE.match(path.strip())
+    if not match:
+        raise ValueError(f'not a Windows physical drive path (expected \\\\.\\PhysicalDriveN): {path!r}')
+    return int(match.group(1))
+
+def is_admin() -> bool:
+    if sys.platform != 'win32':
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+class WindowsDeviceBackend(DeviceBackend):
+
+    def __init__(self) -> None:
+        self._offlined_by_prepare: set[int] = set()
+
+    def _disks(self) -> list[dict]:
+        result = _run_powershell(_ENUMERATE_SCRIPT)
+        if result is None:
+            logger.warning('PowerShell not found; cannot enumerate disks')
+            return []
+        if not result.ok:
+            logger.warning('PowerShell disk enumeration failed: %s', result.stderr.strip()[:500])
+            return []
+        return parse_disks_json(result.stdout)
+
+    def list_devices(self) -> list[DeviceInfo]:
+        devices = []
+        for disk in self._disks():
+            try:
+                devices.append(disk_to_device_info(disk))
+            except (TypeError, ValueError) as exc:
+                logger.warning('skipping unparseable disk entry %r: %s', disk, exc)
+        return devices
+
+    def get_device_info(self, path: str) -> DeviceInfo:
+        number = parse_physical_drive_number(path)
+        for info in self.list_devices():
+            if parse_physical_drive_number(info.path) == number:
+                return info
+        raise RuntimeError(f'device {path} not found')
+
+    def is_system_drive(self, info: DeviceInfo) -> bool:
+        return info.is_system_container or info.is_internal
+
+    def _set_disk_state(self, number: int, *, offline: bool | None=None, read_only: bool | None=None) -> None:
+        parts = []
+        if offline is not None:
+            parts.append(f'Set-Disk -Number {number} -IsOffline ${str(offline).lower()}')
+        if read_only is not None:
+            parts.append(f'Set-Disk -Number {number} -IsReadOnly ${str(read_only).lower()}')
+        if not parts:
+            return
+        result = _run_powershell("$ErrorActionPreference = 'Stop'; " + '; '.join(parts), timeout=60.0)
+        if result is None or not result.ok:
+            detail = 'PowerShell not found' if result is None else result.stderr.strip()[:500]
+            raise OSError(f'could not change state of disk {number}: {detail}')
+
+    def prepare_for_raw_write(self, info: DeviceInfo) -> list[str]:
+        number = parse_physical_drive_number(info.path)
+        if not is_admin():
+            raise PermissionError('Erasing a physical drive on Windows requires running the app as Administrator.')
+        current = next((d for d in self._disks() if int(d.get('Number', -1)) == number), None)
+        if current is None:
+            raise RuntimeError(f'disk {number} not found')
+        if not _as_bool(current.get('IsOffline')):
+            self._set_disk_state(number, offline=True)
+            self._offlined_by_prepare.add(number)
+        return [f'Set-Disk -Number {number} -IsOffline $true']
+
+    @contextlib.contextmanager
+    def open_raw(self, info: DeviceInfo, mode: str):
+        number = parse_physical_drive_number(info.path)
+        writing = any((flag in mode for flag in ('+', 'w', 'a')))
+        if not writing:
+            f = open(info.path, 'rb', buffering=0)
+            try:
+                yield f
+            finally:
+                f.close()
+            return
+        if not is_admin():
+            raise PermissionError('Erasing a physical drive on Windows requires running the app as Administrator.')
+        current = next((d for d in self._disks() if int(d.get('Number', -1)) == number), None)
+        if current is None:
+            raise OSError(f'disk {number} disappeared before erase started')
+        was_offline = _as_bool(current.get('IsOffline'))
+        was_read_only = _as_bool(current.get('IsReadOnly'))
+        prepared_offline = number in self._offlined_by_prepare
+        if not was_offline:
+            self._set_disk_state(number, offline=True)
+        try:
+            if was_read_only:
+                self._set_disk_state(number, read_only=False)
+            f = open(info.path, 'r+b', buffering=0)
+            try:
+                yield f
+            finally:
+                f.close()
+        finally:
+            try:
+                if was_read_only:
+                    self._set_disk_state(number, read_only=True)
+            finally:
+                if not was_offline or prepared_offline:
+                    self._offlined_by_prepare.discard(number)
+                    self._set_disk_state(number, offline=False)
+
+
+######## FILE: app/core/devices/enumerator.py ########
+from __future__ import annotations
+import os
+import platform
+import sys
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+
+def get_backend() -> DeviceBackend:
+    system = platform.system()
+    if system == 'Darwin':
+        from app.core.devices.backend_macos import MacOSDeviceBackend
+        return MacOSDeviceBackend()
+    if system == 'Linux':
+        from app.core.devices.backend_linux import LinuxDeviceBackend
+        return LinuxDeviceBackend()
+    if system == 'Windows':
+        from app.core.devices.backend_windows import WindowsDeviceBackend
+        return WindowsDeviceBackend()
+    raise RuntimeError(f'unsupported platform: {system}')
+
+def is_raw_device_path(path: str) -> bool:
+    return path.startswith('\\\\.\\') or path.startswith('/dev/')
+
+def raw_access_problem(path: str, write: bool=False) -> str | None:
+    if not is_raw_device_path(path):
+        return None
+    if sys.platform == 'win32':
+        from app.core.devices.backend_windows import is_admin
+        if not is_admin():
+            action = 'Erasing' if write else 'Reading'
+            return f'{action} a physical drive on Windows requires starting the app as Administrator.'
+        return None
+    if not os.path.exists(path):
+        return f'{path} does not exist.'
+    if not os.access(path, os.W_OK if write else os.R_OK):
+        return f"This user can't {('write to' if write else 'read')} {path}. Run the app with elevated rights (e.g. sudo on Linux; on macOS, sudo plus Full Disk Access for the terminal)."
+    return None
+
+def list_devices() -> list[DeviceInfo]:
+    return get_backend().list_devices()
+
+def disk_image_info(path: str) -> DeviceInfo:
+    abs_path = os.path.abspath(path)
+    size = os.path.getsize(abs_path)
+    return DeviceInfo(path=abs_path, display_name=os.path.basename(abs_path), size_bytes=size, is_disk_image=True, is_removable=True, is_internal=False, is_system_container=False)
+
+
+######## FILE: app/core/devices/fingerprint.py ########
+from __future__ import annotations
+import hashlib
+import os
+from app.core.devices.backend_base import DeviceInfo
+
+def fingerprint(info: DeviceInfo) -> str:
+    if info.is_disk_image:
+        basis = f'image:{os.path.abspath(info.path)}'
+    elif info.serial:
+        basis = f"serial:{info.serial}:{info.model or ''}:{info.size_bytes}"
+    else:
+        basis = f"path:{info.path}:{info.model or ''}:{info.size_bytes}"
+    return hashlib.sha256(basis.encode('utf-8')).hexdigest()[:16]
+
+
+######## FILE: app/core/devices/safety.py ########
+from __future__ import annotations
+from dataclasses import dataclass
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+
+class UnsafeTargetError(Exception):
+    pass
+
+@dataclass(frozen=True)
+class SafetyVerdict:
+    allowed: bool
+    reason: str
+
+def classify_target(info: DeviceInfo, backend: DeviceBackend) -> SafetyVerdict:
+    if info.is_disk_image:
+        return SafetyVerdict(True, 'disk image file — safe by construction')
+    if info.is_system_container:
+        return SafetyVerdict(False, 'device is (or backs) the system/boot drive')
+    if info.is_internal and (not info.is_removable):
+        return SafetyVerdict(False, 'internal, non-removable device — only external/removable devices or disk images are permitted')
+    if backend.is_system_drive(info):
+        return SafetyVerdict(False, 'backend flagged this device as unsafe to write to')
+    if info.is_removable and (not info.is_internal):
+        return SafetyVerdict(True, 'external/removable device')
+    return SafetyVerdict(False, 'could not confidently classify device as a safe target')
+
+def assert_safe(info: DeviceInfo, backend: DeviceBackend) -> None:
+    verdict = classify_target(info, backend)
+    if not verdict.allowed:
+        raise UnsafeTargetError(f'refusing to erase {info.path!r}: {verdict.reason}')
+
+
+######## FILE: app/core/erasure/coverage.py ########
+from __future__ import annotations
+import math
+from dataclasses import dataclass
+_HOST_INTERFACE_CAVEAT = 'Blocks not addressable through the host interface were not examined.'
+
+@dataclass(frozen=True)
+class CoverageBound:
+    total_blocks: int
+    sampled_blocks: int
+    hits: int
+    confidence: float
+    upper_bound_fraction: float
+    upper_bound_blocks: int
+    full_verification: bool
+    method: str
+    statement: str
+
+def _log_comb(n: int, k: int) -> float:
+    if k < 0 or k > n:
+        return -math.inf
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
+
+def _hypergeom_cdf(hits: int, total_blocks: int, dirty_blocks: int, sampled_blocks: int) -> float:
+    log_denom = _log_comb(total_blocks, sampled_blocks)
+    lo = max(0, sampled_blocks - (total_blocks - dirty_blocks))
+    hi = min(hits, dirty_blocks, sampled_blocks)
+    if hi < lo:
+        return 0.0
+    total_prob = 0.0
+    for x in range(lo, hi + 1):
+        log_p = _log_comb(dirty_blocks, x) + _log_comb(total_blocks - dirty_blocks, sampled_blocks - x) - log_denom
+        total_prob += math.exp(log_p)
+    return min(1.0, total_prob)
+
+def hypergeometric_upper_bound(total_blocks: int, sampled_blocks: int, hits: int=0, confidence: float=0.95) -> tuple[float, int]:
+    if not 0.0 < confidence < 1.0:
+        raise ValueError(f'confidence must be in (0, 1), got {confidence!r}')
+    if hits < 0:
+        raise ValueError(f'hits must be >= 0, got {hits!r}')
+    if total_blocks <= 0:
+        return (0.0, 0)
+    if sampled_blocks <= 0:
+        return (1.0, total_blocks)
+    if hits > sampled_blocks:
+        raise ValueError(f'hits ({hits}) cannot exceed sampled_blocks ({sampled_blocks})')
+    k = min(sampled_blocks, total_blocks)
+    if k == total_blocks:
+        return (hits / total_blocks, hits)
+    alpha = 1.0 - confidence
+    max_possible_dirty = total_blocks - (k - hits)
+    lo = hits
+    hi = max_possible_dirty
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _hypergeom_cdf(hits, total_blocks, mid, k) > alpha:
+            lo = mid
+        else:
+            hi = mid - 1
+    upper_blocks = max(1, lo)
+    return (upper_blocks / total_blocks, upper_blocks)
+
+def _format_pct(fraction: float) -> str:
+    pct = fraction * 100.0
+    if pct == 0.0:
+        return '0%'
+    digits = 1 if pct >= 0.1 else 2
+    scale = 10 ** digits
+    return f'{math.ceil(round(pct * scale, 9)) / scale:.{digits}f}%'
+
+def format_coverage_statement(total_blocks: int, sampled_blocks: int, hits: int, confidence: float, upper_bound_fraction: float) -> str:
+    if total_blocks <= 0 or sampled_blocks <= 0:
+        return f'No blocks were sampled ({sampled_blocks} of {total_blocks}). {_HOST_INTERFACE_CAVEAT}'
+    full_verification = sampled_blocks >= total_blocks
+    conf_pct = round(confidence * 100)
+    pct_str = _format_pct(upper_bound_fraction)
+    if hits == 0 and full_verification:
+        return f'0 of {sampled_blocks} blocks (100% of {total_blocks} addressable blocks) retained data; upper bound is 0% (full addressable-range verification). {_HOST_INTERFACE_CAVEAT}'
+    if hits == 0:
+        return f'0 of {sampled_blocks} sampled blocks (of {total_blocks} addressable blocks) retained data; at {conf_pct}% confidence at most {pct_str} of blocks could retain data. {_HOST_INTERFACE_CAVEAT}'
+    return f'{hits} of {sampled_blocks} sampled blocks (of {total_blocks} addressable blocks) failed verification (retained non-matching data); at {conf_pct}% confidence at most {pct_str} of blocks could retain data. {_HOST_INTERFACE_CAVEAT}'
+
+def compute_coverage_bound(total_blocks: int, sampled_blocks: int, hits: int=0, confidence: float=0.95) -> CoverageBound:
+    fraction, blocks = hypergeometric_upper_bound(total_blocks=total_blocks, sampled_blocks=sampled_blocks, hits=hits, confidence=confidence)
+    full = total_blocks > 0 and sampled_blocks >= total_blocks
+    statement = format_coverage_statement(total_blocks=total_blocks, sampled_blocks=sampled_blocks, hits=hits, confidence=confidence, upper_bound_fraction=fraction)
+    return CoverageBound(total_blocks=total_blocks, sampled_blocks=sampled_blocks, hits=hits, confidence=confidence, upper_bound_fraction=fraction, upper_bound_blocks=blocks, full_verification=full, method='hypergeometric_exact', statement=statement)
+
+def required_samples_for_bound(total_blocks: int, target_upper_bound: float, *, confidence: float=0.95, hits: int=0) -> int:
+    if not 0.0 < confidence < 1.0:
+        raise ValueError(f'confidence must be in (0, 1), got {confidence!r}')
+    if not 0.0 <= target_upper_bound <= 1.0:
+        raise ValueError(f'target_upper_bound must be in [0, 1], got {target_upper_bound!r}')
+    if hits < 0:
+        raise ValueError(f'hits must be >= 0, got {hits!r}')
+    if total_blocks <= 0:
+        return 0
+    if target_upper_bound == 0.0:
+        return total_blocks
+    hi = total_blocks
+    if hits == 0 and target_upper_bound < 1.0:
+        binom_k = math.ceil(math.log(1.0 - confidence) / math.log(1.0 - target_upper_bound))
+        candidate_hi = min(total_blocks, max(1, binom_k))
+        if hypergeometric_upper_bound(total_blocks, candidate_hi, hits=0, confidence=confidence)[0] <= target_upper_bound:
+            hi = candidate_hi
+    lo = max(1, hits)
+    if lo >= total_blocks:
+        return total_blocks
+    while lo < hi:
+        mid = (lo + hi) // 2
+        frac, _ = hypergeometric_upper_bound(total_blocks, mid, hits=hits, confidence=confidence)
+        if frac <= target_upper_bound:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+######## FILE: app/core/erasure/drive_eraser.py ########
+from __future__ import annotations
+import errno
+import hashlib
+import os
+import random
+import shutil
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+from app.config.constants import ACTION_DRIVE_ERASE, ACTION_DRIVE_ERASE_STARTED
+from app.config.settings import DATA_DIR
+from app.core.audit.ledger import AuditLedger
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.core.devices.fingerprint import fingerprint
+from app.core.devices.safety import assert_safe
+from app.core.erasure.standards import WipeStandard, get_standard
+from app.core.erasure.verifier import VerificationResult, verify_pass
+from app.core.erasure.writer import write_pass
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+ProgressCallback = Callable[[str, int, int], None]
+
+class ConfirmationRequiredError(Exception):
+    pass
+
+class SimulationModeMismatchError(Exception):
+    pass
+
+class _EraseCancelled(Exception):
+
+    def __init__(self, phase: str, bytes_written: int, total_bytes: int) -> None:
+        self.phase = phase
+        self.bytes_written = bytes_written
+        self.total_bytes = total_bytes
+        super().__init__(f'erase cancelled before completion ({phase}, {bytes_written} of {total_bytes} written)')
+
+class _PercentThrottle:
+
+    def __init__(self, cb: ProgressCallback | None) -> None:
+        self._cb = cb
+        self._last_pct: int | None = None
+        self._final_emitted = False
+
+    def __call__(self, label: str, done: int, total: int) -> None:
+        if self._cb is None:
+            return
+        if total <= 0:
+            pct = 100
+            is_final = True
+        else:
+            pct = min(100, max(0, done * 100 // total))
+            is_final = done >= total
+        if self._last_pct is None or pct > self._last_pct or (is_final and (not self._final_emitted)):
+            self._last_pct = pct
+            if is_final:
+                self._final_emitted = True
+            self._cb(label, done, total)
+
+@dataclass
+class DriveEraseResult:
+    ok: bool
+    device_fingerprint: str
+    standard_id: str
+    simulation_mode: bool
+    effective_target_path: str
+    pass_results: list[VerificationResult] = field(default_factory=list)
+    error: str | None = None
+    audit_entry_id: int | None = None
+    prepare_actions: list[str] = field(default_factory=list)
+    cancelled: bool = False
+    target_file_id: tuple[int, int, int] | None = None
+_FLUSH_UNSUPPORTED = (errno.ENOTTY, errno.EINVAL, errno.ENOTSUP)
+
+def _flush_and_drop_cache(file_obj) -> None:
+    file_obj.flush()
+    fd = file_obj.fileno()
+    os.fsync(fd)
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    if hasattr(fcntl, 'F_FULLFSYNC'):
+        try:
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+        except OSError as exc:
+            if exc.errno not in _FLUSH_UNSUPPORTED:
+                raise
+    if hasattr(os, 'posix_fadvise') and hasattr(os, 'POSIX_FADV_DONTNEED'):
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        except OSError:
+            pass
+
+def image_file_id(target: str | int) -> tuple[int, int, int] | None:
+    try:
+        info = os.stat(target)
+    except OSError:
+        return None
+    return (info.st_dev, info.st_ino, info.st_size)
+
+def run_drive_erase(info: DeviceInfo, backend: DeviceBackend, standard_id: str, ledger: AuditLedger, *, simulation_mode: bool=True, user_confirmed: bool=False, simulation_scratch_dir: Path | None=None, progress_cb: ProgressCallback | None=None, verify_fraction: float | None=None, sampling_policy: str | None=None, target_upper_bound: float | None=None, random_seed: bytes | None=None, cancel_event: threading.Event | None=None) -> DriveEraseResult:
+    if random_seed is not None and (not random_seed):
+        raise ValueError('random_seed must not be empty')
+    if not user_confirmed:
+        raise ConfirmationRequiredError('drive erase refused: explicit user confirmation was not provided')
+    assert_safe(info, backend)
+    if info.size_bytes <= 0:
+        raise ValueError(f'drive erase refused: the size of {info.path} is unknown or zero')
+    if not info.is_disk_image and simulation_mode:
+        raise SimulationModeMismatchError('simulation mode only applies to disk image targets — turn it off explicitly to erase a real device, or select a disk image instead')
+    standard: WipeStandard = get_standard(standard_id)
+    dev_fingerprint = fingerprint(info)
+    target_label = f'{info.display_name} ({dev_fingerprint})'
+    started_at = datetime.now(timezone.utc).isoformat()
+    erase_t0 = time.monotonic()
+    started_entry = ledger.append_entry(action=ACTION_DRIVE_ERASE_STARTED, target=target_label, payload={'standard': standard.id, 'simulation_mode': simulation_mode, 'size_bytes': info.size_bytes, 'target_path': info.path, 'started_at': started_at})
+    prepare_actions: list[str] = []
+    if not info.is_disk_image and (not simulation_mode):
+        prepare_actions = list(backend.prepare_for_raw_write(info))
+    effective_path = info.path
+    if info.is_disk_image and simulation_mode:
+        scratch_dir = simulation_scratch_dir or DATA_DIR / 'simulation'
+        scratch_dir.mkdir(parents=True, exist_ok=True)
+        effective_path = str(scratch_dir / f'{dev_fingerprint}-{int(time.time())}.img')
+        shutil.copyfile(info.path, effective_path)
+        logger.info('simulation mode: wiping scratch copy %s (original untouched)', effective_path)
+    pass_results: list[VerificationResult] = []
+    pass_timings: list[tuple[float, float]] = []
+    error: str | None = None
+    cancelled = False
+    target_file_id: tuple[int, int, int] | None = None
+    try:
+        raw_context = open(effective_path, 'r+b') if info.is_disk_image else backend.open_raw(info, 'r+b')
+        with raw_context as f:
+            if info.is_disk_image:
+                target_file_id = image_file_id(f.fileno())
+                if target_file_id is None or target_file_id[2] != info.size_bytes:
+                    raise OSError(f'the image is no longer the {info.size_bytes} bytes it was when selected')
+            random_pass_idx = 0
+            for wipe_pass in standard.passes:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _EraseCancelled(wipe_pass.label, 0, info.size_bytes)
+                if wipe_pass.fill == 'random':
+                    if random_seed is not None:
+                        pass_seed = random_seed if random_pass_idx == 0 else hashlib.sha256(random_seed + f':pass:{random_pass_idx}'.encode('ascii')).digest()
+                    else:
+                        pass_seed = os.urandom(32)
+                    random_pass_idx += 1
+                else:
+                    pass_seed = None
+                f.seek(0)
+                write_t0 = time.monotonic()
+                bytes_written_in_pass = 0
+                write_throttle = _PercentThrottle(progress_cb)
+
+                def _on_write_progress(written: int, total: int, label: str=wipe_pass.label, throttle: _PercentThrottle=write_throttle) -> None:
+                    nonlocal bytes_written_in_pass
+                    bytes_written_in_pass = written
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written, total)
+                    throttle(label, written, total)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written, total)
+                algo = write_pass(f, info.size_bytes, wipe_pass.fill, progress_cb=_on_write_progress if progress_cb is not None or cancel_event is not None else None, seed=pass_seed)
+                bytes_written_in_pass = info.size_bytes
+                _flush_and_drop_cache(f)
+                write_s = round(time.monotonic() - write_t0, 1)
+                verify_label = f'verify {wipe_pass.label}'
+                if cancel_event is not None and cancel_event.is_set():
+                    raise _EraseCancelled(verify_label, bytes_written_in_pass, info.size_bytes)
+                f.seek(0)
+                pass_rng = random.Random(int.from_bytes(os.urandom(8), 'big'))
+                verify_t0 = time.monotonic()
+                verify_throttle = _PercentThrottle(progress_cb)
+
+                def _on_verify_progress(checked: int, total: int, label: str=verify_label, throttle: _PercentThrottle=verify_throttle, written_bytes: int=bytes_written_in_pass) -> None:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written_bytes, info.size_bytes)
+                    throttle(label, checked, total)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise _EraseCancelled(label, written_bytes, info.size_bytes)
+                verification = verify_pass(f, info.size_bytes, wipe_pass.fill, seed=pass_seed, expected_algorithm=algo, rng=pass_rng, verify_fraction=verify_fraction, sampling_policy=sampling_policy, target_upper_bound=target_upper_bound, progress_cb=_on_verify_progress if progress_cb is not None or cancel_event is not None else None)
+                verify_s = round(time.monotonic() - verify_t0, 1)
+                pass_results.append(verification)
+                pass_timings.append((write_s, verify_s))
+                if not verification.ok:
+                    detail = f': {verification.error}' if verification.error else ''
+                    error = f'verification failed for pass {wipe_pass.label!r}{detail}'
+                    break
+            if error is None and target_file_id is not None and (image_file_id(effective_path) != target_file_id):
+                error = 'the image was replaced or resized during the erase'
+    except _EraseCancelled as exc:
+        cancelled = True
+        error = str(exc)
+    except PermissionError as exc:
+        error = f'permission denied during erasure: {exc}. Raw device writes need elevated rights (Administrator on Windows, root/sudo on Linux and macOS).'
+    except OSError as exc:
+        error = f'I/O error during erasure: {exc}'
+    finished_at = datetime.now(timezone.utc).isoformat()
+    duration_s = round(time.monotonic() - erase_t0, 1)
+    ok = error is None
+    result_label = 'CANCELLED' if cancelled else 'PASS' if ok else 'FAIL'
+    effective_policy = pass_results[0].sampling_policy if pass_results else sampling_policy or 'capacity_aware'
+    effective_target_bound = pass_results[0].target_upper_bound if pass_results else target_upper_bound
+    persisted = ledger.append_entry(action=ACTION_DRIVE_ERASE, target=target_label, payload={'standard': standard.id, 'standard_reference': standard.reference, 'simulation_mode': simulation_mode, 'effective_target_path': effective_path, 'size_bytes': info.size_bytes, 'started_entry_id': started_entry.entry_id, 'started_at': started_at, 'finished_at': finished_at, 'duration_s': duration_s, 'verify_fraction': verify_fraction, 'sampling_policy': effective_policy, 'target_upper_bound': effective_target_bound, 'prepare_actions': prepare_actions, 'passes': [{'fill_mode': r.fill_mode, 'ok': r.ok, 'samples_checked': r.samples_checked, 'sampled_fraction': r.sampled_fraction, 'sampling_policy': r.sampling_policy, 'target_upper_bound': r.target_upper_bound, 'offsets_checked': r.offsets_checked, 'seed_hex': r.seed_hex, 'keystream_algorithm': r.keystream_algorithm, 'verification_mode': r.verification_mode, 'failures': len(r.failures), 'total_blocks': r.total_blocks, 'coverage_upper_bound': r.coverage_upper_bound, 'coverage_confidence': r.coverage_confidence, 'coverage_statement': r.coverage_statement, 'write_s': write_s, 'verify_s': verify_s} for r, (write_s, verify_s) in zip(pass_results, pass_timings, strict=True)], 'result': result_label, 'error': error})
+    return DriveEraseResult(ok=ok, device_fingerprint=dev_fingerprint, standard_id=standard.id, simulation_mode=simulation_mode, effective_target_path=effective_path, pass_results=pass_results, error=error, audit_entry_id=persisted.entry_id, prepare_actions=prepare_actions, cancelled=cancelled, target_file_id=target_file_id)
+
+
+######## FILE: app/core/erasure/file_eraser.py ########
+from __future__ import annotations
+import os
+import secrets
+import stat
+import string
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+from app.config.constants import ACTION_FILE_ERASE
+from app.core.audit.ledger import AuditLedger
+from app.core.erasure.writer import write_pass
+from app.core.erasure.fs_aware import get_file_warnings, invoke_trim
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+ProgressCallback = Callable[[str, int, int], None]
+
+@dataclass
+class FileEraseResult:
+    path: str
+    ok: bool
+    bytes_overwritten: int = 0
+    metadata_cleared: bool = False
+    error: str | None = None
+    warnings: list[str] = field(default_factory=list)
+    trim_invoked: bool = False
+
+@dataclass
+class BatchEraseResult:
+    results: list[FileEraseResult] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return all((r.ok for r in self.results))
+
+    @property
+    def failed(self) -> list[FileEraseResult]:
+        return [r for r in self.results if not r.ok]
+
+def _random_filename(length: int=16) -> str:
+    alphabet = string.ascii_lowercase + string.digits
+    return ''.join((secrets.choice(alphabet) for _ in range(length)))
+
+def _clear_extended_attributes(path: Path) -> bool:
+    try:
+        for name in os.listxattr(path):
+            try:
+                os.removexattr(path, name)
+            except OSError:
+                pass
+        return True
+    except (OSError, AttributeError):
+        return False
+
+def _make_writable(path: Path) -> None:
+    try:
+        mode = path.stat().st_mode
+        if not mode & stat.S_IWRITE:
+            os.chmod(path, mode | stat.S_IWRITE)
+    except OSError:
+        pass
+
+def erase_file(path: str, ledger: AuditLedger, passes: int=1, actor: str='user') -> FileEraseResult:
+    target = Path(path)
+    if not target.is_file():
+        result = FileEraseResult(path=path, ok=False, error='not a regular file')
+        ledger.append_entry(ACTION_FILE_ERASE, path, {'ok': False, 'error': result.error}, actor=actor)
+        return result
+    warnings = get_file_warnings(path)
+    trim_invoked = False
+    try:
+        size = target.stat().st_size
+        _make_writable(target)
+        with open(target, 'r+b') as f:
+            for _ in range(passes):
+                f.seek(0)
+                write_pass(f, size, 'random')
+        metadata_cleared = _clear_extended_attributes(target)
+        scrubbed_path = target.with_name(_random_filename())
+        target.rename(scrubbed_path)
+        scrubbed_path.unlink()
+        still_present = target.exists() or scrubbed_path.exists()
+        if still_present:
+            raise OSError('target still present on filesystem after unlink')
+        trim_invoked = invoke_trim(str(target.parent))
+        result = FileEraseResult(path=path, ok=True, bytes_overwritten=size * passes, metadata_cleared=metadata_cleared, warnings=warnings, trim_invoked=trim_invoked)
+    except OSError as exc:
+        result = FileEraseResult(path=path, ok=False, error=str(exc), warnings=warnings)
+    ledger.append_entry(ACTION_FILE_ERASE, path, {'ok': result.ok, 'bytes_overwritten': result.bytes_overwritten, 'metadata_cleared': result.metadata_cleared, 'error': result.error, 'warnings': result.warnings, 'trim_invoked': result.trim_invoked}, actor=actor)
+    return result
+
+def erase_batch(paths: list[str], ledger: AuditLedger, passes: int=1, progress_cb: ProgressCallback | None=None) -> BatchEraseResult:
+    results = []
+    for i, path in enumerate(paths, start=1):
+        if progress_cb:
+            progress_cb(path, i, len(paths))
+        results.append(erase_file(path, ledger, passes=passes))
+    return BatchEraseResult(results=results)
+
+def erase_folder(folder_path: str, ledger: AuditLedger, passes: int=1, progress_cb: ProgressCallback | None=None) -> BatchEraseResult:
+    root = Path(folder_path)
+    files = [str(p) for p in root.rglob('*') if p.is_file()]
+    batch = erase_batch(files, ledger, passes=passes, progress_cb=progress_cb)
+    for dirpath in sorted((p for p in root.rglob('*') if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try:
+            dirpath.rmdir()
+        except OSError:
+            pass
+    try:
+        root.rmdir()
+    except OSError:
+        pass
+    return batch
+
+
+######## FILE: app/core/erasure/fill_check.py ########
+from __future__ import annotations
+import os
+import stat
+from app.core.erasure.drive_eraser import DriveEraseResult
+from app.core.erasure.keystream import keystream_with_algorithm
+from app.core.erasure.verifier import VerificationResult
+from app.core.recovery.engine_base import RecoveredFileCandidate
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+_CHUNK = 4 * 1024 * 1024
+_ALIGN = 4096
+
+def _expected_fill(final: VerificationResult, offset: int, length: int) -> bytes | None:
+    if final.verification_mode == 'exact' and final.seed_hex and final.keystream_algorithm:
+        data, _ = keystream_with_algorithm(bytes.fromhex(final.seed_hex), offset, length, algorithm=final.keystream_algorithm)
+        return data
+    if final.verification_mode == 'constant' and final.fill_mode in ('zero', 'ones'):
+        return (b'\x00' if final.fill_mode == 'zero' else b'\xff') * length
+    return None
+
+def _compare(source, candidate: RecoveredFileCandidate, final: VerificationResult, limit: int | None) -> str:
+    runs = candidate.engine_metadata.get('byte_runs') or []
+    size = candidate.size_bytes
+    if not runs or any((o is None or n is None or o < 0 or (n <= 0) for o, n in runs)):
+        return 'not_compared'
+    if size <= 0 or sum((n for _, n in runs)) < size or os.path.getsize(candidate.recovered_path) != size:
+        return 'not_compared'
+    if limit is not None and any((o >= limit for o, _ in runs)):
+        return 'not_compared'
+    copy_agrees, remaining = (True, size)
+    with open(candidate.recovered_path, 'rb') as recovered:
+        for offset, length in runs:
+            position, end = (offset, offset + length)
+            if limit is not None:
+                end = min(end, limit)
+            while position < end:
+                count = min(_CHUNK, end - position)
+                lead = position % _ALIGN
+                source.seek(position - lead)
+                data = source.read((lead + count + _ALIGN - 1) // _ALIGN * _ALIGN)[lead:lead + count]
+                if len(data) != count:
+                    return 'not_compared'
+                expected = _expected_fill(final, position, count)
+                if expected is None:
+                    return 'not_compared'
+                if data != expected:
+                    return 'mismatch'
+                take = min(count, remaining)
+                copy_agrees = copy_agrees and recovered.read(take) == data[:take]
+                remaining -= take
+                position += count
+            past_end = offset + length - end
+            if past_end:
+                recovered.seek(past_end, os.SEEK_CUR)
+                remaining -= min(past_end, remaining)
+    return 'match' if copy_agrees else 'not_compared'
+
+def mark_wipe_fill_hits(candidates: list[RecoveredFileCandidate], source_path: str, erase_result: DriveEraseResult, wiped_size: int) -> None:
+    for candidate in candidates:
+        if candidate.source_engine != 'photorec':
+            continue
+        candidate.fill_check = 'not_compared'
+        if not erase_result.pass_results:
+            continue
+        try:
+            info = os.stat(source_path)
+            limit = wiped_size if stat.S_ISREG(info.st_mode) else None
+            if limit is not None and info.st_size != limit:
+                continue
+            with open(source_path, 'rb') as source:
+                result = _compare(source, candidate, erase_result.pass_results[-1], limit)
+            candidate.fill_check = result
+        except Exception as exc:
+            logger.warning('could not compare %s with the wipe fill: %s', candidate.suggested_name, exc)
+
+
+######## FILE: app/core/erasure/firmware_sanitize.py ########
+from __future__ import annotations
+import json
+import platform
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+from app.config.constants import ACTION_FIRMWARE_SANITIZE, CHUNK_SIZE
+from app.core.audit.ledger import AuditLedger
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.core.devices.fingerprint import fingerprint
+from app.core.devices.safety import assert_safe
+from app.core.erasure.drive_eraser import ConfirmationRequiredError
+from app.core.erasure.verifier import _sample_offsets
+from app.utils.entropy import is_constant_fill, shannon_entropy
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+
+def generate_nvme_format_command(info: DeviceInfo) -> list[str]:
+    if 'nvme' not in info.path:
+        raise ValueError(f'Drive {info.path} is not an NVMe device.')
+    return ['nvme', 'format', info.path, '--ses=1']
+
+def generate_hdparm_security_erase_command(info: DeviceInfo, password: str='NULL') -> list[str]:
+    return ['hdparm', '--user-master', 'u', '--security-erase', password, info.path]
+
+def simulate_firmware_sanitize(info: DeviceInfo, method: str) -> dict:
+    if method == 'nvme_format':
+        cmd = generate_nvme_format_command(info)
+    elif method == 'ata_secure_erase':
+        cmd = generate_hdparm_security_erase_command(info)
+    else:
+        raise ValueError(f'Unknown firmware sanitize method: {method}')
+    logger.info('SIMULATED FIRMWARE SANITIZE: %s', ' '.join(cmd))
+    return {'command': ' '.join(cmd), 'status': 'simulated', 'compliance': 'none - command was generated but NOT executed; no Purge performed', 'message': 'For safety, firmware commands are logged but not executed.'}
+
+class UnsupportedPlatformError(RuntimeError):
+    pass
+
+class NonExternalTargetError(RuntimeError):
+    pass
+
+class SecurityFreezeLockError(RuntimeError):
+    pass
+
+@dataclass
+class FirmwareSanitizeResult:
+    ok: bool
+    method: str
+    command: list[str]
+    exit_code: int | None
+    device_fingerprint: str
+    error: str | None = None
+    prepare_actions: list[str] = field(default_factory=list)
+    sanitize_log: dict | None = None
+    post_sanitize_readback: dict | None = None
+    elapsed_seconds: float | None = None
+
+def _assert_safe_for_firmware(info: DeviceInfo, backend: DeviceBackend) -> None:
+    assert_safe(info, backend)
+    if not (info.is_removable and (not info.is_internal)):
+        raise NonExternalTargetError(f'Firmware sanitize refused: {info.display_name} is not confirmed external/removable. This operation is only permitted on external/removable drives.')
+
+def _prepare_raw_actions(info: DeviceInfo, backend: DeviceBackend) -> list[str]:
+    if info.is_disk_image:
+        return []
+    actions = backend.prepare_for_raw_write(info)
+    return list(actions) if isinstance(actions, (list, tuple)) else []
+
+def check_security_freeze_lock(info: DeviceInfo) -> bool:
+    if platform.system() != 'Linux' or shutil.which('hdparm') is None:
+        raise UnsupportedPlatformError('hdparm is required and only available on Linux.')
+    proc = subprocess.run(['hdparm', '-I', info.path], capture_output=True, text=True, timeout=30)
+    output = proc.stdout.lower()
+    if 'not\tfrozen' in output or 'not frozen' in output:
+        return False
+    if 'frozen' in output:
+        return True
+    logger.warning('Could not determine freeze-lock state for %s; treating as frozen (refusing).', info.path)
+    return True
+
+def _verify_ata_post_erase_state(info: DeviceInfo) -> dict:
+    proc = subprocess.run(['hdparm', '-I', info.path], capture_output=True, text=True, timeout=30)
+    output = (proc.stdout or '').lower()
+    if proc.returncode != 0:
+        return {'security_state': 'unknown', 'verified': False, 'detail': proc.stderr.strip()}
+    if 'not\tenabled' in output or 'not enabled' in output:
+        return {'security_state': 'not_enabled', 'verified': True}
+    if 'enabled' in output:
+        return {'security_state': 'still_enabled', 'verified': False}
+    return {'security_state': 'unconfirmed', 'verified': True}
+
+def _parse_nvme_sstat(value) -> str:
+    if isinstance(value, int):
+        code = value & 7
+        return {1: 'completed', 2: 'in_progress', 3: 'failed', 4: 'completed'}.get(code, 'unknown')
+    if isinstance(value, str):
+        low = value.lower()
+        if 'completed' in low or 'success' in low:
+            return 'completed'
+        if 'in progress' in low or 'in_progress' in low:
+            return 'in_progress'
+        if 'fail' in low:
+            return 'failed'
+    return 'unknown'
+
+def read_sanitize_log(info: DeviceInfo) -> dict:
+    log_cmd = ['nvme', 'sanitize-log', '-o', 'json', info.path]
+    proc = subprocess.run(log_cmd, capture_output=True, text=True, timeout=30)
+    stdout = proc.stdout or ''
+    if proc.returncode != 0:
+        return {'status': 'unknown', 'sprog': None, 'error': (proc.stderr or '').strip() or f'exit code {proc.returncode}'}
+    try:
+        parsed = json.loads(stdout)
+        if isinstance(parsed, dict):
+            payload = parsed
+            if 'sstat' not in payload and len(payload) == 1:
+                only_val = next(iter(payload.values()))
+                if isinstance(only_val, dict):
+                    payload = only_val
+            sstat = payload.get('sstat', payload.get('sanitize_status'))
+            sprog = payload.get('sprog', payload.get('sanitize_progress'))
+            status = _parse_nvme_sstat(sstat)
+            return {'status': status, 'sprog': sprog, 'sstat': sstat}
+    except (json.JSONDecodeError, TypeError, ValueError):
+        pass
+    low = stdout.lower()
+    if 'sanitize completed successfully' in low:
+        return {'status': 'completed', 'sprog': None}
+    if 'sanitize in progress' in low:
+        return {'status': 'in_progress', 'sprog': None}
+    if 'sanitize failed' in low:
+        return {'status': 'failed', 'sprog': None}
+    return {'status': 'unknown', 'sprog': None}
+
+def _verify_post_sanitize_readback(info: DeviceInfo, backend: DeviceBackend, *, verify_fraction: float | None=None) -> dict:
+    if info.size_bytes <= 0:
+        return {'performed': False, 'reason': 'zero-size target'}
+    offsets = _sample_offsets(info.size_bytes, CHUNK_SIZE, fraction=verify_fraction)
+    entropies: list[float] = []
+    all_zero = True
+    all_ones = True
+    failures: list[int] = []
+    try:
+        with backend.open_raw(info, 'rb') as f:
+            for offset in offsets:
+                f.seek(offset)
+                length = min(CHUNK_SIZE, info.size_bytes - offset)
+                data = f.read(length)
+                if not isinstance(data, (bytes, bytearray)) or len(data) != length:
+                    return {'performed': False, 'reason': 'raw read unavailable or short'}
+                raw = bytes(data)
+                entropies.append(shannon_entropy(raw))
+                if not is_constant_fill(raw, 0):
+                    all_zero = False
+                if not is_constant_fill(raw, 255):
+                    all_ones = False
+                if not (is_constant_fill(raw, 0) or is_constant_fill(raw, 255)):
+                    failures.append(offset)
+    except OSError as exc:
+        return {'performed': False, 'reason': str(exc)}
+    return {'performed': True, 'samples_checked': len(offsets), 'offsets_checked': offsets, 'all_zero': all_zero, 'all_ones': all_ones, 'constant_fill_ok': all_zero or all_ones, 'mean_entropy': sum(entropies) / len(entropies) if entropies else 0.0, 'non_constant_offsets': failures}
+
+def execute_ata_secure_erase(info: DeviceInfo, backend: DeviceBackend, ledger: AuditLedger, *, user_confirmed: bool, password: str='NULL', progress_cb: Callable[[str], None] | None=None, verify_fraction: float | None=None) -> FirmwareSanitizeResult:
+    if not user_confirmed:
+        raise ConfirmationRequiredError('Firmware sanitize requires explicit user confirmation.')
+    _assert_safe_for_firmware(info, backend)
+    if platform.system() != 'Linux' or shutil.which('hdparm') is None:
+        raise UnsupportedPlatformError('ATA Secure Erase requires hdparm, which is only available on Linux.')
+    if check_security_freeze_lock(info):
+        raise SecurityFreezeLockError(f'{info.display_name} reports a Security Freeze Lock. Physically unplug and reconnect the drive (or suspend/resume this machine), then retry.')
+    prepare_actions = _prepare_raw_actions(info, backend)
+    dev_fingerprint = fingerprint(info)
+    set_pass_cmd = ['hdparm', '--user-master', 'u', '--security-set-pass', password, info.path]
+    erase_cmd = ['hdparm', '--user-master', 'u', '--security-erase', password, info.path]
+    if progress_cb:
+        progress_cb('Setting ATA security password...')
+    set_pass_proc = subprocess.run(set_pass_cmd, capture_output=True, text=True, timeout=30)
+    if set_pass_proc.returncode != 0:
+        result = FirmwareSanitizeResult(ok=False, method='ata_secure_erase', command=set_pass_cmd, exit_code=set_pass_proc.returncode, device_fingerprint=dev_fingerprint, error=f'security-set-pass failed: {set_pass_proc.stderr.strip()}', prepare_actions=prepare_actions)
+        _log_firmware_result(ledger, info, dev_fingerprint, result)
+        return result
+    if progress_cb:
+        progress_cb('Issuing ATA SECURITY ERASE UNIT command...')
+    started = time.monotonic()
+    erase_proc = subprocess.run(erase_cmd, capture_output=True, text=True, timeout=3600)
+    elapsed = round(time.monotonic() - started, 3)
+    ok = erase_proc.returncode == 0
+    error = None if ok else erase_proc.stderr.strip()
+    ata_check: dict | None = None
+    readback: dict | None = None
+    if ok:
+        ata_check = _verify_ata_post_erase_state(info)
+        if not ata_check.get('verified', False):
+            ok = False
+            error = f"ATA post-erase verification failed: {ata_check.get('security_state')}"
+        else:
+            if progress_cb:
+                progress_cb('Running post-sanitize read-back verification...')
+            readback = _verify_post_sanitize_readback(info, backend, verify_fraction=verify_fraction)
+    result = FirmwareSanitizeResult(ok=ok, method='ata_secure_erase', command=erase_cmd, exit_code=erase_proc.returncode, device_fingerprint=dev_fingerprint, error=error, prepare_actions=prepare_actions, sanitize_log=ata_check, post_sanitize_readback=readback, elapsed_seconds=elapsed)
+    _log_firmware_result(ledger, info, dev_fingerprint, result)
+    return result
+
+def execute_nvme_sanitize(info: DeviceInfo, backend: DeviceBackend, ledger: AuditLedger, *, user_confirmed: bool, sanact: str='0x02', poll_interval_s: float=5.0, max_polls: int=240, progress_cb: Callable[[str], None] | None=None, verify_fraction: float | None=None) -> FirmwareSanitizeResult:
+    if not user_confirmed:
+        raise ConfirmationRequiredError('Firmware sanitize requires explicit user confirmation.')
+    _assert_safe_for_firmware(info, backend)
+    if shutil.which('nvme') is None:
+        raise UnsupportedPlatformError('NVMe Sanitize requires the nvme-cli tool, which is not installed.')
+    prepare_actions = _prepare_raw_actions(info, backend)
+    dev_fingerprint = fingerprint(info)
+    cmd = ['nvme', 'sanitize', info.path, f'--sanact={sanact}']
+    started = time.monotonic()
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        result = FirmwareSanitizeResult(ok=False, method='nvme_sanitize', command=cmd, exit_code=proc.returncode, device_fingerprint=dev_fingerprint, error=proc.stderr.strip(), prepare_actions=prepare_actions)
+        _log_firmware_result(ledger, info, dev_fingerprint, result)
+        return result
+    for _ in range(max_polls):
+        time.sleep(poll_interval_s)
+        log_state = read_sanitize_log(info)
+        status = log_state.get('status', 'unknown')
+        if progress_cb:
+            progress_cb(f"NVMe sanitize status: {status} (progress={log_state.get('sprog')})")
+        if status == 'completed':
+            elapsed = round(time.monotonic() - started, 3)
+            readback = _verify_post_sanitize_readback(info, backend, verify_fraction=verify_fraction)
+            result = FirmwareSanitizeResult(ok=True, method='nvme_sanitize', command=cmd, exit_code=0, device_fingerprint=dev_fingerprint, error=None, prepare_actions=prepare_actions, sanitize_log=log_state, post_sanitize_readback=readback, elapsed_seconds=elapsed)
+            _log_firmware_result(ledger, info, dev_fingerprint, result)
+            return result
+        if status == 'failed':
+            result = FirmwareSanitizeResult(ok=False, method='nvme_sanitize', command=cmd, exit_code=None, device_fingerprint=dev_fingerprint, error='Device reported sanitize failure.', prepare_actions=prepare_actions, sanitize_log=log_state)
+            _log_firmware_result(ledger, info, dev_fingerprint, result)
+            return result
+        if status == 'unknown':
+            result = FirmwareSanitizeResult(ok=False, method='nvme_sanitize', command=cmd, exit_code=None, device_fingerprint=dev_fingerprint, error='Sanitize completion could not be confirmed (sanitize-log status unknown).', prepare_actions=prepare_actions, sanitize_log=log_state)
+            _log_firmware_result(ledger, info, dev_fingerprint, result)
+            return result
+    result = FirmwareSanitizeResult(ok=False, method='nvme_sanitize', command=cmd, exit_code=None, device_fingerprint=dev_fingerprint, error=f'Timed out waiting for sanitize completion after {max_polls * poll_interval_s:.0f}s.', prepare_actions=prepare_actions)
+    _log_firmware_result(ledger, info, dev_fingerprint, result)
+    return result
+
+def _log_firmware_result(ledger: AuditLedger, info: DeviceInfo, dev_fingerprint: str, result: FirmwareSanitizeResult) -> None:
+    ledger.append_entry(action=ACTION_FIRMWARE_SANITIZE, target=f'{info.display_name} ({dev_fingerprint})', payload={'method': result.method, 'command': result.command, 'exit_code': result.exit_code, 'result': 'PASS' if result.ok else 'FAIL', 'error': result.error, 'prepare_actions': result.prepare_actions, 'sanitize_log': result.sanitize_log, 'post_sanitize_readback': result.post_sanitize_readback, 'elapsed_seconds': result.elapsed_seconds})
+
+
+######## FILE: app/core/erasure/fs_aware.py ########
+from __future__ import annotations
+import os
+import platform
+import time
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import run, which
+logger = get_logger(__name__)
+_COPY_ON_WRITE = {'apfs', 'btrfs', 'zfs', 'refs', 'bcachefs'}
+
+def _device_id(path: str) -> int | None:
+    try:
+        return os.stat(path).st_dev
+    except OSError:
+        return None
+
+def _detect_windows(path: str) -> str:
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    volume = ctypes.create_unicode_buffer(261)
+    if not kernel32.GetVolumePathNameW(ctypes.c_wchar_p(os.path.abspath(path)), volume, 261):
+        return 'unknown'
+    fs_name = ctypes.create_unicode_buffer(261)
+    if not kernel32.GetVolumeInformationW(ctypes.c_wchar_p(volume.value), None, 0, None, None, None, fs_name, 261):
+        return 'unknown'
+    return fs_name.value.lower() or 'unknown'
+
+def _detect_macos(path: str) -> str:
+    import ctypes
+    import ctypes.util
+    try:
+        libc = ctypes.CDLL(ctypes.util.find_library('c'))
+        statfs = getattr(libc, 'statfs64', None) or libc.statfs
+        buf = ctypes.create_string_buffer(4096)
+        if statfs(os.fsencode(path), buf) == 0:
+            name = buf.raw[72:88].split(b'\x00', 1)[0].decode('ascii', 'ignore').lower()
+            if name.isalnum():
+                return name
+    except (OSError, AttributeError):
+        pass
+    res = run(['mount'], timeout=5.0)
+    if not res.ok:
+        return 'unknown'
+    real = os.path.realpath(path)
+    best, best_fs = ('', 'unknown')
+    for line in res.stdout.splitlines():
+        if ' on ' not in line or ' (' not in line:
+            continue
+        mount_point = line.split(' on ', 1)[1].rsplit(' (', 1)[0]
+        fs_name = line.rsplit(' (', 1)[1].split(',', 1)[0].strip(') ').lower()
+        if (real == mount_point or real.startswith(mount_point.rstrip('/') + '/')) and len(mount_point) > len(best):
+            best, best_fs = (mount_point, fs_name)
+    return best_fs
+
+def _detect_linux(path: str) -> str:
+    res = run(['df', '-T', path], timeout=5.0)
+    if res.ok:
+        lines = res.stdout.strip().splitlines()
+        if len(lines) > 1 and len(lines[1].split()) > 1:
+            return lines[1].split()[1].lower()
+    return 'unknown'
+_FS_BY_DEVICE: dict[int, str] = {}
+_SNAPSHOTS_BY_DEVICE: dict[int, list[str]] = {}
+
+def _detect_uncached(path: str) -> str:
+    system = platform.system()
+    try:
+        if system == 'Windows':
+            return _detect_windows(path)
+        if system == 'Darwin':
+            return _detect_macos(path)
+        if system == 'Linux':
+            return _detect_linux(path)
+    except Exception as exc:
+        logger.debug('filesystem detection failed for %s: %s', path, exc)
+    return 'unknown'
+
+def detect_filesystem(path: str) -> str:
+    device_id = _device_id(path)
+    if device_id is None:
+        return 'unknown'
+    if device_id not in _FS_BY_DEVICE:
+        _FS_BY_DEVICE[device_id] = _detect_uncached(path)
+    return _FS_BY_DEVICE[device_id]
+
+def check_apfs_snapshots(path: str) -> list[str]:
+    if platform.system() != 'Darwin':
+        return []
+    try:
+        res = run(['df', path], timeout=5.0)
+        if not res.ok:
+            return []
+        mount = res.stdout.splitlines()[-1].split()[-1]
+        tmutil = which('tmutil')
+        if tmutil:
+            snap_res = run([tmutil, 'listlocalsnapshots', mount], timeout=10.0)
+            if snap_res.ok and 'com.apple.TimeMachine' in snap_res.stdout:
+                return [line for line in snap_res.stdout.splitlines() if 'com.apple.TimeMachine' in line]
+    except Exception as exc:
+        logger.debug('Failed to check APFS snapshots: %s', exc)
+    return []
+
+def warnings_for_filesystem(fs_type: str, file_size: int) -> list[str]:
+    fs = fs_type.lower()
+    warnings: list[str] = []
+    if fs in _COPY_ON_WRITE:
+        warnings.append(f'{fs.upper()} is a copy-on-write filesystem. Overwrites may be written to new blocks, leaving the original data on disk until it is reused.')
+    if fs == 'ntfs':
+        if file_size < 1024:
+            warnings.append('NTFS: small files (under about 1 KB) can be stored inside their MFT record. Overwriting the file may not clear that MFT record.')
+        warnings.append('NTFS: Volume Shadow Copies / System Restore points may keep earlier versions of the file, and alternate data streams attached to it are not overwritten.')
+    elif fs.startswith('ext') or fs in ('xfs', 'jfs', 'reiserfs'):
+        warnings.append(f"{fs.upper()}: journaling may retain fragments of the file's metadata or data.")
+    elif fs in ('vfat', 'msdos', 'fat', 'fat12', 'fat16', 'fat32', 'exfat'):
+        warnings.append(f"{fs.upper()}: the file's contents are overwritten, but FAT keeps a deleted directory entry, so most of the ORIGINAL file name can still be recovered.")
+    return warnings
+
+def get_file_warnings(path: str) -> list[str]:
+    if not os.path.exists(path):
+        return []
+    fs_type = detect_filesystem(path)
+    warnings = warnings_for_filesystem(fs_type, os.path.getsize(path))
+    if fs_type == 'apfs':
+        device_id = _device_id(path)
+        if device_id not in _SNAPSHOTS_BY_DEVICE:
+            _SNAPSHOTS_BY_DEVICE[device_id] = check_apfs_snapshots(path)
+        snapshots = _SNAPSHOTS_BY_DEVICE[device_id]
+        if snapshots:
+            warnings.insert(0, f'APFS snapshots detected ({len(snapshots)}). The file data may persist in snapshots until they are deleted.')
+    return warnings
+_TRIM_ATTEMPTS: dict[int, float] = {}
+_TRIM_RETRY_SECONDS = 60.0
+
+def invoke_trim(path: str) -> bool:
+    if platform.system() != 'Linux':
+        return False
+    device_id = _device_id(path)
+    now = time.monotonic()
+    if device_id is not None and now - _TRIM_ATTEMPTS.get(device_id, -_TRIM_RETRY_SECONDS) < _TRIM_RETRY_SECONDS:
+        return False
+    if device_id is not None:
+        _TRIM_ATTEMPTS[device_id] = now
+    try:
+        fstrim = which('fstrim')
+        if not fstrim:
+            return False
+        res = run(['df', path], timeout=5.0)
+        if not res.ok:
+            return False
+        mount = res.stdout.splitlines()[-1].split()[-1]
+        return run([fstrim, mount], timeout=60.0).ok
+    except Exception as exc:
+        logger.debug('Failed to invoke TRIM: %s', exc)
+        return False
+
+
+######## FILE: app/core/erasure/keystream.py ########
+from __future__ import annotations
+import hashlib
+import struct
+
+def current_algorithm() -> str:
+    try:
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        return 'aes-ctr'
+    except ImportError:
+        return 'sha256-ctr'
+
+def keystream_with_algorithm(seed: bytes, offset: int, length: int, *, algorithm: str | None=None) -> tuple[bytes, str]:
+    if length <= 0:
+        return (b'', algorithm or current_algorithm())
+    if not seed:
+        raise ValueError('keystream seed must not be empty')
+    key = seed[:32] if len(seed) >= 32 else hashlib.sha256(seed).digest()
+    use_algo = algorithm
+    if use_algo is None:
+        use_algo = current_algorithm()
+    if use_algo == 'aes-ctr':
+        try:
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        except ImportError as exc:
+            raise RuntimeError('verification unavailable: wipe used aes-ctr, this machine has sha256-ctr') from exc
+        block = 16
+        start_block, lead = divmod(offset, block)
+        nonce = key[:8] + struct.pack('>Q', start_block)
+        cipher = Cipher(algorithms.AES(key), modes.CTR(nonce))
+        enc = cipher.encryptor()
+        raw = enc.update(b'\x00' * (lead + length)) + enc.finalize()
+        return (raw[lead:lead + length], 'aes-ctr')
+    if use_algo == 'sha256-ctr':
+        out = bytearray()
+        counter, lead = divmod(offset, 32)
+        while len(out) < lead + length:
+            out += hashlib.sha256(key + struct.pack('>Q', counter)).digest()
+            counter += 1
+        return (bytes(out[lead:lead + length]), 'sha256-ctr')
+    raise ValueError(f'unknown keystream algorithm: {use_algo!r}')
+
+def keystream_blocks(seed: bytes, offset: int, length: int) -> bytes:
+    data, _ = keystream_with_algorithm(seed, offset, length)
+    return data
+
+
+######## FILE: app/core/erasure/post_erase_verification.py ########
+from __future__ import annotations
+import os
+import platform
+import shutil
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+from app.config.constants import ACTION_POST_ERASE_VERIFICATION, CHUNK_SIZE, VERIFY_POLICY_FULL
+from app.config.settings import DATA_DIR
+from app.core.audit.ledger import AuditLedger
+from app.core.devices.backend_base import DeviceBackend, DeviceInfo
+from app.core.devices.fingerprint import fingerprint
+from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, image_file_id, run_drive_erase
+from app.core.erasure.fill_check import mark_wipe_fill_hits
+from app.core.erasure.verifier import VerificationResult, verify_pass
+from app.core.recovery.scan_service import EngineRun, ScanSummary, _hash_file, run_recovery_scan
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import _NO_WINDOW_FLAGS, run
+logger = get_logger(__name__)
+_IMAGING_HEADROOM_BYTES = 512 * 1024 * 1024
+_IMAGING_PROGRESS_STEP_BYTES = 256 * 1024 * 1024
+
+def _matched_every_block(check: VerificationResult) -> bool:
+    return check.ok and check.verification_mode in ('exact', 'constant') and (check.coverage_upper_bound == 0.0) and (check.total_blocks > 0) and (check.samples_checked == check.total_blocks)
+
+def full_readback_confirmed(erase_result: DriveEraseResult) -> bool:
+    return erase_result.ok and bool(erase_result.pass_results) and _matched_every_block(erase_result.pass_results[-1])
+
+def every_byte_matched(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> bool:
+    if scan_summary.copy_check is not None:
+        return _matched_every_block(scan_summary.copy_check)
+    return full_readback_confirmed(erase_result)
+
+def readback_ok(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> bool:
+    return erase_result.ok and (scan_summary.copy_check is None or scan_summary.copy_check.ok)
+
+def check_copy(image_path: str, erase_result: DriveEraseResult, size_bytes: int) -> VerificationResult | None:
+    if not erase_result.ok or not erase_result.pass_results:
+        return None
+    final = erase_result.pass_results[-1]
+    with open(image_path, 'rb') as image:
+        return verify_pass(image, size_bytes, final.fill_mode, seed=bytes.fromhex(final.seed_hex) if final.seed_hex else None, expected_algorithm=final.keystream_algorithm, sampling_policy=VERIFY_POLICY_FULL)
+
+def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEraseResult) -> str:
+    if scan_summary.file_candidates:
+        return 'data_found'
+    if not erase_result.cancelled and (not readback_ok(scan_summary, erase_result)):
+        return 'readback_failed'
+    verdict = scan_summary.erase_verdict
+    if verdict == 'clean' and (not every_byte_matched(scan_summary, erase_result)):
+        return 'clean_sampled'
+    return verdict
+
+def _file_state(path: Path) -> tuple[int, ...] | None:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+@dataclass
+class VerifiedDriveEraseResult:
+    erase: DriveEraseResult
+    recovery_check: ScanSummary | None
+    recovery_candidates_found: int
+    check_performed: bool = False
+    verdict: str = 'not_performed'
+    scanned_image_path: str | None = None
+    scanned_image_sha256: str | None = None
+    scan_source: str = 'device'
+    scanned_image_deleted: bool = False
+
+def _dd_block_size_arg(expected_size: int) -> str:
+    for size_bytes, mac_label, linux_label in ((4 * 1024 * 1024, '4m', '4M'), (1024 * 1024, '1m', '1M'), (64 * 1024, '64k', '64K'), (4096, '4096', '4096'), (512, '512', '512')):
+        if expected_size >= size_bytes and expected_size % size_bytes == 0:
+            return mac_label if platform.system() == 'Darwin' else linux_label
+    return '512'
+
+def _run_dd_with_progress(cmd: list[str], raw_source: str, dest_path: Path, report_bytes: Callable[[int], None], timeout: float=3600.0) -> None:
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', creationflags=_NO_WINDOW_FLAGS)
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                proc.kill()
+                proc.wait()
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            try:
+                proc.wait(timeout=min(0.5, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                try:
+                    if dest_path.exists():
+                        report_bytes(dest_path.stat().st_size)
+                except OSError:
+                    pass
+        try:
+            if dest_path.exists():
+                report_bytes(dest_path.stat().st_size)
+        except OSError:
+            pass
+        stderr = proc.stderr.read() if proc.stderr is not None else ''
+    finally:
+        if proc.stderr is not None:
+            proc.stderr.close()
+    if proc.returncode != 0:
+        raise RuntimeError(f'dd imaging failed for {raw_source}: {stderr.strip()}')
+
+def image_device_to_file(source_path: str, dest_path: Path, expected_size: int, progress_cb: ProgressCallback | None=None) -> tuple[Path, str]:
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_source = source_path
+    if platform.system() == 'Darwin' and raw_source.startswith('/dev/disk'):
+        raw_source = raw_source.replace('/dev/disk', '/dev/rdisk', 1)
+    mib = 1024 * 1024
+    total_mib = max(1, expected_size // mib) if expected_size > 0 else 0
+    last_reported_step = 0
+
+    def _maybe_report(written_bytes: int) -> None:
+        nonlocal last_reported_step
+        if progress_cb is None or written_bytes <= 0:
+            return
+        step = written_bytes // _IMAGING_PROGRESS_STEP_BYTES
+        if step > last_reported_step:
+            last_reported_step = step
+            done_mib = written_bytes // mib
+            if total_mib > 0:
+                progress_cb(f'imaging {done_mib}/{total_mib} MiB')
+            else:
+                progress_cb(f'imaging {done_mib} MiB')
+    if shutil.which('dd') is not None:
+        bs_arg = _dd_block_size_arg(expected_size)
+        cmd = ['dd', f'if={raw_source}', f'of={dest_path}', f'bs={bs_arg}']
+        if progress_cb is None:
+            result = run(cmd, timeout=3600.0)
+            if not result.ok:
+                raise RuntimeError(f'dd imaging failed for {raw_source}: {result.stderr.strip()}')
+        else:
+            _run_dd_with_progress(cmd, raw_source, dest_path, _maybe_report, timeout=3600.0)
+    else:
+        written = 0
+        with open(raw_source, 'rb') as src, open(dest_path, 'wb') as dst:
+            while True:
+                buf = src.read(CHUNK_SIZE)
+                if not buf:
+                    break
+                dst.write(buf)
+                written += len(buf)
+                _maybe_report(written)
+            dst.flush()
+            os.fsync(dst.fileno())
+    actual_size = dest_path.stat().st_size
+    if expected_size > 0 and actual_size != expected_size:
+        raise RuntimeError(f'imaged size mismatch for {dest_path}: got {actual_size} bytes, expected {expected_size}')
+    sha256_hex, _ = _hash_file(str(dest_path))
+    if not sha256_hex:
+        raise RuntimeError(f'failed to hash imaged file {dest_path}')
+    return (dest_path, sha256_hex)
+
+def run_verified_drive_erase(info: DeviceInfo, backend: DeviceBackend, standard_id: str, ledger: AuditLedger, *, simulation_mode: bool=True, user_confirmed: bool=False, simulation_scratch_dir: Path | None=None, progress_cb: ProgressCallback | None=None, verify_fraction: float | None=None, sampling_policy: str | None=None, target_upper_bound: float | None=None, image_before_scan: bool=False, image_dir: Path | None=None, keep_image: bool=False, random_seed: bytes | None=None, cancel_event: threading.Event | None=None) -> VerifiedDriveEraseResult:
+    erase_result = run_drive_erase(info, backend, standard_id, ledger, simulation_mode=simulation_mode, user_confirmed=user_confirmed, simulation_scratch_dir=simulation_scratch_dir, progress_cb=progress_cb, verify_fraction=verify_fraction, sampling_policy=sampling_policy, target_upper_bound=target_upper_bound, random_seed=random_seed, cancel_event=cancel_event)
+    if simulation_mode or erase_result.cancelled:
+        return VerifiedDriveEraseResult(erase=erase_result, recovery_check=None, recovery_candidates_found=0, check_performed=False, verdict='not_performed')
+    if progress_cb:
+        progress_cb('Running independent recovery verification...')
+    dev_fingerprint = fingerprint(info)
+    target_label = f'{info.display_name} ({dev_fingerprint})'
+    erase_entry_id = erase_result.audit_entry_id
+    if erase_entry_id is None:
+        logger.warning('drive_erase result for %s had no audit_entry_id; recording erase_entry_id=None without target lookup', target_label)
+    output_dir = DATA_DIR / 'post_erase_verification' / f'{dev_fingerprint}'
+    output_dir.mkdir(parents=True, exist_ok=True)
+    scan_source = erase_result.effective_target_path
+    scan_source_kind = 'device'
+    imaged_file: Path | None = None
+    scanned_image_path: str | None = None
+    scanned_image_sha256: str | None = None
+    scanned_image_deleted = False
+    imaging_skipped_reason: str | None = None
+    scan_summary: ScanSummary | None = None
+    copy_check: VerificationResult | None = None
+    copy_id: tuple[int, ...] | None = None
+    if image_before_scan and (not (cancel_event is not None and cancel_event.is_set())):
+        target_img_dir = image_dir or output_dir / 'images'
+        target_img_dir.mkdir(parents=True, exist_ok=True)
+        required_bytes = info.size_bytes + _IMAGING_HEADROOM_BYTES
+        free_bytes = shutil.disk_usage(target_img_dir).free
+        if free_bytes < required_bytes:
+            imaging_skipped_reason = f'insufficient free disk space ({free_bytes} bytes free, need {required_bytes} bytes)'
+            if progress_cb:
+                progress_cb('Not enough free disk space to image the drive; scanning it directly (slower, PhotoRec may time out)')
+        else:
+            if progress_cb:
+                progress_cb('Imaging target before recovery scan...')
+            image_path = target_img_dir / f'{dev_fingerprint}_after.img'
+            try:
+                imaged_file, img_sha = image_device_to_file(erase_result.effective_target_path, image_path, info.size_bytes, progress_cb=progress_cb)
+                copy_id = _file_state(imaged_file)
+                if progress_cb:
+                    progress_cb("Comparing the local copy with the wipe's fill...")
+                copy_check = check_copy(str(imaged_file), erase_result, info.size_bytes)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+                logger.error('imaging %s failed: %s', target_label, exc)
+                image_path.unlink(missing_ok=True)
+                imaged_file = None
+                imaging_skipped_reason = f'imaging failed: {exc}'
+                scan_summary = ScanSummary(scan_source, [], [], [], [EngineRun('imaging', 'crashed', 0, str(exc))])
+            else:
+                scan_source = str(imaged_file)
+                scan_source_kind = 'image'
+                scanned_image_path = scan_source
+                scanned_image_sha256 = img_sha
+    try:
+        if scan_summary is None:
+            scan_summary = run_recovery_scan(source_path=scan_source, output_dir=str(output_dir), ledger=ledger, target_label=target_label, progress_cb=progress_cb, cancel_event=cancel_event)
+            scan_summary.copy_check = copy_check
+            mark_wipe_fill_hits(scan_summary.candidates, scan_source, erase_result, info.size_bytes)
+            if imaged_file is not None and _file_state(imaged_file) != copy_id:
+                scan_summary.engine_runs.append(EngineRun('check of the local copy', 'crashed', 0, 'the local copy changed after it was compared'))
+        if erase_result.ok and erase_result.target_file_id not in (None, image_file_id(erase_result.effective_target_path)):
+            scan_summary.engine_runs.append(EngineRun('check of the target image', 'crashed', 0, 'the image was replaced or resized after the erase'))
+    finally:
+        if imaged_file is not None and (not keep_image):
+            imaged_file.unlink(missing_ok=True)
+            scanned_image_deleted = True
+    file_candidates = scan_summary.file_candidates
+    pii_artifacts = [c for c in scan_summary.candidates if c not in file_candidates and c not in scan_summary.set_aside]
+    file_check_performed = scan_summary.file_check_performed
+    verdict = resolve_post_erase_verdict(scan_summary, erase_result)
+    payload: dict = {'erase_entry_id': erase_entry_id, 'verdict': verdict, 'verdict_engines': 'file-recovery engines only (bulk_extractor excluded: false positives on random fill)', 'full_readback_confirmed': full_readback_confirmed(erase_result), 'readback_ok': readback_ok(scan_summary, erase_result), 'every_byte_matched': every_byte_matched(scan_summary, erase_result), 'check_performed': file_check_performed, 'scan_source': scan_source_kind, 'candidates_found': len(scan_summary.candidates), 'file_candidates_found': len(file_candidates), 'pii_artifacts_found': len(pii_artifacts), 'set_aside_as_wipe_fill': len(scan_summary.set_aside), 'photorec_hits': [{'name': c.suggested_name, 'size_bytes': c.size_bytes, 'byte_runs': c.engine_metadata.get('byte_runs', []), 'fill_check': c.fill_check} for c in scan_summary.candidates if c.source_engine == 'photorec'], 'engines_used': scan_summary.engines_used, 'engines_unavailable': scan_summary.engines_unavailable, 'engines_crashed': scan_summary.engines_crashed, 'engines_skipped': scan_summary.engines_skipped, 'engine_runs': [{'name': r.name, 'status': r.status, 'candidates_found': r.candidates_found, 'error': r.error} for r in scan_summary.engine_runs]}
+    if copy_check is not None:
+        payload['copy_check'] = {'ok': copy_check.ok, 'blocks_checked': copy_check.samples_checked, 'total_blocks': copy_check.total_blocks, 'failures': len(copy_check.failures)}
+    if erase_entry_id is None:
+        payload['erase_entry_link_status'] = 'missing'
+    if imaging_skipped_reason is not None:
+        payload['imaging_skipped_reason'] = imaging_skipped_reason
+    if scanned_image_path is not None:
+        payload['scanned_image_path'] = scanned_image_path
+        payload['scanned_image_sha256'] = scanned_image_sha256
+        payload['scanned_image_deleted'] = scanned_image_deleted
+    ledger.append_entry(action=ACTION_POST_ERASE_VERIFICATION, target=target_label, payload=payload)
+    return VerifiedDriveEraseResult(erase=erase_result, recovery_check=scan_summary, recovery_candidates_found=len(scan_summary.candidates), check_performed=file_check_performed, verdict=verdict, scanned_image_path=scanned_image_path, scanned_image_sha256=scanned_image_sha256, scan_source=scan_source_kind, scanned_image_deleted=scanned_image_deleted)
+
+
+######## FILE: app/core/erasure/standards/__init__.py ########
+from __future__ import annotations
+from app.core.erasure.standards.base import Pass, WipeStandard
+from app.core.erasure.standards.dod_522022m import DoD522022M
+from app.core.erasure.standards.nist_800_88 import NIST80088Clear
+from app.core.erasure.standards.single_pass import SinglePassRandom, SinglePassZero
+_REGISTRY: dict[str, WipeStandard] = {cls.id: cls() for cls in (SinglePassZero, SinglePassRandom, NIST80088Clear, DoD522022M)}
+
+def get_standard(standard_id: str) -> WipeStandard:
+    try:
+        return _REGISTRY[standard_id]
+    except KeyError:
+        raise ValueError(f'unknown wipe standard: {standard_id!r}') from None
+
+def list_standards() -> list[WipeStandard]:
+    return list(_REGISTRY.values())
+__all__ = ['Pass', 'WipeStandard', 'get_standard', 'list_standards']
+
+
+######## FILE: app/core/erasure/standards/base.py ########
+from __future__ import annotations
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Literal
+FillMode = Literal['zero', 'ones', 'random']
+
+@dataclass(frozen=True)
+class Pass:
+    label: str
+    fill: FillMode
+
+class WipeStandard(ABC):
+    id: str
+    display_name: str
+    reference: str
+
+    @property
+    @abstractmethod
+    def passes(self) -> list[Pass]:
+        ...
+
+
+######## FILE: app/core/erasure/standards/dod_522022m.py ########
+from __future__ import annotations
+from app.config.constants import STANDARD_DOD_5220_22_M
+from app.core.erasure.standards.base import Pass, WipeStandard
+
+class DoD522022M(WipeStandard):
+    id = STANDARD_DOD_5220_22_M
+    display_name = 'DoD 5220.22-M (3-pass)'
+    reference = 'DoD 5220.22-M'
+
+    @property
+    def passes(self) -> list[Pass]:
+        return [Pass('pass 1 of 3: 0x00 fill', 'zero'), Pass('pass 2 of 3: 0xFF fill', 'ones'), Pass('pass 3 of 3: random fill', 'random')]
+
+
+######## FILE: app/core/erasure/standards/nist_800_88.py ########
+from __future__ import annotations
+from app.config.constants import STANDARD_NIST_800_88_CLEAR
+from app.core.erasure.standards.base import Pass, WipeStandard
+
+class NIST80088Clear(WipeStandard):
+    id = STANDARD_NIST_800_88_CLEAR
+    display_name = 'NIST SP 800-88 Rev.1 — Clear'
+    reference = 'NIST SP 800-88 Rev.1, Table A-1 (Clear)'
+
+    @property
+    def passes(self) -> list[Pass]:
+        return [Pass('single overwrite pass (NIST 800-88 Clear)', 'zero')]
+
+
+######## FILE: app/core/erasure/standards/single_pass.py ########
+from __future__ import annotations
+from app.config.constants import STANDARD_SINGLE_PASS_RANDOM, STANDARD_SINGLE_PASS_ZERO
+from app.core.erasure.standards.base import Pass, WipeStandard
+
+class SinglePassZero(WipeStandard):
+    id = STANDARD_SINGLE_PASS_ZERO
+    display_name = 'Single Pass — Zero Fill'
+    reference = 'Generic single-pass overwrite'
+
+    @property
+    def passes(self) -> list[Pass]:
+        return [Pass('zero-fill', 'zero')]
+
+class SinglePassRandom(WipeStandard):
+    id = STANDARD_SINGLE_PASS_RANDOM
+    display_name = 'Single Pass — Random Fill'
+    reference = 'Generic single-pass overwrite'
+
+    @property
+    def passes(self) -> list[Pass]:
+        return [Pass('random-fill', 'random')]
+
+
+######## FILE: app/core/erasure/verifier.py ########
+from __future__ import annotations
+import math
+import random
+from dataclasses import dataclass, field
+from typing import BinaryIO, Callable
+from app.config.constants import CHUNK_SIZE, VERIFY_DEFAULT_CONFIDENCE, VERIFY_DEFAULT_TARGET_BOUND, VERIFY_POLICY_CAPACITY_AWARE, VERIFY_POLICY_FULL, VERIFY_POLICY_LEGACY_CAPPED, VERIFY_POLICY_PROPORTIONAL, VERIFY_POLICY_TARGET_BOUND, VERIFY_SAMPLE_FRACTION, VERIFY_SAMPLE_KNEE_BLOCKS, VERIFY_SAMPLE_MAX_BLOCKS, VERIFY_SAMPLE_MIN_BLOCKS
+from app.core.erasure.coverage import compute_coverage_bound, required_samples_for_bound
+from app.core.erasure.keystream import current_algorithm, keystream_with_algorithm
+from app.core.erasure.standards.base import FillMode
+from app.utils.entropy import DEFAULT_MIN_ENTROPY, is_constant_fill, shannon_entropy
+ProgressCallback = Callable[[int, int], None]
+
+@dataclass
+class SampleResult:
+    offset: int
+    passed: bool
+    entropy: float | None = None
+
+@dataclass(frozen=True)
+class SamplingPlan:
+    policy: str
+    total_blocks: int
+    sample_count: int
+    target_upper_bound: float | None
+    confidence: float
+
+@dataclass
+class VerificationResult:
+    ok: bool
+    fill_mode: FillMode
+    samples_checked: int
+    failures: list[SampleResult] = field(default_factory=list)
+    offsets_checked: list[int] = field(default_factory=list)
+    seed_hex: str | None = None
+    keystream_algorithm: str | None = None
+    verification_mode: str = 'constant'
+    error: str | None = None
+    total_blocks: int = 0
+    sampled_fraction: float = 0.0
+    coverage_upper_bound: float | None = None
+    coverage_confidence: float = VERIFY_DEFAULT_CONFIDENCE
+    coverage_statement: str | None = None
+    sampling_policy: str = VERIFY_POLICY_CAPACITY_AWARE
+    target_upper_bound: float | None = None
+
+def resolve_sampling_plan(total_size: int, block_size: int, *, fraction: float | None=None, sampling_policy: str | None=None, target_upper_bound: float | None=None, confidence: float=VERIFY_DEFAULT_CONFIDENCE) -> SamplingPlan:
+    if total_size <= 0:
+        resolved = sampling_policy or VERIFY_POLICY_CAPACITY_AWARE
+        return SamplingPlan(policy=resolved, total_blocks=0, sample_count=0, target_upper_bound=target_upper_bound, confidence=confidence)
+    num_blocks = max(1, (total_size + block_size - 1) // block_size)
+    if fraction is not None:
+        if fraction >= 1.0:
+            return SamplingPlan(policy=VERIFY_POLICY_FULL, total_blocks=num_blocks, sample_count=num_blocks, target_upper_bound=0.0, confidence=confidence)
+        sample_count = max(1, min(num_blocks, int(num_blocks * max(0.0, fraction))))
+        return SamplingPlan(policy='custom_fraction', total_blocks=num_blocks, sample_count=sample_count, target_upper_bound=target_upper_bound, confidence=confidence)
+    if sampling_policy == VERIFY_POLICY_FULL or target_upper_bound == 0.0:
+        return SamplingPlan(policy=VERIFY_POLICY_FULL, total_blocks=num_blocks, sample_count=num_blocks, target_upper_bound=0.0, confidence=confidence)
+    if sampling_policy == VERIFY_POLICY_LEGACY_CAPPED:
+        sample_count = min(VERIFY_SAMPLE_MAX_BLOCKS, max(VERIFY_SAMPLE_MIN_BLOCKS, int(num_blocks * VERIFY_SAMPLE_FRACTION)))
+        return SamplingPlan(policy=VERIFY_POLICY_LEGACY_CAPPED, total_blocks=num_blocks, sample_count=min(sample_count, num_blocks), target_upper_bound=None, confidence=confidence)
+    if sampling_policy == VERIFY_POLICY_PROPORTIONAL:
+        sample_count = max(VERIFY_SAMPLE_MIN_BLOCKS, math.ceil(num_blocks * VERIFY_SAMPLE_FRACTION))
+        if target_upper_bound is not None:
+            sample_count = max(sample_count, required_samples_for_bound(num_blocks, target_upper_bound, confidence=confidence))
+        return SamplingPlan(policy=VERIFY_POLICY_PROPORTIONAL, total_blocks=num_blocks, sample_count=min(sample_count, num_blocks), target_upper_bound=target_upper_bound, confidence=confidence)
+    if sampling_policy == VERIFY_POLICY_TARGET_BOUND or (sampling_policy is None and target_upper_bound is not None):
+        bound = VERIFY_DEFAULT_TARGET_BOUND if target_upper_bound is None else target_upper_bound
+        sample_count = required_samples_for_bound(num_blocks, bound, confidence=confidence)
+        return SamplingPlan(policy=VERIFY_POLICY_TARGET_BOUND, total_blocks=num_blocks, sample_count=min(sample_count, num_blocks), target_upper_bound=bound, confidence=confidence)
+    if sampling_policy in (None, VERIFY_POLICY_CAPACITY_AWARE):
+        bound = VERIFY_DEFAULT_TARGET_BOUND if target_upper_bound is None else target_upper_bound
+        k_bound = required_samples_for_bound(num_blocks, bound, confidence=confidence)
+        k_floor = min(num_blocks, max(VERIFY_SAMPLE_MIN_BLOCKS, k_bound))
+        if num_blocks <= VERIFY_SAMPLE_KNEE_BLOCKS:
+            k_scaled = math.ceil(num_blocks * VERIFY_SAMPLE_FRACTION)
+        else:
+            k_knee = VERIFY_SAMPLE_KNEE_BLOCKS * VERIFY_SAMPLE_FRACTION
+            k_scaled = math.ceil(k_knee * math.sqrt(num_blocks / VERIFY_SAMPLE_KNEE_BLOCKS))
+        sample_count = min(num_blocks, max(k_floor, k_scaled))
+        return SamplingPlan(policy=VERIFY_POLICY_CAPACITY_AWARE, total_blocks=num_blocks, sample_count=sample_count, target_upper_bound=bound, confidence=confidence)
+    raise ValueError(f'unknown sampling_policy: {sampling_policy!r}')
+
+def _sample_offsets(total_size: int, block_size: int, *, rng: random.Random | None=None, fraction: float | None=None, sampling_policy: str | None=None, target_upper_bound: float | None=None, confidence: float=VERIFY_DEFAULT_CONFIDENCE) -> list[int]:
+    plan = resolve_sampling_plan(total_size, block_size, fraction=fraction, sampling_policy=sampling_policy, target_upper_bound=target_upper_bound, confidence=confidence)
+    if plan.total_blocks <= 0 or plan.sample_count <= 0:
+        return []
+    if plan.sample_count >= plan.total_blocks:
+        return [i * block_size for i in range(plan.total_blocks)]
+    sampler = rng if rng is not None else random
+    block_indices = set(sampler.sample(range(plan.total_blocks), plan.sample_count))
+    if plan.policy != VERIFY_POLICY_LEGACY_CAPPED:
+        block_indices |= {0, plan.total_blocks - 1}
+    return sorted((i * block_size for i in block_indices))
+
+def verify_pass(file_obj: BinaryIO, total_size: int, fill: FillMode, block_size: int=CHUNK_SIZE, *, seed: bytes | None=None, expected_algorithm: str | None=None, rng: random.Random | None=None, verify_fraction: float | None=None, sampling_policy: str | None=None, target_upper_bound: float | None=None, confidence: float=VERIFY_DEFAULT_CONFIDENCE, compute_entropy: bool=False, progress_cb: ProgressCallback | None=None) -> VerificationResult:
+    plan = resolve_sampling_plan(total_size, block_size, fraction=verify_fraction, sampling_policy=sampling_policy, target_upper_bound=target_upper_bound, confidence=confidence)
+    offsets = _sample_offsets(total_size, block_size, rng=rng, fraction=verify_fraction, sampling_policy=sampling_policy, target_upper_bound=target_upper_bound, confidence=confidence)
+    num_blocks = plan.total_blocks
+    seed_hex = seed.hex() if fill == 'random' and seed is not None else None
+    if fill in ('zero', 'ones'):
+        verification_mode = 'constant'
+        used_algo: str | None = None
+    elif seed is not None:
+        verification_mode = 'exact'
+        used_algo = expected_algorithm or current_algorithm()
+    else:
+        verification_mode = 'entropy'
+        used_algo = None
+    failures: list[SampleResult] = []
+    total_to_check = len(offsets)
+    bytes_since_report = 0
+    for idx, offset in enumerate(offsets, start=1):
+        file_obj.seek(offset)
+        length = min(block_size, total_size - offset)
+        data = file_obj.read(length)
+        if len(data) != length:
+            entropy = shannon_entropy(data) if verification_mode == 'entropy' or compute_entropy else None
+            failures.append(SampleResult(offset=offset, passed=False, entropy=entropy))
+        else:
+            entropy: float | None = None
+            if fill == 'zero':
+                passed = is_constant_fill(data, 0)
+            elif fill == 'ones':
+                passed = is_constant_fill(data, 255)
+            elif seed is not None:
+                try:
+                    expected, used_algo = keystream_with_algorithm(seed, offset, length, algorithm=expected_algorithm)
+                except RuntimeError as exc:
+                    return VerificationResult(ok=False, fill_mode=fill, samples_checked=0, failures=failures, offsets_checked=offsets, seed_hex=seed_hex, keystream_algorithm=expected_algorithm, verification_mode='unavailable', error=str(exc), total_blocks=num_blocks, sampled_fraction=0.0, coverage_upper_bound=None, coverage_confidence=confidence, coverage_statement='Verification unavailable; no coverage bound computed.', sampling_policy=plan.policy, target_upper_bound=plan.target_upper_bound)
+                passed = data == expected
+            else:
+                entropy = shannon_entropy(data)
+                passed = entropy >= DEFAULT_MIN_ENTROPY
+            if not passed:
+                if entropy is None and compute_entropy:
+                    entropy = shannon_entropy(data)
+                failures.append(SampleResult(offset=offset, passed=False, entropy=entropy))
+        if progress_cb is not None:
+            bytes_since_report += length
+            if total_to_check <= 64 or bytes_since_report >= CHUNK_SIZE or idx == total_to_check:
+                progress_cb(idx, total_to_check)
+                bytes_since_report = 0
+    samples_checked = len(offsets)
+    sampled_fraction = min(1.0, samples_checked * block_size / total_size) if total_size > 0 else 0.0
+    coverage = compute_coverage_bound(total_blocks=num_blocks, sampled_blocks=plan.sample_count, hits=min(len(failures), plan.sample_count), confidence=confidence)
+    return VerificationResult(ok=samples_checked > 0 and (not failures), fill_mode=fill, samples_checked=samples_checked, failures=failures, offsets_checked=offsets, seed_hex=seed_hex, keystream_algorithm=used_algo, verification_mode=verification_mode, total_blocks=num_blocks, sampled_fraction=sampled_fraction, coverage_upper_bound=coverage.upper_bound_fraction, coverage_confidence=coverage.confidence, coverage_statement=f'{coverage.statement} The first and last blocks were also read.' if 0 < plan.sample_count < num_blocks and plan.policy != VERIFY_POLICY_LEGACY_CAPPED else coverage.statement, sampling_policy=plan.policy, target_upper_bound=plan.target_upper_bound)
+
+
+######## FILE: app/core/erasure/writer.py ########
+from __future__ import annotations
+import os
+from typing import BinaryIO, Callable
+from app.config.constants import CHUNK_SIZE
+from app.core.erasure.keystream import keystream_with_algorithm
+from app.core.erasure.standards.base import FillMode
+ProgressCallback = Callable[[int, int], None]
+
+def _fill_chunk(fill: FillMode, size: int) -> bytes:
+    if fill == 'zero':
+        return b'\x00' * size
+    if fill == 'ones':
+        return b'\xff' * size
+    if fill == 'random':
+        return os.urandom(size)
+    raise ValueError(f'unknown fill mode: {fill!r}')
+
+def write_pass(file_obj: BinaryIO, total_size: int, fill: FillMode, chunk_size: int=CHUNK_SIZE, progress_cb: ProgressCallback | None=None, *, seed: bytes | None=None) -> str | None:
+    written = 0
+    used_algorithm: str | None = None
+    while written < total_size:
+        this_chunk = min(chunk_size, total_size - written)
+        if fill == 'random' and seed is not None:
+            chunk_bytes, used_algorithm = keystream_with_algorithm(seed, written, this_chunk)
+        else:
+            chunk_bytes = _fill_chunk(fill, this_chunk)
+        data = memoryview(chunk_bytes)
+        while data:
+            count = file_obj.write(data)
+            if count is None:
+                count = 0
+            if count <= 0 and len(data):
+                raise OSError('device accepted no bytes during overwrite')
+            data = data[count:]
+        written += this_chunk
+        if progress_cb is not None:
+            progress_cb(written, total_size)
+    file_obj.flush()
+    os.fsync(file_obj.fileno())
+    return used_algorithm
+
+
+######## FILE: app/core/recovery/bulk_extractor_engine.py ########
+from __future__ import annotations
+from pathlib import Path
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import run, which_any
+logger = get_logger(__name__)
+_SCAN_TIMEOUT_SECONDS = 900.0
+_BINARY_NAMES = ('bulk_extractor', 'bulk_extractor64')
+
+class BulkExtractorEngine(RecoveryEngine):
+    name = 'bulk_extractor'
+
+    def is_available(self) -> bool:
+        return which_any(*_BINARY_NAMES) is not None
+
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        if not self.is_available():
+            logger.warning('bulk_extractor not installed — skipping this engine')
+            return []
+        out_dir = Path(output_dir).resolve() / 'bulk_extractor_out'
+        out_dir.mkdir(parents=True, exist_ok=True)
+        abs_source = source_path if source_path.startswith(('\\\\.\\', '/dev/')) else str(Path(source_path).resolve())
+        result = run([which_any(*_BINARY_NAMES), '-Z', '-o', str(out_dir), abs_source], timeout=_SCAN_TIMEOUT_SECONDS, cwd=str(out_dir.parent))
+        logger.info('bulk_extractor scan of %s exited (returncode=%s)', source_path, result.returncode)
+        if result.returncode != 0:
+            raise RuntimeError(f'bulk_extractor exited with code {result.returncode}: {result.stderr.strip()[:200]}')
+        return self._parse_output(out_dir)
+
+    def _parse_output(self, out_dir: Path) -> list[RecoveredFileCandidate]:
+        candidates: list[RecoveredFileCandidate] = []
+        for txt_file in out_dir.glob('*.txt'):
+            if not txt_file.is_file():
+                continue
+            size = txt_file.stat().st_size
+            if size == 0:
+                continue
+            candidates.append(RecoveredFileCandidate(source_engine=self.name, recovered_path=str(txt_file), suggested_name=txt_file.name, size_bytes=size, source_offset=None, is_fragmented=False))
+        return candidates
+
+
+######## FILE: app/core/recovery/classifier.py ########
+from __future__ import annotations
+import os
+from dataclasses import dataclass
+from app.core.recovery.signatures import Signature, has_matching_footer, match_header
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+try:
+    import magic as _libmagic
+    _MAGIC_AVAILABLE = True
+except ImportError:
+    _libmagic = None
+    _MAGIC_AVAILABLE = False
+try:
+    from magika import Magika
+    _MAGIKA_AVAILABLE = True
+except ImportError:
+    _MAGIKA_AVAILABLE = False
+_magika_instance = None
+
+def _magika():
+    global _magika_instance
+    if _magika_instance is None:
+        _magika_instance = Magika()
+    return _magika_instance
+
+def _magika_label_and_score(result) -> tuple[str, float]:
+    output = result.output
+    label = getattr(output, 'label', None) or getattr(output, 'ct_label', None)
+    score = getattr(result, 'score', None)
+    if score is None:
+        score = getattr(output, 'score', 0.0)
+    return (str(label), float(score))
+
+@dataclass
+class ClassificationResult:
+    file_type: str
+    signature: Signature | None
+    header_matched: bool
+    footer_matched: bool
+    libmagic_description: str | None
+    reasons: list[str]
+
+def classify(file_path: str, suggested_name: str='') -> ClassificationResult:
+    reasons: list[str] = []
+    try:
+        with open(file_path, 'rb') as f:
+            data = f.read()
+    except OSError as exc:
+        return ClassificationResult(file_type='unreadable', signature=None, header_matched=False, footer_matched=False, libmagic_description=None, reasons=[f'could not read file: {exc}'])
+    sig = match_header(data)
+    header_matched = sig is not None
+    footer_matched = False
+    file_type = 'unknown'
+    if sig is not None:
+        file_type = sig.file_type
+        reasons.append(f'header matches {sig.file_type} signature')
+        footer_matched = has_matching_footer(data, sig)
+        if sig.footer is not None:
+            reasons.append('footer marker found' if footer_matched else 'footer marker NOT found (possible truncation/fragmentation)')
+    else:
+        reasons.append('no known header signature matched')
+    ext = os.path.splitext(suggested_name)[1].lstrip('.').lower()
+    if sig is not None and ext and (ext != sig.extension):
+        reasons.append(f'filename extension {ext!r} does not match expected {sig.extension!r}')
+    libmagic_description = None
+    if _MAGIC_AVAILABLE:
+        try:
+            libmagic_description = _libmagic.from_buffer(data[:4096])
+            reasons.append(f'libmagic cross-check: {libmagic_description}')
+        except Exception as exc:
+            logger.debug('libmagic classification failed: %s', exc)
+    if _MAGIKA_AVAILABLE:
+        try:
+            res = _magika().identify_bytes(data)
+            magika_label, magika_score = _magika_label_and_score(res)
+            reasons.append(f'magika cross-check: {magika_label} (score: {magika_score:.2f})')
+            if file_type == 'unknown' and magika_score > 0.8:
+                file_type = magika_label
+                reasons.append('adopted magika classification due to high confidence')
+        except Exception as exc:
+            logger.debug('magika classification failed: %s', exc)
+    return ClassificationResult(file_type=file_type, signature=sig, header_matched=header_matched, footer_matched=footer_matched, libmagic_description=libmagic_description, reasons=reasons)
+
+
+######## FILE: app/core/recovery/confidence.py ########
+from __future__ import annotations
+from app.config.constants import CONFIDENCE_HIGH, CONFIDENCE_MEDIUM
+from app.core.recovery.classifier import ClassificationResult
+from app.core.recovery.engine_base import RecoveredFileCandidate
+
+def score_candidate(classification: ClassificationResult, candidate: RecoveredFileCandidate, cross_engine_agreement: bool=False) -> tuple[int, list[str]]:
+    total = 0
+    reasons: list[str] = []
+    if classification.header_matched:
+        total += 40
+        reasons.append('+40 header signature matched')
+    else:
+        reasons.append('+0 no header signature matched')
+    if classification.signature is not None and classification.signature.footer is not None:
+        if classification.footer_matched:
+            total += 25
+            reasons.append('+25 footer marker present (file likely complete)')
+        else:
+            total -= 10
+            reasons.append('-10 footer marker missing (possible truncation)')
+    elif classification.header_matched:
+        total += 10
+        reasons.append('+10 header matched, no footer expected for this type')
+    if candidate.size_bytes > 0:
+        total += 10
+        reasons.append('+10 non-zero recovered size')
+    else:
+        reasons.append('+0 zero-byte candidate')
+    if candidate.is_fragmented:
+        total -= 15
+        reasons.append('-15 fragmented/reconstructed from multiple runs')
+    else:
+        total += 10
+        reasons.append('+10 recovered as a contiguous block')
+    if cross_engine_agreement:
+        total += 15
+        reasons.append('+15 independently confirmed by a second recovery engine')
+    return (max(0, min(100, total)), reasons)
+
+def confidence_label(score: int) -> str:
+    if score >= CONFIDENCE_HIGH:
+        return 'high'
+    if score >= CONFIDENCE_MEDIUM:
+        return 'medium'
+    return 'low'
+
+
+######## FILE: app/core/recovery/engine_base.py ########
+from __future__ import annotations
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+
+@dataclass
+class RecoveredFileCandidate:
+    source_engine: str
+    recovered_path: str
+    suggested_name: str
+    size_bytes: int
+    source_offset: int | None = None
+    is_fragmented: bool = False
+    is_deleted_entry: bool = True
+    engine_metadata: dict = field(default_factory=dict)
+    fill_check: str | None = None
+    file_type: str | None = None
+    sha256: str | None = None
+    fuzzy_hash: str | None = None
+    confidence_score: int | None = None
+    confidence_reasons: list[str] = field(default_factory=list)
+
+class RecoveryEngine(ABC):
+    name: str
+
+    @abstractmethod
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        pass
+
+    @abstractmethod
+    def is_available(self) -> bool:
+        pass
+
+
+######## FILE: app/core/recovery/photorec_engine.py ########
+from __future__ import annotations
+import xml.etree.ElementTree as ET
+import os
+import tempfile
+from pathlib import Path
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import run, which_any
+logger = get_logger(__name__)
+_SCAN_TIMEOUT_SECONDS = 600.0
+_BINARY_NAMES = ('photorec', 'photorec_win')
+
+def photorec_binary() -> str | None:
+    return which_any(*_BINARY_NAMES)
+
+def _is_device_path(path: str) -> bool:
+    return path.startswith('\\\\.\\') or path.startswith('/dev/')
+
+class PhotoRecEngine(RecoveryEngine):
+    name = 'photorec'
+
+    def is_available(self) -> bool:
+        return photorec_binary() is not None
+
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        if not self.is_available():
+            logger.warning('photorec not installed — skipping this engine')
+            return []
+        binary = photorec_binary()
+        out_dir = Path(output_dir).resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        abs_source = source_path if _is_device_path(source_path) else str(Path(source_path).resolve())
+        run_dir = Path(tempfile.mkdtemp(prefix='run_', dir=out_dir))
+        result = run([binary, '/log', '/d', f'{run_dir}{os.sep}', '/cmd', abs_source, 'search'], timeout=_SCAN_TIMEOUT_SECONDS, stdin_devnull=True, cwd=str(run_dir))
+        logger.info('photorec scan of %s exited (returncode=%s)', source_path, result.returncode)
+        if result.returncode != 0:
+            raise RuntimeError(f'photorec exited with code {result.returncode}')
+        report_path = self._latest_report(run_dir)
+        if report_path is None:
+            raise RuntimeError('photorec produced no report.xml')
+        return self._parse_report(report_path, abs_source)
+
+    def _latest_report(self, out_dir: Path) -> Path | None:
+        reports = sorted(out_dir.glob('recup_dir.*/report.xml'))
+        return reports[-1] if reports else None
+
+    def _parse_report(self, report_path: Path, source_path: str) -> list[RecoveredFileCandidate]:
+        candidates: list[RecoveredFileCandidate] = []
+        recup_dir = report_path.parent
+        try:
+            root = ET.parse(report_path).getroot()
+        except ET.ParseError as exc:
+            raise RuntimeError(f'failed to parse photorec report {report_path}: {exc}') from exc
+        for fileobj in root.findall('fileobject'):
+            filename = fileobj.findtext('filename', default='')
+            filesize = int(fileobj.findtext('filesize', default='0') or 0)
+            byte_runs_el = fileobj.find('byte_runs')
+            offset = None
+            fragmented = False
+            byte_runs: list[tuple[int | None, int | None]] = []
+            if byte_runs_el is not None:
+                for run_el in byte_runs_el.findall('byte_run'):
+                    start, length = (run_el.get('img_offset'), run_el.get('len'))
+                    byte_runs.append((None if start is None else int(start), None if length is None else int(length)))
+                if byte_runs:
+                    offset = byte_runs[0][0]
+                fragmented = len(byte_runs) > 1
+            recovered_path = recup_dir / filename
+            candidates.append(RecoveredFileCandidate(source_engine=self.name, recovered_path=str(recovered_path), suggested_name=filename, size_bytes=filesize, source_offset=offset, is_fragmented=fragmented, engine_metadata={'byte_runs': byte_runs}))
+        return candidates
+
+
+######## FILE: app/core/recovery/png_gap_engine.py ########
+from __future__ import annotations
+import bisect
+from pathlib import Path
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.core.recovery.reassembly import DEFAULT_MAX_CANDIDATES, DEFAULT_MAX_GAP_BYTES, DEFAULT_MAX_SPAN_BYTES, PNG_HEADER, PNG_IEND_CHUNK, _MIN_PNG_BYTES, carve_png_bifragment_gap, validate_png_bytes
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+DEFAULT_SCAN_CHUNK_BYTES = 4 * 1024 * 1024
+DEFAULT_MAX_PAIRS = 2000
+DEFAULT_CLUSTER_SIZES: tuple[int, ...] = (4096, 512)
+
+def _find_all_in_buffer(buf: bytes, needle: bytes, start_idx: int, buf_base: int, out: list[int], offset_adjust: int=0) -> None:
+    idx = buf.find(needle, start_idx)
+    while idx != -1:
+        pos = buf_base + idx + offset_adjust
+        if not out or pos > out[-1]:
+            out.append(pos)
+        idx = buf.find(needle, idx + 1)
+
+def _scan_markers(src, chunk_size: int) -> tuple[list[int], list[int]]:
+    header_offsets: list[int] = []
+    footer_end_offsets: list[int] = []
+    overlap = max(len(PNG_HEADER), len(PNG_IEND_CHUNK)) - 1
+    tail = b''
+    chunk_offset = 0
+    while True:
+        chunk = src.read(chunk_size)
+        if not chunk:
+            break
+        buf = tail + chunk
+        buf_base = chunk_offset - len(tail)
+        h_start = max(0, len(tail) - len(PNG_HEADER) + 1)
+        _find_all_in_buffer(buf, PNG_HEADER, h_start, buf_base, header_offsets)
+        f_start = max(0, len(tail) - len(PNG_IEND_CHUNK) + 1)
+        _find_all_in_buffer(buf, PNG_IEND_CHUNK, f_start, buf_base, footer_end_offsets, offset_adjust=len(PNG_IEND_CHUNK))
+        chunk_offset += len(chunk)
+        tail = buf[-overlap:] if len(buf) >= overlap else buf
+    return (header_offsets, footer_end_offsets)
+
+class PngGapEngine(RecoveryEngine):
+    name = 'png_gap_carver'
+
+    def __init__(self, *, cluster_size: int | None=None, max_gap_bytes: int=DEFAULT_MAX_GAP_BYTES, max_span_bytes: int=DEFAULT_MAX_SPAN_BYTES, max_candidates: int=DEFAULT_MAX_CANDIDATES, max_pairs: int=DEFAULT_MAX_PAIRS, chunk_size: int=DEFAULT_SCAN_CHUNK_BYTES) -> None:
+        if cluster_size is not None and cluster_size <= 0:
+            raise ValueError(f'cluster_size must be positive, got {cluster_size}')
+        if max_pairs <= 0:
+            raise ValueError(f'max_pairs must be positive, got {max_pairs}')
+        if chunk_size < len(PNG_IEND_CHUNK):
+            raise ValueError(f'chunk_size must be >= {len(PNG_IEND_CHUNK)}, got {chunk_size}')
+        self._cluster_sizes: tuple[int, ...] = (cluster_size,) if cluster_size is not None else DEFAULT_CLUSTER_SIZES
+        self.max_gap_bytes = max_gap_bytes
+        self.max_span_bytes = max_span_bytes
+        self.max_candidates = max_candidates
+        self.max_pairs = max_pairs
+        self.chunk_size = chunk_size
+
+    def is_available(self) -> bool:
+        return True
+
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        out_base = Path(output_dir)
+        out_base.mkdir(parents=True, exist_ok=True)
+        out_dir = out_base / self.name
+        candidates: list[RecoveredFileCandidate] = []
+        consumed_footers: set[int] = set()
+        pairs_checked = 0
+        with open(source_path, 'rb') as src:
+            header_offsets, footer_end_offsets = _scan_markers(src, self.chunk_size)
+            if not header_offsets or not footer_end_offsets:
+                return []
+            for h_off in header_offsets:
+                if pairs_checked >= self.max_pairs:
+                    logger.warning('%s reached max_pairs=%d on %s; stopping early', self.name, self.max_pairs, source_path)
+                    break
+                start_idx = bisect.bisect_left(footer_end_offsets, h_off + _MIN_PNG_BYTES)
+                for f_idx in range(start_idx, len(footer_end_offsets)):
+                    f_off = footer_end_offsets[f_idx]
+                    span_len = f_off - h_off
+                    if span_len > self.max_span_bytes:
+                        break
+                    if f_off in consumed_footers:
+                        continue
+                    if pairs_checked >= self.max_pairs:
+                        logger.warning('%s reached max_pairs=%d on %s; stopping early', self.name, self.max_pairs, source_path)
+                        break
+                    pairs_checked += 1
+                    src.seek(h_off)
+                    span = src.read(span_len)
+                    if len(span) != span_len:
+                        continue
+                    contiguous = validate_png_bytes(span)
+                    carved: bytes | None = span if contiguous else None
+                    used_cluster_size: int | None = None
+                    for cs in () if contiguous else self._cluster_sizes:
+                        carved = carve_png_bifragment_gap(source_path, h_off, f_off, cluster_size=cs, max_gap_bytes=self.max_gap_bytes, max_span_bytes=self.max_span_bytes, max_candidates=self.max_candidates)
+                        if carved is not None:
+                            used_cluster_size = cs
+                            break
+                    if carved is not None:
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        filename = f'png_bgc_{h_off:08x}_{f_off:08x}.png'
+                        out_path = out_dir / filename
+                        out_path.write_bytes(carved)
+                        candidates.append(RecoveredFileCandidate(source_engine=self.name, recovered_path=str(out_path), suggested_name=filename, size_bytes=len(carved), source_offset=h_off, is_fragmented=not contiguous, is_deleted_entry=True, engine_metadata={'method': 'contiguous_png' if contiguous else 'bifragment_gap_carving', 'gap_carved': not contiguous, 'header_offset': h_off, 'footer_offset': f_off, 'span_bytes': span_len, 'cluster_size': used_cluster_size}))
+                        consumed_footers.add(f_off)
+                        break
+        if not candidates and pairs_checked >= self.max_pairs:
+            raise RuntimeError(f'stopped after {self.max_pairs} header/end pairs without searching the rest')
+        return candidates
+
+
+######## FILE: app/core/recovery/reassembly.py ########
+from __future__ import annotations
+import struct
+import zlib
+from dataclasses import dataclass
+PNG_HEADER = b'\x89PNG\r\n\x1a\n'
+PNG_FOOTER = b'IEND\xaeB`\x82'
+PNG_IEND_CHUNK = b'\x00\x00\x00\x00IEND\xaeB`\x82'
+DEFAULT_CLUSTER_SIZE = 4096
+DEFAULT_MAX_GAP_BYTES = 16 * 1024 * 1024
+DEFAULT_MAX_SPAN_BYTES = 32 * 1024 * 1024
+DEFAULT_MAX_CANDIDATES = 100000
+_MAX_PNG_DIMENSION = 65536
+_MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
+_PNG_SAMPLES_AND_DEPTHS: dict[int, frozenset[int]] = {0: frozenset({1, 2, 4, 8, 16}), 2: frozenset({8, 16}), 3: frozenset({1, 2, 4, 8}), 4: frozenset({8, 16}), 6: frozenset({8, 16})}
+_MIN_PNG_BYTES = 8 + 25 + 12 + 12
+
+@dataclass(frozen=True)
+class ByteRun:
+    source_offset: int
+    length: int
+
+def is_fragmented(byte_runs: list[ByteRun]) -> bool:
+    return len(byte_runs) > 1
+
+def find_gaps(byte_runs: list[ByteRun]) -> list[int]:
+    gaps = []
+    for i in range(1, len(byte_runs)):
+        prev = byte_runs[i - 1]
+        if byte_runs[i].source_offset != prev.source_offset + prev.length:
+            gaps.append(i)
+    return gaps
+
+def _is_valid_chunk_type(chunk_type: bytes | memoryview) -> bool:
+    if len(chunk_type) != 4:
+        return False
+    return all((65 <= b <= 90 or 97 <= b <= 122 for b in chunk_type))
+
+def _validate_ihdr(ihdr_data: bytes | memoryview) -> tuple[int, int, int, int, int] | None:
+    if len(ihdr_data) != 13:
+        return None
+    width, height, bit_depth, color_type, compression, filter_method, interlace = struct.unpack('>IIBBBBB', ihdr_data)
+    if width == 0 or height == 0 or width > _MAX_PNG_DIMENSION or (height > _MAX_PNG_DIMENSION):
+        return None
+    allowed_depths = _PNG_SAMPLES_AND_DEPTHS.get(color_type)
+    if allowed_depths is None or bit_depth not in allowed_depths:
+        return None
+    if compression != 0 or filter_method != 0 or interlace not in (0, 1):
+        return None
+    return (width, height, bit_depth, color_type, interlace)
+
+def validate_png_bytes(data: bytes) -> bool:
+    n = len(data)
+    if n < _MIN_PNG_BYTES:
+        return False
+    if data[:8] != PNG_HEADER or data[-12:] != PNG_IEND_CHUNK:
+        return False
+    mv = memoryview(data)
+    pos = 8
+    iend_rel = n - 12
+    ihdr_info: tuple[int, int, int, int, int] | None = None
+    idat_parts: list[bytes] = []
+    while pos < iend_rel:
+        if pos + 12 > iend_rel:
+            return False
+        chunk_len = int.from_bytes(mv[pos:pos + 4], 'big')
+        if chunk_len > 2147483647 or pos + 12 + chunk_len > iend_rel:
+            return False
+        chunk_type = bytes(mv[pos + 4:pos + 8])
+        if not _is_valid_chunk_type(chunk_type):
+            return False
+        if pos == 8:
+            if chunk_type != b'IHDR' or chunk_len != 13:
+                return False
+            ihdr_info = _validate_ihdr(mv[pos + 8:pos + 21])
+            if ihdr_info is None:
+                return False
+        elif chunk_type in (b'IHDR', b'IEND'):
+            return False
+        expected_crc = int.from_bytes(mv[pos + 8 + chunk_len:pos + 12 + chunk_len], 'big')
+        if zlib.crc32(mv[pos + 4:pos + 8 + chunk_len]) & 4294967295 != expected_crc:
+            return False
+        if chunk_type == b'IDAT':
+            idat_parts.append(data[pos + 8:pos + 8 + chunk_len])
+        pos += 12 + chunk_len
+    if pos != iend_rel or ihdr_info is None or (not idat_parts):
+        return False
+    width, height, bit_depth, color_type, interlace = ihdr_info
+    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    if interlace == 0:
+        row_bytes = (width * samples * bit_depth + 7) // 8
+        expected_raw_len = height * (1 + row_bytes)
+        if expected_raw_len > _MAX_DECOMPRESSED_BYTES:
+            return False
+        max_len = expected_raw_len
+    else:
+        expected_raw_len = -1
+        max_len = _MAX_DECOMPRESSED_BYTES
+    decomp = zlib.decompressobj()
+    try:
+        raw = decomp.decompress(b''.join(idat_parts), max_length=max_len)
+        if decomp.unconsumed_tail:
+            return False
+        tail = decomp.flush()
+    except zlib.error:
+        return False
+    if not decomp.eof or decomp.unused_data:
+        return False
+    total_raw_len = len(raw) + len(tail)
+    if expected_raw_len >= 0 and total_raw_len != expected_raw_len:
+        return False
+    return True
+
+def _validate_tail_chunks(mv: memoryview, start_rel: int, iend_rel: int) -> bool:
+    pos = start_rel
+    while pos < iend_rel:
+        if pos + 12 > iend_rel:
+            return False
+        chunk_type = mv[pos + 4:pos + 8]
+        if not _is_valid_chunk_type(chunk_type):
+            return False
+        if bytes(chunk_type) in (b'IHDR', b'IEND'):
+            return False
+        chunk_len = int.from_bytes(mv[pos:pos + 4], 'big')
+        if chunk_len > 2147483647 or pos + 12 + chunk_len > iend_rel:
+            return False
+        expected_crc = int.from_bytes(mv[pos + 8 + chunk_len:pos + 12 + chunk_len], 'big')
+        if zlib.crc32(mv[pos + 4:pos + 8 + chunk_len]) & 4294967295 != expected_crc:
+            return False
+        pos += 12 + chunk_len
+    return pos == iend_rel
+
+def _first_invalid_chunk_offset(mv: memoryview, iend_rel: int) -> int:
+    pos = 8
+    while pos < iend_rel:
+        if pos + 12 > iend_rel:
+            return pos
+        chunk_type = mv[pos + 4:pos + 8]
+        if not _is_valid_chunk_type(chunk_type):
+            return pos
+        chunk_len = int.from_bytes(mv[pos:pos + 4], 'big')
+        if pos == 8 and (bytes(chunk_type) != b'IHDR' or chunk_len != 13):
+            return pos
+        if pos > 8 and bytes(chunk_type) in (b'IHDR', b'IEND'):
+            return pos
+        if chunk_len > 2147483647 or pos + 12 + chunk_len > iend_rel:
+            return pos
+        expected_crc = int.from_bytes(mv[pos + 8 + chunk_len:pos + 12 + chunk_len], 'big')
+        if zlib.crc32(mv[pos + 4:pos + 8 + chunk_len]) & 4294967295 != expected_crc:
+            return pos
+        pos += 12 + chunk_len
+    return pos
+
+def _straddling_chunk_crc_matches(mv: memoryview, chunk_rel: int, chunk_len: int, frag1_len: int, frag2_rel: int, iend_rel: int) -> bool:
+    split_in_chunk = frag1_len - chunk_rel
+    chunk_end_offset = 12 + chunk_len
+    rem_total = chunk_end_offset - split_in_chunk
+    if rem_total < 0 or frag2_rel + rem_total > iend_rel:
+        return False
+    data_end_in_chunk = 8 + chunk_len
+    if split_in_chunk <= data_end_in_chunk:
+        rem_data = data_end_in_chunk - split_in_chunk
+        crc = zlib.crc32(mv[chunk_rel + 4:frag1_len])
+        if rem_data > 0:
+            crc = zlib.crc32(mv[frag2_rel:frag2_rel + rem_data], crc)
+        crc &= 4294967295
+        expected_crc = int.from_bytes(mv[frag2_rel + rem_data:frag2_rel + rem_data + 4], 'big')
+        return crc == expected_crc
+    crc_in_frag1 = split_in_chunk - data_end_in_chunk
+    crc = zlib.crc32(mv[chunk_rel + 4:chunk_rel + data_end_in_chunk]) & 4294967295
+    crc_bytes = bytes(mv[chunk_rel + data_end_in_chunk:frag1_len]) + bytes(mv[frag2_rel:frag2_rel + (4 - crc_in_frag1)])
+    return crc == int.from_bytes(crc_bytes, 'big')
+
+def carve_png_bifragment_gap(source_path: str, header_offset: int, footer_offset: int, cluster_size: int=DEFAULT_CLUSTER_SIZE, max_gap_bytes: int=DEFAULT_MAX_GAP_BYTES, *, max_span_bytes: int=DEFAULT_MAX_SPAN_BYTES, max_candidates: int=DEFAULT_MAX_CANDIDATES) -> bytes | None:
+    if cluster_size <= 0:
+        raise ValueError(f'cluster_size must be positive, got {cluster_size}')
+    if max_gap_bytes < 0:
+        raise ValueError(f'max_gap_bytes must be non-negative, got {max_gap_bytes}')
+    if max_span_bytes <= 0:
+        raise ValueError(f'max_span_bytes must be positive, got {max_span_bytes}')
+    if max_candidates <= 0:
+        raise ValueError(f'max_candidates must be positive, got {max_candidates}')
+    if header_offset < 0 or footer_offset <= header_offset:
+        return None
+    span_len = footer_offset - header_offset
+    if span_len < _MIN_PNG_BYTES or span_len > max_span_bytes:
+        return None
+    with open(source_path, 'rb') as src:
+        src.seek(header_offset)
+        span = src.read(span_len)
+    if len(span) != span_len:
+        return None
+    if span[:8] != PNG_HEADER or span[-12:] != PNG_IEND_CHUNK:
+        return None
+    if validate_png_bytes(span):
+        return span
+    iend_rel = span_len - 12
+    mv = memoryview(span)
+    bad_pos = _first_invalid_chunk_offset(mv, iend_rel)
+    if bad_pos == 8 and cluster_size >= 33:
+        return None
+    candidates_checked = 0
+    first_k = max(1, (bad_pos + cluster_size - 1) // cluster_size)
+    k = first_k
+    while k * cluster_size < bad_pos + 8 and k * cluster_size < iend_rel:
+        frag1_len = k * cluster_size
+        k += 1
+        max_g = min(max_gap_bytes, iend_rel - frag1_len) // cluster_size
+        hdr_in_frag1 = frag1_len - bad_pos
+        hdr_in_frag2 = 8 - hdr_in_frag1
+        for g in range(1, max_g + 1):
+            if candidates_checked >= max_candidates:
+                return None
+            candidates_checked += 1
+            gap_len = g * cluster_size
+            frag2_rel = frag1_len + gap_len
+            if frag2_rel + hdr_in_frag2 > iend_rel:
+                break
+            hdr_bytes = span[bad_pos:frag1_len] + span[frag2_rel:frag2_rel + hdr_in_frag2]
+            chunk_type = hdr_bytes[4:8]
+            if not _is_valid_chunk_type(chunk_type):
+                continue
+            if bad_pos == 8 and chunk_type != b'IHDR':
+                continue
+            if bad_pos > 8 and chunk_type in (b'IHDR', b'IEND'):
+                continue
+            chunk_len = int.from_bytes(hdr_bytes[:4], 'big')
+            if chunk_len > 2147483647:
+                continue
+            next_chunk_rel = bad_pos + 12 + chunk_len + gap_len
+            if next_chunk_rel > iend_rel:
+                continue
+            if not _validate_tail_chunks(mv, next_chunk_rel, iend_rel):
+                continue
+            reassembled = span[:frag1_len] + span[frag2_rel:]
+            if validate_png_bytes(reassembled):
+                return reassembled
+    if bad_pos + 8 > iend_rel:
+        return None
+    chunk_type = span[bad_pos + 4:bad_pos + 8]
+    if not _is_valid_chunk_type(chunk_type):
+        return None
+    if bad_pos == 8 and chunk_type != b'IHDR':
+        return None
+    if bad_pos > 8 and chunk_type in (b'IHDR', b'IEND'):
+        return None
+    chunk_len = int.from_bytes(span[bad_pos:bad_pos + 4], 'big')
+    chunk_end_rel = bad_pos + 12 + chunk_len
+    if chunk_len > 2147483647 or chunk_end_rel > iend_rel - cluster_size:
+        return None
+    min_frag1_b = (bad_pos + 8 + cluster_size - 1) // cluster_size * cluster_size
+    max_frag1_b = min(chunk_end_rel - 1, iend_rel - cluster_size)
+    if min_frag1_b > max_frag1_b:
+        return None
+    max_g = min(max_gap_bytes, iend_rel - chunk_end_rel) // cluster_size
+    matching_gaps: list[int] = []
+    for g in range(1, max_g + 1):
+        if candidates_checked >= max_candidates:
+            return None
+        candidates_checked += 1
+        gap_len = g * cluster_size
+        next_chunk_rel = chunk_end_rel + gap_len
+        if next_chunk_rel == iend_rel or _validate_tail_chunks(mv, next_chunk_rel, iend_rel):
+            matching_gaps.append(gap_len)
+    for gap_len in matching_gaps:
+        limit_frag1 = min(max_frag1_b, iend_rel - gap_len)
+        for frag1_len in range(min_frag1_b, limit_frag1 + 1, cluster_size):
+            if candidates_checked >= max_candidates:
+                return None
+            candidates_checked += 1
+            frag2_rel = frag1_len + gap_len
+            if _straddling_chunk_crc_matches(mv, bad_pos, chunk_len, frag1_len, frag2_rel, iend_rel):
+                reassembled = span[:frag1_len] + span[frag2_rel:]
+                if validate_png_bytes(reassembled):
+                    return reassembled
+    return None
+
+def carve_bifragment_gap(source_path: str, gap_offset: int, gap_length: int, start_sig: bytes, end_sig: bytes | None=None, *, cluster_size: int=512, max_gap_bytes: int=DEFAULT_MAX_GAP_BYTES, max_candidates: int=DEFAULT_MAX_CANDIDATES) -> bytes | None:
+    if end_sig is None or gap_offset < 0 or gap_length <= 0:
+        return None
+    if start_sig != PNG_HEADER or end_sig not in (PNG_FOOTER, PNG_IEND_CHUNK):
+        return None
+    capped_len = min(gap_length, DEFAULT_MAX_SPAN_BYTES)
+    with open(source_path, 'rb') as src:
+        src.seek(gap_offset)
+        span = src.read(capped_len)
+    start_rel = span.find(PNG_HEADER)
+    if start_rel == -1:
+        return None
+    footer_positions: list[int] = []
+    search_end = len(span)
+    while len(footer_positions) < 16:
+        idx = span.rfind(end_sig, start_rel + 8, search_end)
+        if idx == -1:
+            break
+        footer_positions.append(idx)
+        search_end = idx
+    for idx in footer_positions:
+        header_offset = gap_offset + start_rel
+        footer_offset = gap_offset + idx + len(end_sig)
+        carved = carve_png_bifragment_gap(source_path, header_offset, footer_offset, cluster_size=cluster_size, max_gap_bytes=max_gap_bytes, max_candidates=max_candidates)
+        if carved is not None:
+            return carved
+    return None
+
+def reassemble(source_path: str, byte_runs: list[ByteRun], output_path: str, attempt_gap_carving: bool=False, file_sig: bytes | None=None) -> int:
+    chunks: list[bytes] = []
+    with open(source_path, 'rb') as src:
+        for run in byte_runs:
+            src.seek(run.source_offset)
+            chunks.append(src.read(run.length))
+    assembled = b''.join(chunks)
+    if attempt_gap_carving and file_sig == PNG_HEADER and (len(byte_runs) > 1):
+        if not validate_png_bytes(assembled):
+            first_off = byte_runs[0].source_offset
+            last_end = byte_runs[-1].source_offset + byte_runs[-1].length
+            carved = carve_png_bifragment_gap(source_path, first_off, last_end, cluster_size=512)
+            if carved is not None:
+                assembled = carved
+    with open(output_path, 'wb') as dst:
+        dst.write(assembled)
+    return len(assembled)
+
+
+######## FILE: app/core/recovery/scan_service.py ########
+from __future__ import annotations
+import hashlib
+import os
+import threading
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Callable
+try:
+    import ppdeep
+    _PPDEEP_AVAILABLE = True
+except ImportError:
+    _PPDEEP_AVAILABLE = False
+from app.config.constants import ACTION_RECOVERY_SCAN
+from app.core.audit.ledger import AuditLedger
+from app.core.erasure.verifier import VerificationResult
+from app.core.recovery.classifier import classify
+from app.core.recovery.confidence import score_candidate
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.core.recovery.photorec_engine import PhotoRecEngine
+from app.core.recovery.png_gap_engine import PngGapEngine
+from app.core.recovery.tsk_engine import TskEngine
+from app.core.recovery.bulk_extractor_engine import BulkExtractorEngine
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+ProgressCallback = Callable[[str], None]
+_FUZZY_HASH_MAX_BYTES = 4 * 1024 * 1024
+
+@dataclass
+class EngineRun:
+    name: str
+    status: str
+    candidates_found: int
+    error: str | None = None
+
+@dataclass
+class ScanSummary:
+    source_path: str
+    candidates: list[RecoveredFileCandidate]
+    engines_used: list[str]
+    engines_unavailable: list[str]
+    engine_runs: list[EngineRun] = field(default_factory=list)
+    copy_check: VerificationResult | None = None
+
+    @property
+    def check_performed(self) -> bool:
+        return any((r.status == 'ran' for r in self.engine_runs))
+    _NON_VERDICT_ENGINES = frozenset({'bulk_extractor'})
+
+    @property
+    def file_check_performed(self) -> bool:
+        return any((r.status == 'ran' and r.name not in self._NON_VERDICT_ENGINES for r in self.engine_runs))
+
+    @property
+    def file_candidates(self) -> list[RecoveredFileCandidate]:
+        return [c for c in self.candidates if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check != 'match']
+
+    @property
+    def set_aside(self) -> list[RecoveredFileCandidate]:
+        return [c for c in self.candidates if c.fill_check == 'match']
+
+    @property
+    def engines_crashed(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == 'crashed']
+
+    @property
+    def file_engines_crashed(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == 'crashed' and r.name not in self._NON_VERDICT_ENGINES]
+
+    @property
+    def engines_skipped(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == 'skipped']
+
+    @property
+    def file_engines_skipped(self) -> list[str]:
+        return [r.name for r in self.engine_runs if r.status == 'skipped' and r.name not in self._NON_VERDICT_ENGINES]
+
+    @property
+    def file_engines_unavailable(self) -> list[str]:
+        names = [r.name for r in self.engine_runs if r.status == 'unavailable' and r.name not in self._NON_VERDICT_ENGINES]
+        for name in self.engines_unavailable:
+            if name not in self._NON_VERDICT_ENGINES and name not in names:
+                names.append(name)
+        return names
+
+    @property
+    def erase_verdict(self) -> str:
+        if not self.file_check_performed:
+            return 'not_performed'
+        if self.file_candidates:
+            return 'data_found'
+        if self.file_engines_crashed or self.file_engines_skipped or self.file_engines_unavailable:
+            return 'incomplete'
+        return 'clean'
+
+def format_incomplete_engines_detail(unfinished: list[str], unavailable: list[str]) -> str:
+    parts: list[str] = []
+    if unfinished:
+        parts.append(f"{', '.join(unfinished)} did not finish")
+    if unavailable:
+        parts.append(f"{', '.join(unavailable)} not installed")
+    return '; '.join(parts) or 'one or more recovery engines did not run or finish'
+
+def _default_engines() -> list[RecoveryEngine]:
+    return [TskEngine(), PhotoRecEngine(), PngGapEngine(), BulkExtractorEngine()]
+
+def _hash_file(path: str) -> tuple[str | None, str | None]:
+    sha256_hash = None
+    fuzzy_hash = None
+    try:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b''):
+                h.update(chunk)
+        sha256_hash = h.hexdigest()
+    except OSError:
+        pass
+    if _PPDEEP_AVAILABLE:
+        try:
+            if os.path.getsize(path) <= _FUZZY_HASH_MAX_BYTES:
+                fuzzy_hash = ppdeep.hash_from_file(path)
+        except Exception as exc:
+            logger.debug('ppdeep failed: %s', exc)
+    return (sha256_hash, fuzzy_hash)
+
+def run_recovery_scan(source_path: str, output_dir: str, ledger: AuditLedger, engines: list[RecoveryEngine] | None=None, progress_cb: ProgressCallback | None=None, target_label: str | None=None, cancel_event: threading.Event | None=None) -> ScanSummary:
+    engines = engines if engines is not None else _default_engines()
+    engines_used, engines_unavailable = ([], [])
+    engine_runs: list[EngineRun] = []
+    all_candidates: list[RecoveredFileCandidate] = []
+    for engine in engines:
+        if cancel_event is not None and cancel_event.is_set():
+            engine_runs.append(EngineRun(engine.name, 'skipped', 0))
+            continue
+        if not engine.is_available():
+            engines_unavailable.append(engine.name)
+            engine_runs.append(EngineRun(engine.name, 'unavailable', 0))
+            continue
+        if progress_cb:
+            progress_cb(f'scanning with {engine.name}...')
+        try:
+            found = engine.scan(source_path, output_dir)
+        except Exception as exc:
+            logger.error('engine %s failed: %s', engine.name, exc)
+            engine_runs.append(EngineRun(engine.name, 'crashed', 0, str(exc)))
+            continue
+        engine_runs.append(EngineRun(engine.name, 'ran', len(found)))
+        engines_used.append(engine.name)
+        all_candidates.extend(found)
+    if progress_cb:
+        progress_cb('hashing and classifying recovered candidates...')
+    hashes_by_value: dict[str, list[RecoveredFileCandidate]] = defaultdict(list)
+    classifications = []
+    for candidate in all_candidates:
+        sha256_val, fuzzy_val = _hash_file(candidate.recovered_path)
+        candidate.sha256 = sha256_val
+        candidate.fuzzy_hash = fuzzy_val
+        classification = classify(candidate.recovered_path, candidate.suggested_name)
+        classifications.append(classification)
+        candidate.file_type = classification.file_type
+        candidate.confidence_reasons = list(classification.reasons)
+        if candidate.sha256:
+            hashes_by_value[candidate.sha256].append(candidate)
+    for candidate, classification in zip(all_candidates, classifications):
+        cross_engine = False
+        if candidate.sha256:
+            siblings = hashes_by_value[candidate.sha256]
+            cross_engine = len({c.source_engine for c in siblings}) > 1
+        score, score_reasons = score_candidate(classification, candidate, cross_engine_agreement=cross_engine)
+        candidate.confidence_score = score
+        candidate.confidence_reasons.extend(score_reasons)
+    check_performed = any((r.status == 'ran' for r in engine_runs))
+    ledger.append_entry(action=ACTION_RECOVERY_SCAN, target=target_label or source_path, payload={'check_performed': check_performed, 'engines_used': engines_used, 'engines_unavailable': engines_unavailable, 'engine_runs': [{'name': r.name, 'status': r.status, 'candidates_found': r.candidates_found, 'error': r.error} for r in engine_runs], 'candidates_found': len(all_candidates), 'candidates': [{'suggested_name': c.suggested_name, 'source_engine': c.source_engine, 'file_type': c.file_type, 'size_bytes': c.size_bytes, 'sha256': c.sha256, 'fuzzy_hash': c.fuzzy_hash, 'confidence_score': c.confidence_score, 'is_fragmented': c.is_fragmented} for c in all_candidates]})
+    return ScanSummary(source_path=source_path, candidates=all_candidates, engines_used=engines_used, engines_unavailable=engines_unavailable, engine_runs=engine_runs)
+
+
+######## FILE: app/core/recovery/signatures.py ########
+from __future__ import annotations
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Signature:
+    file_type: str
+    header: bytes
+    header_offset: int = 0
+    footer: bytes | None = None
+    extension: str = ''
+SIGNATURES: list[Signature] = [Signature('JPEG', b'\xff\xd8\xff', footer=b'\xff\xd9', extension='jpg'), Signature('PNG', b'\x89PNG\r\n\x1a\n', footer=b'IEND\xaeB`\x82', extension='png'), Signature('GIF', b'GIF87a', extension='gif'), Signature('GIF', b'GIF89a', footer=b'\x00;', extension='gif'), Signature('PDF', b'%PDF-', footer=b'%%EOF', extension='pdf'), Signature('ZIP/Office (docx/xlsx/pptx/zip)', b'PK\x03\x04', extension='zip'), Signature('GZIP', b'\x1f\x8b\x08', extension='gz'), Signature('MP4/MOV', b'ftyp', header_offset=4, extension='mp4'), Signature('BMP', b'BM', extension='bmp'), Signature('RIFF (WAV/AVI)', b'RIFF', extension='riff'), Signature('7-ZIP', b"7z\xbc\xaf'\x1c", extension='7z'), Signature('RAR', b'Rar!\x1a\x07', extension='rar'), Signature('SQLite DB', b'SQLite format 3\x00', extension='sqlite')]
+
+def match_header(data: bytes) -> Signature | None:
+    for sig in SIGNATURES:
+        end = sig.header_offset + len(sig.header)
+        if len(data) >= end and data[sig.header_offset:end] == sig.header:
+            return sig
+    return None
+
+def has_matching_footer(data: bytes, sig: Signature, search_window: int=4096) -> bool:
+    if sig.footer is None:
+        return False
+    tail = data[-search_window:] if len(data) > search_window else data
+    return sig.footer in tail
+
+
+######## FILE: app/core/recovery/testdisk_engine.py ########
+from __future__ import annotations
+import re
+from dataclasses import dataclass
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.utils.logging_setup import get_logger
+from app.utils.subprocess_utils import run, which_any
+logger = get_logger(__name__)
+_LIST_TIMEOUT_SECONDS = 60.0
+_PARTITION_LINE_RE = re.compile('^\\s*[P*D]?\\s*(?P<type>\\S+.*?)\\s{2,}(?P<start>\\S.*?)\\s{2,}(?P<end>\\S.*?)\\s{2,}(?P<sectors>\\d+)\\s*$')
+
+@dataclass
+class PartitionInfo:
+    partition_type: str
+    start: str
+    end: str
+    size_sectors: int
+
+class TestDiskEngine(RecoveryEngine):
+    name = 'testdisk'
+
+    def is_available(self) -> bool:
+        return which_any('testdisk', 'testdisk_win') is not None
+
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        return []
+
+    def analyze_partitions(self, source_path: str) -> list[PartitionInfo]:
+        if not self.is_available():
+            logger.warning('testdisk not installed — skipping partition analysis')
+            return []
+        result = run([which_any('testdisk', 'testdisk_win'), '/list', source_path], timeout=_LIST_TIMEOUT_SECONDS, stdin_devnull=True)
+        partitions: list[PartitionInfo] = []
+        for line in result.stdout.splitlines():
+            match = _PARTITION_LINE_RE.match(line)
+            if match:
+                partitions.append(PartitionInfo(partition_type=match.group('type').strip(), start=match.group('start').strip(), end=match.group('end').strip(), size_sectors=int(match.group('sectors'))))
+        return partitions
+
+
+######## FILE: app/core/recovery/tsk_engine.py ########
+from __future__ import annotations
+import os
+import re
+from pathlib import Path
+from app.core.recovery.engine_base import RecoveredFileCandidate, RecoveryEngine
+from app.utils.logging_setup import get_logger
+logger = get_logger(__name__)
+try:
+    import pytsk3
+    _PYTSK3_AVAILABLE = True
+except ImportError:
+    pytsk3 = None
+    _PYTSK3_AVAILABLE = False
+_READ_CHUNK = 1024 * 1024
+_UNSAFE_NAME_CHARS = re.compile('[<>:"/\\\\|?*\\x00-\\x1f]')
+
+def safe_output_name(inode: int, name: str) -> str:
+    cleaned = _UNSAFE_NAME_CHARS.sub('_', name).strip(' .') or 'unnamed'
+    return f'inode{inode}_{cleaned}'[:200]
+
+def _open_filesystems(img):
+    try:
+        return [pytsk3.FS_Info(img)]
+    except OSError:
+        pass
+    try:
+        volume = pytsk3.Volume_Info(img)
+    except OSError as exc:
+        raise RuntimeError(f'no filesystem and no partition table found: {exc}') from exc
+    block_size = getattr(volume.info, 'block_size', 512)
+    filesystems = []
+    for part in volume:
+        try:
+            filesystems.append(pytsk3.FS_Info(img, offset=part.start * block_size))
+        except OSError:
+            continue
+    if not filesystems:
+        raise RuntimeError('no parseable filesystem found in any partition')
+    return filesystems
+
+class TskEngine(RecoveryEngine):
+    name = 'pytsk3'
+
+    def is_available(self) -> bool:
+        return _PYTSK3_AVAILABLE
+
+    def scan(self, source_path: str, output_dir: str) -> list[RecoveredFileCandidate]:
+        if not self.is_available():
+            logger.warning('pytsk3 not installed — skipping this engine')
+            return []
+        out_dir = Path(output_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        img = pytsk3.Img_Info(source_path)
+        try:
+            filesystems = _open_filesystems(img)
+        except RuntimeError as exc:
+            logger.warning('pytsk3 could not open a filesystem on %s: %s', source_path, exc)
+            return []
+        candidates: list[RecoveredFileCandidate] = []
+        errors: list[str] = []
+        for number, fs in enumerate(filesystems):
+            fs_dir = out_dir / f'partition{number + 1}' if number else out_dir
+            fs_dir.mkdir(exist_ok=True)
+            try:
+                self._walk(fs, fs.open_dir(path='/'), '/', fs_dir, candidates, set(), errors)
+            except OSError as exc:
+                errors.append(f'partition {number + 1}: {exc}')
+        if errors and (not candidates):
+            raise RuntimeError(f'pytsk3 found nothing but could not read {len(errors)} entries, first: {errors[0]}')
+        return candidates
+
+    def _walk(self, fs, directory, path_prefix, out_dir, candidates, seen_inodes, errors, depth=0):
+        if depth > 12:
+            return
+        for entry in directory:
+            try:
+                name = entry.info.name.name.decode('utf-8', errors='replace')
+            except AttributeError:
+                continue
+            if name in ('.', '..'):
+                continue
+            meta = entry.info.meta
+            if meta is None:
+                continue
+            if meta.addr in seen_inodes:
+                continue
+            is_deleted = bool(meta.flags & pytsk3.TSK_FS_META_FLAG_UNALLOC)
+            is_dir = meta.type == pytsk3.TSK_FS_META_TYPE_DIR
+            if is_dir:
+                if not is_deleted:
+                    try:
+                        subdir = fs.open_dir(inode=meta.addr)
+                        seen_inodes.add(meta.addr)
+                        self._walk(fs, subdir, f'{path_prefix}{name}/', out_dir, candidates, seen_inodes, errors, depth + 1)
+                    except OSError as exc:
+                        errors.append(f'{path_prefix}{name}: {exc}')
+                continue
+            if not is_deleted:
+                continue
+            seen_inodes.add(meta.addr)
+            candidate = self._extract(fs, entry, meta, name, path_prefix, out_dir, errors)
+            if candidate is not None:
+                candidates.append(candidate)
+
+    def _extract(self, fs, entry, meta, name, path_prefix, out_dir, errors):
+        size = meta.size
+        if size <= 0:
+            return None
+        output_path = out_dir / safe_output_name(meta.addr, name)
+        try:
+            f = fs.open_meta(inode=meta.addr)
+            written = 0
+            with open(output_path, 'wb') as out:
+                offset = 0
+                while offset < size:
+                    chunk = f.read_random(offset, min(_READ_CHUNK, size - offset))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    written += len(chunk)
+                    offset += len(chunk)
+        except OSError as exc:
+            logger.debug('failed to extract inode %s (%s): %s', meta.addr, name, exc)
+            errors.append(f'{path_prefix}{name}: {exc}')
+            return None
+        if written == 0:
+            os.remove(output_path)
+            return None
+        return RecoveredFileCandidate(source_engine=self.name, recovered_path=str(output_path), suggested_name=name, size_bytes=written, source_offset=None, is_fragmented=False, is_deleted_entry=True, engine_metadata={'original_path': f'{path_prefix}{name}', 'inode': meta.addr})
+
+
+######## FILE: app/utils/entropy.py ########
+from __future__ import annotations
+import math
+from collections import Counter
+
+def shannon_entropy(data: bytes) -> float:
+    if not data:
+        return 0.0
+    counts = Counter(data)
+    length = len(data)
+    entropy = 0.0
+    for count in counts.values():
+        p = count / length
+        entropy -= p * math.log2(p)
+    return entropy
+
+def chi_square_uniformity(data: bytes) -> float:
+    if not data:
+        return 0.0
+    counts = Counter(data)
+    length = len(data)
+    expected = length / 256.0
+    chi_square = 0.0
+    for byte_value in range(256):
+        observed = counts.get(byte_value, 0)
+        chi_square += (observed - expected) ** 2 / expected
+    return chi_square
+
+def is_constant_fill(data: bytes, fill_byte: int) -> bool:
+    if not data:
+        return True
+    return data.count(fill_byte) == len(data)
+DEFAULT_MIN_ENTROPY = 7.5
+
+def looks_random(data: bytes, min_entropy: float=DEFAULT_MIN_ENTROPY) -> bool:
+    return shannon_entropy(data) >= min_entropy
+
+
+######## FILE: app/utils/logging_setup.py ########
+from __future__ import annotations
+import logging
+import sys
+from app.config.settings import LOG_LEVEL
+_CONFIGURED = False
+
+def setup_logging() -> None:
+    global _CONFIGURED
+    if _CONFIGURED:
+        return
+    logging.basicConfig(level=getattr(logging, LOG_LEVEL.upper(), logging.INFO), format='%(asctime)s %(levelname)-8s %(name)s: %(message)s', stream=sys.stderr)
+    _CONFIGURED = True
+
+def get_logger(name: str) -> logging.Logger:
+    setup_logging()
+    return logging.getLogger(name)
+
+
+######## FILE: app/utils/subprocess_utils.py ########
+from __future__ import annotations
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+IS_WINDOWS = sys.platform == 'win32'
+_NO_WINDOW_FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if IS_WINDOWS else 0
+
+class ToolNotFoundError(RuntimeError):
+    pass
+
+@dataclass
+class CommandResult:
+    returncode: int
+    stdout: str
+    stderr: str
+
+    @property
+    def ok(self) -> bool:
+        return self.returncode == 0
+
+def which(binary: str) -> str | None:
+    return shutil.which(binary)
+
+def which_any(*binaries: str) -> str | None:
+    for name in binaries:
+        path = shutil.which(name)
+        if path is not None:
+            return path
+    return None
+
+def require(binary: str) -> str:
+    path = shutil.which(binary)
+    if path is None:
+        raise ToolNotFoundError(f"Required tool '{binary}' not found on PATH. See the Setup section of README.md for install instructions.")
+    return path
+
+def run(args: list[str], timeout: float=60.0, check: bool=False, stdin_devnull: bool=False, cwd: str | None=None) -> CommandResult:
+    try:
+        proc = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, stdin=subprocess.DEVNULL if stdin_devnull else None, cwd=cwd, creationflags=_NO_WINDOW_FLAGS)
+    except FileNotFoundError as exc:
+        result = CommandResult(127, '', f'executable not found: {exc}')
+        if check:
+            raise ToolNotFoundError(result.stderr) from exc
+        return result
+    result = CommandResult(proc.returncode, proc.stdout or '', proc.stderr or '')
+    if check and (not result.ok):
+        raise subprocess.CalledProcessError(proc.returncode, args, output=proc.stdout, stderr=proc.stderr)
+    return result

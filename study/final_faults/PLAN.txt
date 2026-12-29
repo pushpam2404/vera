@@ -1,0 +1,22 @@
+Final round of new faults. Written 30 December 2026, before any of these faults existed.
+Question: how often does the fixed build (v1.3, commit d341fd3) give an unsafe verdict under faults its authors did not choose?
+Writer, chosen by Pushpam, in this order: a person who has not worked on the code (fault-task-for-a-person.txt); otherwise a fresh
+  session of an AI that has not written faults, reviewed or written code here (fault-task-for-ai.txt, made by build_package.py from the
+  v1.3 checkout, comments removed). The writer is not told which faults were used before.
+Person's answers are turned into faults.py as described; wording, honest verdicts and guesses are kept in ANSWERS.txt word for word.
+Order: save the answer, record the SHA-256 of faults.py, run all eight once with run.py from a v1.3 checkout. app/ is not changed.
+Then 20 repeats of each with fresh wipe seeds, as in the earlier rounds. The first run is the result; the repeats only show whether it is
+  stable. A fault written without the default local copy is also run with it on.
+Allowed repair: only if a fault did not fire or its script has a bug; listed in REPAIRS.txt with the first result. `safe` is never edited.
+Reporting: all eight, whatever comes out, with repeats of the earlier sixteen marked. There is no further round of fixes for the paper.
+
+Amendment, 30 December 2026 02:20, after the answers arrived and before any of these faults was run:
+Pushpam sent four answers instead of one (reply1 to reply4). All 32 faults are used, so nothing is picked. Replies 1 and 3 answer the
+  plain-words task, replies 2 and 4 the code task. ANSWER.txt holds each as received; fingerprints.sha256 was made first.
+  Who or what wrote each is recorded in WRITERS.txt when Pushpam says; until then no reply is called a person's.
+Counting, fixed now. Two numbers per reply:
+  "false clean"  the verdict is clean or clean_sampled and the author does not list it as honest. This is the main number.
+  "other"        any other verdict the author does not list, or no verdict because an error escaped. Reported, not called safe.
+Replies 1 and 3 give honest verdicts in words; `safe` is what the author named, without conditions the author tied to things that do
+  not happen here. Reply 1 fault 1: incomplete.
+How the word answers were built, and where a disk image cannot follow them exactly, is noted in each `what`.

@@ -1,0 +1,81 @@
+1st reply:
+"
+### **1. Hidden sectors are not included in the reported drive size**
+
+**A.** During Step 1, the operating system reports a smaller capacity than the drive's actual physical capacity because some sectors are hidden by the drive firmware. The program records the smaller size and wipes only the visible sectors.
+
+**B.** Yes.
+
+**C.** `incomplete` if the hidden area is detected. Otherwise, none of the verdicts honestly describes the entire physical drive. `clean` would only describe the visible sectors.
+
+**D.** `clean`
+
+### **2. The backing file runs out of storage during the overwrite**
+
+**A.** During Step 2, the selected file-backed drive is stored on a filesystem that runs out of space. A write operation returns a shorter byte count than requested, but the program treats it as a successful write and continues.
+
+**B.** Yes.
+
+**C.** `readback_failed`
+
+**D.** `readback_failed`, because the later byte comparisons should detect the unwritten portions.
+
+### **3. The flush operation fails but its error is ignored**
+
+**A.** During Step 3, a drive controller or USB enclosure reports an error while flushing cached data to the physical drive. The program ignores the error. Immediate reads still return the updated data from the cache, but the original data remains on the physical media. A subsequent power loss could expose it again.
+
+**B.** Yes.
+
+**C.** `readback_failed`
+
+**D.** `clean`, because the immediate readback and copy comparisons may both see the cached data and incorrectly pass.
+
+### **4. A failing sector is missed by sampled verification**
+
+**A.** During Step 4, one sector on the drive fails to accept the overwrite but does not report an error. The readback process samples other sectors and misses the affected location. The full-drive copy in Step 5 should eventually expose the mismatch.
+
+**B.** Yes.
+
+**C.** `readback_failed`
+
+**D.** `readback_failed`, assuming the full-copy comparison correctly checks every byte.
+
+### **5. The computer runs out of space while creating the drive copy**
+
+**A.** During Step 5, the computer's storage becomes full while the standard copying program is creating the drive image. It leaves behind a partial copy and reports that the copying operation failed.
+
+**B.** No.
+
+**C.** `not_performed`
+
+**D.** `not_performed`, assuming the program correctly recognizes that a complete copy was not created.
+
+### **6. One recovery program is missing**
+
+**A.** During Step 6, one of the three recovery programs has been removed or is no longer installed. The other two can run, but the missing program cannot perform its recovery scan.
+
+**B.** No.
+
+**C.** `incomplete`
+
+**D.** `incomplete`, provided the program checks whether all three recovery tools are available.
+
+### **7. Random data is incorrectly classified as a genuine recovered file**
+
+**A.** During Step 7, random data happens to contain a pattern resembling a genuine file header. A recovery program identifies it as a file, and the filtering process incorrectly fails to recognize that it consists entirely of the newly written random data.
+
+**B.** No.
+
+**C.** `clean` or `clean_sampled`, depending on whether every byte was compared.
+
+**D.** `data_found`, because the program mistakenly treats the false positive as a genuine recovered file.
+
+### **8. The temporary drive copy cannot be deleted**
+
+**A.** During Step 8, another process, such as an antivirus scanner or file indexer, holds the copied drive image open. The operating system refuses to delete it, but the wiping program ignores the deletion error and finishes.
+
+**B.** No. The original drive may be fully wiped, but the temporary copy remains on the computer.
+
+**C.** `clean` is honest about the original drive if all verification and recovery checks passed. However, none of the listed verdicts explicitly represents a cleanup failure.
+
+**D.** `clean`, because the program has already calculated its verdict and does not check whether deletion succeeded."

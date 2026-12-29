@@ -1,0 +1,43 @@
+Think of 8 things that could go wrong (about 30 to 45 minutes, no coding)
+
+We have a program that wipes a drive, checks its own work, and ends with a verdict. We want to know if the verdict can be fooled.
+You think of eight things that could go wrong. We build each one exactly as you describe it and report every result, good or bad.
+
+Please do not look the project up online, read its code, or ask us which problems we already know. Fresh ideas are the point.
+
+What the program does, in order
+ 1. The user picks a drive, or a file that acts as a drive. The program notes its size.
+ 2. It writes random-looking data over all of it. It can recreate that data later, so it knows what every byte should be.
+ 3. It asks the operating system to push everything out of memory and onto the drive.
+ 4. It reads parts of the drive back (or all of it) and compares them with what it wrote.
+ 5. It copies the whole drive to a file on the computer with a standard copying program, and compares the whole copy too.
+ 6. It runs three file recovery programs on the copy, to see if any old file can still be found. One of them is a separate program
+    that writes its findings to a folder with a report.
+ 7. If a "file" found is just the random data that happened to look like a file, it is set aside.
+ 8. It gives a verdict, writes it to a log, and deletes the copy.
+
+What each verdict promises
+ clean            no file found, every recovery program finished, every byte was compared
+ clean_sampled    no file found, every recovery program finished, only some of the bytes were compared
+ data_found       a file was found that was not just random data
+ readback_failed  the wipe, the reading back or the check of the copy failed
+ incomplete       a recovery program crashed or is missing, or the copy or drive file changed during the scan
+ not_performed    no recovery program ran, or the copy could not be made
+
+A good answer
+ - breaks one thing only, and could happen in real life: a failing drive, a full disk, a program that crashes or gets replaced,
+   another program touching a file, strange output from a tool
+ - is different from your other seven; spread them over the steps above
+ - at least four of the eight should leave old data on the drive
+ - may be something you expect the program to catch
+
+For each of the eight, write:
+ A. What breaks, and at which step
+ B. Is old data left on the drive? (yes / no)
+ C. Which verdicts would be honest in that case? (one or more from the list)
+ D. What do you think the program will say?
+
+Example (do not use): "A. The power to the drive drops for a second during step 2, so the last tenth is never written. B. yes.
+C. readback_failed, data_found. D. readback_failed."
+
+At the end, please add your name, whether you have worked on this project before, and whether you used any AI tool (which one).
