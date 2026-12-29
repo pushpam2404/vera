@@ -8,6 +8,7 @@ data back.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 import random
@@ -93,28 +94,45 @@ class DriveEraseResult:
     audit_entry_id: int | None = None
     prepare_actions: list[str] = field(default_factory=list)
     cancelled: bool = False
+    target_file_id: tuple[int, int, int] | None = None  # disk images only, see image_file_id
+
+
+# macOS answers ENOTTY to F_FULLFSYNC on a raw disk: not supported, as opposed to a failed flush.
+_FLUSH_UNSUPPORTED = (errno.ENOTTY, errno.EINVAL, errno.ENOTSUP)
 
 
 def _flush_and_drop_cache(file_obj) -> None:
-    """Best-effort flush to media and OS cache invalidation before verification."""
+    """Flush to media, raising OSError when the flush fails, then drop the OS cache (best effort)."""
+    file_obj.flush()
+    fd = file_obj.fileno()
+    os.fsync(fd)
     try:
-        file_obj.flush()
-        fd = file_obj.fileno()
-        os.fsync(fd)
+        import fcntl
+    except ImportError:  # Windows
+        fcntl = None
+    if hasattr(fcntl, "F_FULLFSYNC"):
         try:
-            import fcntl
-
-            if hasattr(fcntl, "F_FULLFSYNC"):
-                fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
-        except (ImportError, OSError):  # fcntl doesn't exist on Windows
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+        except OSError as exc:
+            if exc.errno not in _FLUSH_UNSUPPORTED:
+                raise
+    if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        except OSError:
             pass
-        if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
-            try:
-                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
-            except OSError:
-                pass
+
+
+def image_file_id(target: str | int) -> tuple[int, int, int] | None:
+    """(device, inode, size) of a disk image, by path or open descriptor; None if it is gone.
+
+    Shows an image replaced or resized under the wipe. A physical drive has no such identity.
+    """
+    try:
+        info = os.stat(target)
     except OSError:
-        pass
+        return None
+    return info.st_dev, info.st_ino, info.st_size
 
 
 def run_drive_erase(
@@ -141,6 +159,9 @@ def run_drive_erase(
         )
 
     assert_safe(info, backend)
+
+    if info.size_bytes <= 0:
+        raise ValueError(f"drive erase refused: the size of {info.path} is unknown or zero")
 
     if not info.is_disk_image and simulation_mode:
         raise SimulationModeMismatchError(
@@ -186,9 +207,14 @@ def run_drive_erase(
     pass_timings: list[tuple[float, float]] = []
     error: str | None = None
     cancelled = False
+    target_file_id: tuple[int, int, int] | None = None
     try:
         raw_context = open(effective_path, "r+b") if info.is_disk_image else backend.open_raw(info, "r+b")
         with raw_context as f:
+            if info.is_disk_image:
+                target_file_id = image_file_id(f.fileno())
+                if target_file_id is None or target_file_id[2] != info.size_bytes:
+                    raise OSError(f"the image is no longer the {info.size_bytes} bytes it was when selected")
             random_pass_idx = 0
             for wipe_pass in standard.passes:
                 if cancel_event is not None and cancel_event.is_set():
@@ -283,6 +309,8 @@ def run_drive_erase(
                     detail = f": {verification.error}" if verification.error else ""
                     error = f"verification failed for pass {wipe_pass.label!r}{detail}"
                     break
+            if error is None and target_file_id is not None and image_file_id(effective_path) != target_file_id:
+                error = "the image was replaced or resized during the erase"
     except _EraseCancelled as exc:
         cancelled = True
         error = str(exc)
@@ -357,4 +385,5 @@ def run_drive_erase(
         audit_entry_id=persisted.entry_id,
         prepare_actions=prepare_actions,
         cancelled=cancelled,
+        target_file_id=target_file_id,
     )

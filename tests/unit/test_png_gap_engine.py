@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from app.core.audit.ledger import AuditLedger
 from app.core.erasure.keystream import keystream_with_algorithm
 from app.core.recovery.png_gap_engine import DEFAULT_MAX_PAIRS, PngGapEngine
@@ -79,7 +81,7 @@ def test_png_gap_engine_random_fill_16mib_returns_zero(tmp_path: Path) -> None:
         ledger.close()
 
 
-def test_png_gap_engine_skips_normal_contiguous_png_no_duplicate(tmp_path: Path) -> None:
+def test_png_gap_engine_reports_contiguous_png(tmp_path: Path) -> None:
     png = _make_valid_png(width=64, height=64, seed=99)
     img = tmp_path / "contig_png.img"
     make_fat16_image_with_deleted_file(
@@ -89,7 +91,8 @@ def test_png_gap_engine_skips_normal_contiguous_png_no_duplicate(tmp_path: Path)
     )
 
     cands = PngGapEngine().scan(str(img), str(tmp_path / "out"))
-    assert cands == []
+    assert [Path(c.recovered_path).read_bytes() for c in cands] == [png]
+    assert not cands[0].is_fragmented
 
 
 def test_png_gap_engine_zero_filled_image_returns_zero(tmp_path: Path) -> None:
@@ -151,8 +154,9 @@ def test_png_gap_engine_respects_max_pairs_cap(tmp_path: Path) -> None:
     img.write_bytes(buf)
 
     # With max_pairs=1, only (orphan_hdr, orphan_end) is evaluated before stopping.
-    capped = PngGapEngine(cluster_size=4096, max_pairs=1).scan(str(img), str(tmp_path / "out1"))
-    assert capped == []
+    # Stopping early with nothing found must not read as "no files".
+    with pytest.raises(RuntimeError):
+        PngGapEngine(cluster_size=4096, max_pairs=1).scan(str(img), str(tmp_path / "out1"))
 
     # With sufficient max_pairs, png2 is recovered.
     uncapped = PngGapEngine(cluster_size=4096, max_pairs=50).scan(str(img), str(tmp_path / "out2"))

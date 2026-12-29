@@ -144,21 +144,18 @@ file signature by chance in uniform random-fill bytes — on 5,000 independent
 2026-12-03), PhotoRec carved false candidates on `1/5000` images (`0.02%`,
 95% Wilson CI `0.00%–0.11%`, type `swf`; an earlier 5,000-trial run hit
 `3/5000` / `0.06%`, 95% Wilson CI `0.02%–0.18%`, types `swf` and `diskimage`).
-Consequently, `resolve_post_erase_verdict()` (`post_erase_verification.py`,
-since 2026-12-26) sets PhotoRec hits aside once every byte of the scanned source has
-matched the fill; the report still lists them. This trusts the comparison: if the target
-changes after it, or misreads once, a real recovered file is set aside too (seen on
-2026-12-27, `study/unseen_faults/`). When
-only a sample was compared, each hit is compared with the fill on its own, and one that
-cannot be compared stays `"data_found"`. The earlier `"triage"` verdict is gone. If another
+Consequently, each PhotoRec hit is compared with the fill on its own, and one that cannot be
+compared, or whose carved copy differs from the scanned source, stays `"data_found"` even after a
+full read-back. (Build `0615700` set such hits aside once every byte had matched, and dismissed a
+real file that way: `study/unseen_faults/`.) The earlier `"triage"` verdict is gone. If another
 file engine crashed, was skipped, or was unavailable, the result is `"incomplete"`.
-PhotoRec hits are first compared byte for byte with the wipe's own fill on the
+A PhotoRec hit is compared byte for byte with the wipe's own fill on the
 scanned source (`app/core/erasure/fill_check.py`, added 2026-12-26). A hit whose
 every carved byte equals the fill is set aside: still listed in the report,
 certificate, GUI and ledger, but not counted as a found file. A hit that differs
 from the fill after a full match is `data_found`. A hit that cannot be compared
-(no offsets, a run starting past the end of the source, read error, no recorded fill)
-counts as before. A PhotoRec run that exits non-zero or writes no readable report
+(no offsets, a run starting past the end of the source, read error, no recorded fill, carved
+file no longer there) counts as a found file. A PhotoRec run that exits non-zero or writes no readable report
 is recorded as `crashed`, and each scan uses a fresh output folder.
 On the earlier rule (before ignoring bytes past the image end), only 1 of 11
 recorded 1 and 4 GiB hit images was set aside (`study/recheck_replay/`, image
@@ -175,13 +172,19 @@ If the local image cannot be made (for example `dd` hits a read error), no scan 
 partial image is deleted and the verdict is `not_performed`, or `readback_failed` after a failed
 erase (2026-12-26, tested with a stub `dd`, not on hardware). Before that, `dd conv=noerror,sync`
 could replace unreadable blocks with zeros and the scan could read `clean`.
-**Known wrong verdicts (2026-12-27, build `0615700`, not fixed):** of eight new faults chosen by a
-separate AI instance, the build gave an unsafe verdict in seven, and in five with the default local
-copy on in every run. With the copy on it said `clean` when the final flush was refused, when a
-bad block showed old data once, when the copy was cut short before the scan, when `pytsk3` could
-not open the copy, and when a carved file disappeared before it was read. Without the copy it
-also said `clean` when the image file was replaced or grew during the wipe. So `clean` means only
-that every byte compared matched at the time. See `docs/evaluation.md`.
+**Wrong verdicts found in build `0615700` and fixed on 2026-12-30:** eight new faults chosen by a
+separate AI instance got an unsafe verdict in seven cases (five with the default local copy), and
+code reviews by two AI tools found more. Now a refused flush fails the erase; a target of unknown or zero
+size is refused before any write; a disk image replaced or resized since it was selected gives
+`readback_failed`, or `incomplete` if it happens after the read-back; a local copy that changes during
+the scan gives `incomplete`; a source `pytsk3` cannot open counts as a crashed engine; `pytsk3` and
+`png_gap_carver` no longer report "ran" when they stopped early or hit read errors and found nothing;
+a whole PNG seen by `png_gap_carver` is reported. Tests: `tests/unit/test_unfinished_checks.py`.
+**Still true:** `clean` means only that every byte compared matched at the time. A drive that reports
+a flush it did not do, or data that changes after the last check, is not detected. The replaced and
+resized checks work on image files only. `pytsk3` lists deleted files, not live ones, and does not
+enter deleted folders. With too little free space for a local copy the drive itself is scanned, and
+PhotoRec can skip sectors it cannot read there; `clean` then still needs a full read-back.
 
 When `image_before_scan=True` (and in `scripts/experiments/erase_study.py`), the target is
 first imaged via `dd` and SHA-256 hashed so carving runs against a fixed image

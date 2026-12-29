@@ -102,10 +102,8 @@ class PhotoRecEngine(RecoveryEngine):
                     offset = byte_runs[0][0]
                 fragmented = len(byte_runs) > 1
 
+            # A listed file that is gone by now was still found.
             recovered_path = recup_dir / filename
-            if not recovered_path.is_file():
-                continue
-                
             candidates.append(
                 RecoveredFileCandidate(
                     source_engine=self.name,

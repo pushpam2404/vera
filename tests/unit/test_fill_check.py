@@ -91,9 +91,7 @@ def test_uncomparable_hit_stays_counted(tmp_path, fill, runs, size):
     hit = _hit(tmp_path, fill, runs, size, copy=b"x" * size)
     assert _run(tmp_path, hit, fill, _erase()) == "not_compared"
     assert _verdict(hit, _erase(full=False)) == "data_found"
-    mark_wipe_fill_hits([hit], str(tmp_path / "s.img"), _erase(), SIZE, every_byte_matched=True)
-    assert hit.fill_check == "covered"
-    assert _verdict(hit, _erase()) == "clean"
+    assert _verdict(hit, _erase()) == "data_found"
 
 
 def _eof_hit(tmp_path, fill, wrong_at: int | None = None) -> RecoveredFileCandidate:

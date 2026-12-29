@@ -25,7 +25,7 @@ from app.config.settings import DATA_DIR
 from app.core.audit.ledger import AuditLedger
 from app.core.devices.backend_base import DeviceBackend, DeviceInfo
 from app.core.devices.fingerprint import fingerprint
-from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, run_drive_erase
+from app.core.erasure.drive_eraser import DriveEraseResult, ProgressCallback, image_file_id, run_drive_erase
 from app.core.erasure.fill_check import mark_wipe_fill_hits
 from app.core.erasure.verifier import VerificationResult, verify_pass
 from app.core.recovery.scan_service import EngineRun, ScanSummary, _hash_file, run_recovery_scan
@@ -94,6 +94,14 @@ def resolve_post_erase_verdict(scan_summary: ScanSummary, erase_result: DriveEra
     if verdict == "clean" and not every_byte_matched(scan_summary, erase_result):
         return "clean_sampled"
     return verdict
+
+
+def _file_state(path: Path) -> tuple[int, ...] | None:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
 @dataclass
@@ -303,6 +311,7 @@ def run_verified_drive_erase(
     imaging_skipped_reason: str | None = None
     scan_summary: ScanSummary | None = None
     copy_check: VerificationResult | None = None
+    copy_id: tuple[int, ...] | None = None
 
     if image_before_scan and not (cancel_event is not None and cancel_event.is_set()):
         target_img_dir = image_dir or (output_dir / "images")
@@ -328,6 +337,7 @@ def run_verified_drive_erase(
                     info.size_bytes,
                     progress_cb=progress_cb,
                 )
+                copy_id = _file_state(imaged_file)
                 if progress_cb:
                     progress_cb("Comparing the local copy with the wipe's fill...")
                 copy_check = check_copy(str(imaged_file), erase_result, info.size_bytes)
@@ -362,7 +372,14 @@ def run_verified_drive_erase(
                 scan_source,
                 erase_result,
                 info.size_bytes,
-                every_byte_matched=every_byte_matched(scan_summary, erase_result),
+            )
+            if imaged_file is not None and _file_state(imaged_file) != copy_id:
+                scan_summary.engine_runs.append(
+                    EngineRun("check of the local copy", "crashed", 0, "the local copy changed after it was compared")
+                )
+        if erase_result.ok and erase_result.target_file_id not in (None, image_file_id(erase_result.effective_target_path)):
+            scan_summary.engine_runs.append(
+                EngineRun("check of the target image", "crashed", 0, "the image was replaced or resized after the erase")
             )
     finally:
         if imaged_file is not None and not keep_image:

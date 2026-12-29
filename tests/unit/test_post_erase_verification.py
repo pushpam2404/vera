@@ -803,7 +803,7 @@ def test_resolve_post_erase_verdict(
     assert verdict == expected
 
 
-def test_photorec_hit_after_real_full_readback_is_set_aside(tmp_path: Path) -> None:
+def test_photorec_hit_after_real_full_readback_still_counts_when_not_compared(tmp_path: Path) -> None:
     image_path = tmp_path / "full.img"
     image_path.write_bytes(b"\xAA" * (256 * 1024))
     info = disk_image_info(str(image_path))
@@ -818,9 +818,9 @@ def test_photorec_hit_after_real_full_readback_is_set_aside(tmp_path: Path) -> N
                 simulation_mode=False, user_confirmed=True, verify_fraction=1.0,
             )
         assert result.erase.ok
-        assert result.verdict == "clean"
+        assert result.verdict == "data_found"
         pev = [e for e in ledger.get_entries() if e.action == "post_erase_verification"][0]
-        assert pev.payload["set_aside_as_wipe_fill"] == 1
+        assert pev.payload["set_aside_as_wipe_fill"] == 0
         assert pev.payload["full_readback_confirmed"] is True
     finally:
         ledger.close()

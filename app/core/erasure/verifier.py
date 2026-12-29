@@ -101,7 +101,7 @@ def resolve_sampling_plan(
             )
         sample_count = max(1, min(num_blocks, int(num_blocks * max(0.0, fraction))))
         return SamplingPlan(
-            policy=sampling_policy or "custom_fraction",
+            policy="custom_fraction",
             total_blocks=num_blocks,
             sample_count=sample_count,
             target_upper_bound=target_upper_bound,
@@ -325,7 +325,7 @@ def verify_pass(
         confidence=confidence,
     )
     return VerificationResult(
-        ok=not failures,
+        ok=samples_checked > 0 and not failures,
         fill_mode=fill,
         samples_checked=samples_checked,
         failures=failures,

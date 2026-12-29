@@ -3,12 +3,11 @@
 Streams a disk image or device in fixed-size chunks to locate PNG signatures
 and ``IEND`` chunk ends (including those spanning chunk read boundaries),
 pairs headers with following ``IEND`` ends within ``carve_png_bifragment_gap``'s
-bounds, skips pairs whose contiguous span already validates as a complete PNG
-(avoiding duplicates with ``pytsk3`` / ``PhotoRec``), and extracts only
-cryptographically/structurally validated gap-carved PNGs.
+bounds, and extracts only PNGs that validate structurally, whether whole or
+split by a gap. A whole PNG may also be listed by ``pytsk3`` / ``PhotoRec``.
 
 Total work is capped at ``max_pairs`` (default ``DEFAULT_MAX_PAIRS = 2000``)
-header/footer pair evaluations per scan.
+header/footer pair evaluations per scan; stopping there with nothing found raises.
 """
 from __future__ import annotations
 
@@ -172,13 +171,11 @@ class PngGapEngine(RecoveryEngine):
                     if len(span) != span_len:
                         continue
 
-                    if validate_png_bytes(span):
-                        # Contiguous PNGs are left to pytsk3 / PhotoRec to avoid duplicates.
-                        break
-
-                    carved: bytes | None = None
+                    # A whole PNG counts too: PhotoRec only looks at sector starts.
+                    contiguous = validate_png_bytes(span)
+                    carved: bytes | None = span if contiguous else None
                     used_cluster_size: int | None = None
-                    for cs in self._cluster_sizes:
+                    for cs in () if contiguous else self._cluster_sizes:
                         carved = carve_png_bifragment_gap(
                             source_path,
                             h_off,
@@ -204,11 +201,11 @@ class PngGapEngine(RecoveryEngine):
                                 suggested_name=filename,
                                 size_bytes=len(carved),
                                 source_offset=h_off,
-                                is_fragmented=True,
+                                is_fragmented=not contiguous,
                                 is_deleted_entry=True,
                                 engine_metadata={
-                                    "method": "bifragment_gap_carving",
-                                    "gap_carved": True,
+                                    "method": "contiguous_png" if contiguous else "bifragment_gap_carving",
+                                    "gap_carved": not contiguous,
                                     "header_offset": h_off,
                                     "footer_offset": f_off,
                                     "span_bytes": span_len,
@@ -219,4 +216,6 @@ class PngGapEngine(RecoveryEngine):
                         consumed_footers.add(f_off)
                         break
 
+        if not candidates and pairs_checked >= self.max_pairs:
+            raise RuntimeError(f"stopped after {self.max_pairs} header/end pairs without searching the rest")
         return candidates

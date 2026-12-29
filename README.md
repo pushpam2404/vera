@@ -114,7 +114,7 @@ Run all commands from the repository root after setup:
 
 | Claim / Figure | Command | Output |
 |---|---|---|
-| Full automated suite (`285` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
+| Full automated suite (`302` tests on macOS) | `.venv/bin/python -m pytest tests/ -q` | Pass/fail summary (`tests/unit`, `tests/integration`, `tests/gui`) |
 | Drive, file, and recovery benchmarks | `.venv/bin/python -m scripts.experiments.benchmark` | Markdown tables on stdout (`docs/evaluation.md` Part I) |
 | M1 / M2 / M3 comparison + 200-trial curves | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --trials 200 --out-dir ./study/compare` | `comparison_results.json` and `comparison_results.md` (`docs/evaluation.md` Part II) |
 | Repeated verification timing (1 warm-up + 5 repeats per cell) | `.venv/bin/python -m scripts.experiments.compare_verification --sizes 16M,512M,2G --warmup 1 --repeats 5 --out-dir study/timing_repeats` | `study/timing_repeats/comparison_results.json` and `.md` (`docs/evaluation.md` section 3a) |

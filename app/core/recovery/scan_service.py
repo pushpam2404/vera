@@ -40,9 +40,6 @@ ProgressCallback = Callable[[str], None]  # (status message)
 _FUZZY_HASH_MAX_BYTES = 4 * 1024 * 1024
 
 
-_WIPE_FILL = ("match", "covered")
-
-
 @dataclass
 class EngineRun:
     name: str
@@ -81,13 +78,13 @@ class ScanSummary:
         return [
             c
             for c in self.candidates
-            if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check not in _WIPE_FILL
+            if c.source_engine not in self._NON_VERDICT_ENGINES and c.fill_check != "match"
         ]
 
     @property
     def set_aside(self) -> list[RecoveredFileCandidate]:
         """Hits that are the wipe's own fill: still listed, never counted as found files."""
-        return [c for c in self.candidates if c.fill_check in _WIPE_FILL]
+        return [c for c in self.candidates if c.fill_check == "match"]
 
     @property
     def engines_crashed(self) -> list[str]:

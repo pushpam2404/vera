@@ -39,11 +39,11 @@ def safe_output_name(inode: int, name: str) -> str:
     return f"inode{inode}_{cleaned}"[:200]
 
 
-def _open_filesystem(img):
-    """Tries FS_Info at offset 0 (unpartitioned/superfloppy media); falls back
-    to scanning a partition table for the first parseable volume."""
+def _open_filesystems(img):
+    """FS_Info at offset 0 (unpartitioned/superfloppy media), otherwise every
+    parseable volume in the partition table."""
     try:
-        return pytsk3.FS_Info(img)
+        return [pytsk3.FS_Info(img)]
     except OSError:
         pass
 
@@ -53,12 +53,15 @@ def _open_filesystem(img):
         raise RuntimeError(f"no filesystem and no partition table found: {exc}") from exc
 
     block_size = getattr(volume.info, "block_size", 512)
+    filesystems = []
     for part in volume:
         try:
-            return pytsk3.FS_Info(img, offset=part.start * block_size)
+            filesystems.append(pytsk3.FS_Info(img, offset=part.start * block_size))
         except OSError:
             continue
-    raise RuntimeError("no parseable filesystem found in any partition")
+    if not filesystems:
+        raise RuntimeError("no parseable filesystem found in any partition")
+    return filesystems
 
 
 class TskEngine(RecoveryEngine):
@@ -75,18 +78,28 @@ class TskEngine(RecoveryEngine):
         out_dir = Path(output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
 
+        img = pytsk3.Img_Info(source_path)  # an unreadable source raises: that is not "no files"
         try:
-            img = pytsk3.Img_Info(source_path)
-            fs = _open_filesystem(img)
-        except (OSError, RuntimeError) as exc:
+            filesystems = _open_filesystems(img)
+        except RuntimeError as exc:
             logger.warning("pytsk3 could not open a filesystem on %s: %s", source_path, exc)
             return []
 
         candidates: list[RecoveredFileCandidate] = []
-        self._walk(fs, fs.open_dir(path="/"), "/", out_dir, candidates, seen_inodes=set())
+        errors: list[str] = []
+        for number, fs in enumerate(filesystems):
+            # Inode numbers repeat across partitions, so later ones get their own folder.
+            fs_dir = out_dir / f"partition{number + 1}" if number else out_dir
+            fs_dir.mkdir(exist_ok=True)
+            try:
+                self._walk(fs, fs.open_dir(path="/"), "/", fs_dir, candidates, set(), errors)
+            except OSError as exc:
+                errors.append(f"partition {number + 1}: {exc}")
+        if errors and not candidates:
+            raise RuntimeError(f"pytsk3 found nothing but could not read {len(errors)} entries, first: {errors[0]}")
         return candidates
 
-    def _walk(self, fs, directory, path_prefix, out_dir, candidates, seen_inodes, depth=0):
+    def _walk(self, fs, directory, path_prefix, out_dir, candidates, seen_inodes, errors, depth=0):
         if depth > 12:  # guard against directory-entry loops in corrupted metadata
             return
         for entry in directory:
@@ -110,20 +123,20 @@ class TskEngine(RecoveryEngine):
                     try:
                         subdir = fs.open_dir(inode=meta.addr)
                         seen_inodes.add(meta.addr)
-                        self._walk(fs, subdir, f"{path_prefix}{name}/", out_dir, candidates, seen_inodes, depth + 1)
-                    except OSError:
-                        pass
+                        self._walk(fs, subdir, f"{path_prefix}{name}/", out_dir, candidates, seen_inodes, errors, depth + 1)
+                    except OSError as exc:
+                        errors.append(f"{path_prefix}{name}: {exc}")
                 continue
 
             if not is_deleted:
                 continue  # this engine surfaces deleted-but-still-indexed files
 
             seen_inodes.add(meta.addr)
-            candidate = self._extract(fs, entry, meta, name, path_prefix, out_dir)
+            candidate = self._extract(fs, entry, meta, name, path_prefix, out_dir, errors)
             if candidate is not None:
                 candidates.append(candidate)
 
-    def _extract(self, fs, entry, meta, name, path_prefix, out_dir):
+    def _extract(self, fs, entry, meta, name, path_prefix, out_dir, errors):
         size = meta.size
         if size <= 0:
             return None
@@ -144,6 +157,7 @@ class TskEngine(RecoveryEngine):
                     offset += len(chunk)
         except OSError as exc:
             logger.debug("failed to extract inode %s (%s): %s", meta.addr, name, exc)
+            errors.append(f"{path_prefix}{name}: {exc}")
             return None
 
         if written == 0:

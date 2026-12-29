@@ -58,7 +58,6 @@ from app.core.erasure.drive_eraser import run_drive_erase
 from app.core.erasure.fill_check import mark_wipe_fill_hits
 from app.core.erasure.post_erase_verification import (
     check_copy,
-    every_byte_matched,
     image_device_to_file,
     resolve_post_erase_verdict,
 )
@@ -385,7 +384,6 @@ def run_study(
             after_summary.copy_check = check_copy(after_scan_source, erase_result, info.size_bytes)
         mark_wipe_fill_hits(
             after_summary.candidates, after_scan_source, erase_result, info.size_bytes,
-            every_byte_matched=every_byte_matched(after_summary, erase_result),
         )
         after_scan_info = _scan_payload_summary(after_summary)
         after_scan_info["verdict"] = resolve_post_erase_verdict(after_summary, erase_result)
