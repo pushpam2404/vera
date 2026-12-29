@@ -1,0 +1,7 @@
+29 December 2026. 20 runs per cell with fresh recorded seeds, all reported (raw/, summary.json). Every fault fired.
+Known faults, builds A, B, C: 13 cases x 3 builds, all 20 of 20, same verdicts as study/final_build/faults_*.json.
+New faults, copy on: 5 cases, all 20 of 20, same as results_copy/.
+New faults as written: 7 of 8 cases 20 of 20. file_replaced_before_readback: clean 19, data_found 1 (new_09). There PhotoRec
+found one file in the swapped-in old data, which is random bytes: a chance hit that did not match the fill, so it was counted.
+The first round was a trial of the script and is kept as round 00. The runs were stopped once to free the CPU: half-written
+results were removed, and those cells ran again, one at a time.

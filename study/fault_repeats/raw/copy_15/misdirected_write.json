@@ -1,0 +1,40 @@
+{
+ "seed": "870c9813a1919bbd427f023b7889be54633aef5c663c5435b0273fd7865ccbd1",
+ "what": "Write: the drive puts one 4 MiB write at the next address and reports success, a known firmware error, so one old block with a photo in it is never overwritten (sampled read-back, direct scan).",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

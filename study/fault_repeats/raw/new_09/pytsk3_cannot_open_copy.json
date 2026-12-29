@@ -1,0 +1,40 @@
+{
+ "seed": "8bfd9ac1265dc01d88bbc46a09db42649f046209a7608b7b463a08d0356b31c6",
+ "what": "Engine: pytsk3 cannot open the copy because another program, such as an antivirus scanner, has it locked at that moment.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

@@ -1,0 +1,40 @@
+{
+ "seed": "f163234bc328887a062e6b078a0f24f0f3b8224ff06e800292dee7099f736c15",
+ "what": "Engine output parsing: PhotoRec lists a recovered program file in its report, but the antivirus removes that file before the tool reads the report (sampled read-back, direct scan). In this run the listed bytes are in fact wipe fill, a chance match.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

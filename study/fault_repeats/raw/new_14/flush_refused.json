@@ -1,0 +1,40 @@
+{
+ "seed": "5d1dea307414b933100ffe474ca7bf15f1b1500924884f62718f0c284920a85b",
+ "what": "Flush: the drive answers the 'save your cache now' command with an I/O error, as some USB adapters do, and loses the last 64 MiB when it is unplugged after the run.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

@@ -1,0 +1,16 @@
+29 December 2026, written before the runs. Follows study/nwipe_cachedio, where cached I/O had to be chosen with --cachedio.
+From the source: nwipe 0.38 (Debian 13) and 0.39 (Ubuntu 26.04 LTS) have no direct I/O at all and open the drive for cached I/O;
+nothing drops the cache before the verification pass. nwipe 0.43.2 defaults to direct I/O. Its automatic fallback needs open() to
+refuse O_DIRECT, which Linux 5.15, 6.1, 6.6 and 7.0 do not do for block devices, so we do not test the fallback.
+Question: do the distribution packages, installed with apt and run with no I/O option, pass a wipe that lost 16 MiB of writes?
+
+Small device: 256 MiB, 16 MiB fault area at 128 MiB. control, drop_writes, error_reads x zero, random x 5 repeats, on
+  deb038 (Debian 13 package), ubu039 (Ubuntu 26.04 package), new_default (0.43.2), new_cached (0.43.2 --cachedio).
+Large device: 6 GiB in a VM with 2 GiB of RAM, drop_writes, fault area at the start, the middle and the end,
+  zero and random, 3 repeats, on ubu039 only.
+Expected, small: packages and new_cached say Erased, exit 0, old data still there, in every fault run; new_default FAILED.
+Expected, large: the start and middle areas have left the cache by the time of verification, so FAILED; the end may still pass.
+Every outcome is reported, whichever way it goes.
+Changed after one smoke run per VM, before the counted runs: (1) every run is given /dev/dm-N, because Ubuntu's 0.39 package aborts
+("buffer overflow detected") on /dev/mapper/nwtest before wiping anything; (2) GNU dd is named explicitly, because Ubuntu 26.04's
+default dd failed with iflag=direct. The smoke runs are not counted.

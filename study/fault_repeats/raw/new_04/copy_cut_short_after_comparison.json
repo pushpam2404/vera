@@ -1,0 +1,40 @@
+{
+ "seed": "79c20b3fdcd395ece28fdc23e52333b9441c1b3f66895fa54b0f1856db16da5c",
+ "what": "Copy: the local copy sits on a network drive that loses its unsaved part after the comparison, so the recovery engines get a file of 8 MiB where 512 MiB were compared.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

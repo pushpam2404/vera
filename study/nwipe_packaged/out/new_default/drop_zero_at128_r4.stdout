@@ -1,0 +1,128 @@
+Mersenne Twister       ->   1373.8 MB/s
+ISAAC (CSPRNG)         ->    765.7 MB/s
+ISAAC-64 (CSPRNG)      ->   1112.7 MB/s
+Lagged Fibonacci       ->   3327.3 MB/s
+XORoshiro-256          ->   9513.8 MB/s
+SplitMix64             ->  20719.9 MB/s
+AES-256-CTR (CSPRNG)   ->   4734.5 MB/s
+ChaCha20 (CSPRNG)      ->    730.7 MB/s
+Selected PRNG: SplitMix64
+.Auto-selected fastest PRNG: SplitMix64
+
+Waiting for wipe thread to cancel for /dev/dm-0
+[2026/12/29 17:18:11]    info: Nwipes config file /etc/nwipe/nwipe.conf exists
+[2026/12/29 17:18:11]    info: Reading nwipe's config file /etc/nwipe/nwipe.conf
+[2026/12/29 17:18:11]    info: Successfully written nwipe config to /etc/nwipe/nwipe.conf
+[2026/12/29 17:18:11]    info: Nwipes customer file /etc/nwipe/nwipe_customers.csv exists
+[2026/12/29 17:18:11] warning: CPU doesn't support AES New Instructions, opting for XORoshiro-256 instead.
+[2026/12/29 17:18:11]    info: Updated PDF_Certificate.PDF_Enable with value DISABLED in /etc/nwipe/nwipe.conf
+[2026/12/29 17:18:11]    info: nwipe 0.43.2
+[2026/12/29 17:18:11]    info: Program was built as follows...
+[2026/12/29 17:18:11]    info:   Git commit:          ae5e02f
+[2026/12/29 17:18:11]    info:   Compiler:            15.2.0
+[2026/12/29 17:18:11]    info:   C Standard:          202311
+[2026/12/29 17:18:11]    info:   ncurses version:     ncurses 6.6.20251231
+[2026/12/29 17:18:11]    info:   libparted version:   3.6
+[2026/12/29 17:18:11]    info:   libconfig version:   1.7.0
+[2026/12/29 17:18:11]    info:   libnvme version:     1.16.1
+[2026/12/29 17:18:11]    info: Program is running on following machine...
+[2026/12/29 17:18:11]    info:   Linux version 7.0.0-44-generic (buildd@bos03-arm
+                                 64-054) (aarch64-linux-gnu-gcc (Ubuntu 15.2.0-1
+                                 6ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubun
+                                 tu) 2.46) #44-Ubuntu SMP PREEMPT_DYNAMIC Fri No
+                                 v  6 02:50:28 UTC 2026
+[2026/12/29 17:18:11]  notice: Initialising Mersenne Twister (PRNG)
+[2026/12/29 17:18:12]  notice: Initialising ISAAC (CSPRNG)
+[2026/12/29 17:18:13]  notice: Initialising ISAAC-64 (CSPRNG)
+[2026/12/29 17:18:14]  notice: Initialising Additive Lagged Fibonacci Generator (PRNG)
+[2026/12/29 17:18:15]  notice: Initialising XORoshiro-256 (PRNG)
+[2026/12/29 17:18:16]  notice: Initialising SplitMix64 (PRNG)
+[2026/12/29 17:18:17]  notice: Initialising AES-256-CTR (CSPRNG)
+[2026/12/29 17:18:18]  notice: Initialising ChaCha20 (CSPRNG)
+[2026/12/29 17:18:18]  notice: Self-test has passed for ChaCha20 (CSPRNG)
+[2026/12/29 17:18:19]    info: Auto-selected fastest PRNG: SplitMix64
+[2026/12/29 17:18:19] warning: Smartctl is unable to provide smart data for /dev/dm-0
+[2026/12/29 17:18:19]  notice: Found /dev/dm-0, VIRT    , Linux device-mapper (linear),  268 MB, S/N=
+[2026/12/29 17:18:19]    info: /dev/dm-0, sector(logical)/block(physical) sizes 512/512
+[2026/12/29 17:18:19]    info: No UUID available for /dev/dm-0
+[2026/12/29 17:18:19]    info: 
+[2026/12/29 17:18:19]    info: bios-version = 2167.0.0.0.0
+[2026/12/29 17:18:19]    info: bios-release-date = 11/14/2026
+[2026/12/29 17:18:19]    info: system-manufacturer = Apple Inc.
+[2026/12/29 17:18:19]    info: system-product-name = Apple Virtualization Generic Platform
+[2026/12/29 17:18:19]    info: system-version = 1
+[2026/12/29 17:18:19]    info: system-serial-number = Virtualization-a47fe0dc-b7ae-4638-81a4-ff85c8407545
+[2026/12/29 17:18:19]    info: system-uuid = dce07fa4-aeb7-3846-81a4-ff85c8407545
+[2026/12/29 17:18:19]    info: chassis-manufacturer = Apple Inc.
+[2026/12/29 17:18:19]    info: chassis-type = Desktop
+[2026/12/29 17:18:19]    info: chassis-version = 1
+[2026/12/29 17:18:19]    info: chassis-serial-number = Virtualization-a47fe0dc-b7ae-4638-81a4-ff85c8407545
+[2026/12/29 17:18:19]    info: chassis-asset-tag = Not Specified
+[2026/12/29 17:18:19]    info: processor-family = ARMv8
+[2026/12/29 17:18:19]    info: processor-manufacturer = Apple Inc.
+[2026/12/29 17:18:19]    info: processor-version = Not Specified
+[2026/12/29 17:18:19]    info: processor-frequency = Unknown
+[2026/12/29 17:18:19]  notice: hwmon: Module drivetemp loaded, drive temperatures available
+[2026/12/29 17:18:19]    info: Temperature limits for /dev/dm-0, critical=N/A, max=N/A, highest=N/A, lowest=N/A, min=N/A, low critical=N/A. 
+[2026/12/29 17:18:19]  notice: Program options are set as follows...
+[2026/12/29 17:18:19]  notice:   force        = 0 (off)
+[2026/12/29 17:18:19]  notice:   autonuke     = 1 (on)
+[2026/12/29 17:18:19]  notice:   autopoweroff = 0 (off)
+[2026/12/29 17:18:19]  notice:   do not wait for a key before exiting
+[2026/12/29 17:18:19]  notice:   do not show GUI interface
+[2026/12/29 17:18:19]  notice:   banner       = nwipe 0.43.2
+[2026/12/29 17:18:19]  notice:   prng         = SplitMix64
+[2026/12/29 17:18:19]  notice:   method       = Fill With Zeros
+[2026/12/29 17:18:19]  notice:   direction    = start -> end (forward)
+[2026/12/29 17:18:19]  notice:   quiet        = 0
+[2026/12/29 17:18:19]  notice:   rounds       = 1
+[2026/12/29 17:18:19]  notice:   sync         = 100000
+[2026/12/29 17:18:19]  notice:   verify       = 1 (last pass)
+[2026/12/29 17:18:19]  notice: Using direct I/O (O_DIRECT) on device '/dev/dm-0'.
+[2026/12/29 17:18:19]  notice: /dev/dm-0: Device geometry is as follows...
+[2026/12/29 17:18:19]  notice:   Logical sector size  = 512
+[2026/12/29 17:18:19]  notice:   Physical sector size = 512
+[2026/12/29 17:18:19]  notice:   I/O block size       = 4194304
+[2026/12/29 17:18:19]  notice:   I/O block alignment  = 512
+[2026/12/29 17:18:19]  notice:   I/O buffer alignment = 512
+[2026/12/29 17:18:19]  notice:   Total device bytes   = 268435456
+[2026/12/29 17:18:19]  notice: Invoking method 'Fill With Zeros' on /dev/dm-0
+[2026/12/29 17:18:19]  notice: Starting round 1 of 1 on /dev/dm-0
+[2026/12/29 17:18:19]  notice: Starting pass 1/1, round 1/1, on /dev/dm-0
+[2026/12/29 17:18:19]  notice: I/O direction on '/dev/dm-0' is start -> end (forward)
+[2026/12/29 17:18:19]  notice: Disabled fdatasync for /dev/dm-0, DirectI/O in use.
+[2026/12/29 17:18:19]  notice: 268435456 bytes written to /dev/dm-0
+[2026/12/29 17:18:19]  notice: Finished pass 1/1, round 1/1, on /dev/dm-0
+[2026/12/29 17:18:19]  notice: Finished final round 1 of 1 on /dev/dm-0
+[2026/12/29 17:18:19]  notice: Blanking device /dev/dm-0
+[2026/12/29 17:18:19]  notice: I/O direction on '/dev/dm-0' is start -> end (forward)
+[2026/12/29 17:18:19]  notice: Disabled fdatasync for /dev/dm-0, DirectI/O in use.
+[2026/12/29 17:18:19]  notice: 268435456 bytes written to /dev/dm-0
+[2026/12/29 17:18:19]  notice: Verifying that /dev/dm-0 is empty.
+[2026/12/29 17:18:19]  notice: I/O direction on '/dev/dm-0' is start -> end (forward)
+[2026/12/29 17:18:19]   fatal: Verification mismatch on '/dev/dm-0' at offset 134217728
+[2026/12/29 17:18:19]  notice: 134217728 bytes read from /dev/dm-0
+[2026/12/29 17:18:21]   fatal: Nwipe exited with errors on device = /dev/dm-0, see log for specific error
+
+
+******************************** Error Summary *********************************
+!   Device | Pass Errors | Verifications Errors | Fdatasync I\O Errors
+--------------------------------------------------------------------------------
+!     dm-0 |           0 |                    1 |                    0
+********************************************************************************
+
+******************************* Erasure Summary ********************************
+!   Device |      Bytes Erased |      Bytes Total | Percentage Erased
+--------------------------------------------------------------------------------
+      dm-0 |         268435456 |        268435456 |           100.00%
+********************************************************************************
+
+********************************* Drive Status *********************************
+!   Device | Status | Thru-put | HH:MM:SS | Model/Serial Number
+--------------------------------------------------------------------------------
+!     dm-0 |-FAILED-| 3693 MB/s | 00:00:00 | Linux device-mapp/
+--------------------------------------------------------------------------------
+[2026/12/29 17:18:21] Total Throughput 3693 MB/s, Fill With Zeros, 1R+B+VL
+********************************************************************************
+
+[2026/12/29 17:18:21]    info: Nwipe exited with errors, check the log & summary table for individual drive status.

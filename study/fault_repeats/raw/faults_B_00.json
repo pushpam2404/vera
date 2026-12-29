@@ -1,0 +1,316 @@
+{
+ "seed": "e3698feb961f283db64f816798c7b1dda88ba4350d95228b074dadeadcbac93a",
+ "commit": "78a47c511e7bf41c1416b056e99c2bdbc73b7ae5",
+ "none": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_timeout": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "Command '['/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_B_00_p7n_3q_n/tmpj_2v72ro/photorec', '/log', '/d', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_B_00_p7n_3q_n/data/post_erase_verification/7a6047b6e8a05c11/', '/cmd', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_B_00_p7n_3q_n/disk.img', 'search']' timed out after 3.0 seconds"
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_exit1": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_no_report": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_missing": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "unavailable",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "all_engines_crash": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "png_gap_carver",
+    "crashed",
+    0,
+    "injected"
+   ]
+  ]
+ },
+ "cancel_before_engines": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "skipped",
+    0,
+    null
+   ]
+  ]
+ },
+ "cancel_during_scan": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "skipped",
+    0,
+    null
+   ]
+  ]
+ },
+ "old_reports": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "writes_dropped": {
+  "verdict": "clean",
+  "readback_ok": false,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "copy_read_error": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "leftover_missed": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "leftover_missed_copy": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ }
+}

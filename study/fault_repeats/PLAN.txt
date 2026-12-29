@@ -1,0 +1,7 @@
+29 December 2026, written before the run.
+Question: does any verdict in the paper's fault table change with the wipe seed, or was one run luck?
+Every case in study/final_build/faults.py (builds A 8a79ea2, B 78a47c5, C v1.1) and every new fault in study/unseen_faults
+(v1.1; as written, then the five no-copy faults with the copy on) runs 20 times, each time with a fresh 32-byte os.urandom
+seed that is recorded. Fault code is unchanged. Images only. All runs are reported.
+Expected: the same verdict as the single run in 20 of 20 for each cell. A PhotoRec chance hit in random fill could change one.
+This repeats the same faults. It says how stable each verdict is, not how often real faults fool the tool.

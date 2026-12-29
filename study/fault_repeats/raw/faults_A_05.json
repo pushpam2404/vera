@@ -1,0 +1,274 @@
+{
+ "seed": "c4ac454aab2b66579dec24749910f37107c523900e14dd889edc4b1bc0fc7f7b",
+ "commit": "8a79ea2a59d471991c2d807bee9fc1979fcedece",
+ "none": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_timeout": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "Command '['/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_A_05_2zzr3c09/tmp3wa7aey8/photorec', '/log', '/d', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_A_05_2zzr3c09/data/post_erase_verification/08b4262901f565be/', '/cmd', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_A_05_2zzr3c09/disk.img', 'search']' timed out after 3.0 seconds"
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_exit1": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_no_report": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_missing": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "unavailable",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "all_engines_crash": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "png_gap_carver",
+    "crashed",
+    0,
+    "injected"
+   ]
+  ]
+ },
+ "cancel_before_engines": {
+  "verdict": "n/a"
+ },
+ "cancel_during_scan": {
+  "verdict": "n/a"
+ },
+ "old_reports": {
+  "verdict": "clean",
+  "readback_ok": false,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "writes_dropped": {
+  "verdict": "clean",
+  "readback_ok": false,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "copy_read_error": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "leftover_missed": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "leftover_missed_copy": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ }
+}

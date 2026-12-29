@@ -1,0 +1,5 @@
+nwipe version 0.38
+6.12.118+deb13-cloud-arm64
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+MemTotal:        4017080 kB
+nwipe	0.38-1.1

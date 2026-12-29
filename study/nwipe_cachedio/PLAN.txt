@@ -1,0 +1,4 @@
+29 December 2026, written before the run. nwipe 0.43.2 (ae5e02f) caught dropped writes with its default I/O mode
+(study/nwipe_controls). Question: with cached I/O chosen on the command line, does it pass them, as the 2021 builds did
+(study/nwipe_old)? Same devices, faults and script; only the I/O option is added. 256 MiB device, no memory cap, one run per cell.
+Expected with cached I/O: controls Erased, dropped writes Erased with exit 0 while the 16 MiB still hold old data.

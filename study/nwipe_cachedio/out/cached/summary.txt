@@ -1,0 +1,6 @@
+control_zero exit=0 sectors_read=5744 sectors_written=1048576 device_sectors=524288 bad_area_changed=yes
+control_random exit=0 sectors_read=4640 sectors_written=524288 device_sectors=524288 bad_area_changed=yes
+drop_zero exit=0 sectors_read=5120 sectors_written=1048576 device_sectors=524288 bad_area_changed=no
+drop_random exit=0 sectors_read=4496 sectors_written=524288 device_sectors=524288 bad_area_changed=no
+readerr_zero exit=0 sectors_read=2920 sectors_written=1048576 device_sectors=524288 bad_area_changed=yes
+readerr_random exit=0 sectors_read=4440 sectors_written=524288 device_sectors=524288 bad_area_changed=yes

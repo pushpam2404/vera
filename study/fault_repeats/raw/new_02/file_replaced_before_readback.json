@@ -1,0 +1,40 @@
+{
+ "seed": "ca12977ce228c739ef60e54d031d92b51ee7333d7d52c55f69c24f68daa5c997",
+ "what": "Read-back: a sync program puts the old version of the image back under the same name after the last write, so the full read-back checks the wiped file through its open handle while the path holds an old encrypted container again.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

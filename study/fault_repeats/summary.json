@@ -1,0 +1,159 @@
+{
+ "A none": {
+  "clean": 20
+ },
+ "A photorec_timeout": {
+  "clean": 20
+ },
+ "A photorec_exit1": {
+  "clean": 20
+ },
+ "A photorec_no_report": {
+  "clean": 20
+ },
+ "A photorec_missing": {
+  "clean": 20
+ },
+ "A all_engines_crash": {
+  "not_performed": 20
+ },
+ "A cancel_before_engines": {
+  "n/a": 20
+ },
+ "A cancel_during_scan": {
+  "n/a": 20
+ },
+ "A old_reports": {
+  "clean": 20
+ },
+ "A writes_dropped": {
+  "clean": 20
+ },
+ "A copy_read_error": {
+  "clean": 20
+ },
+ "A leftover_missed": {
+  "clean": 20
+ },
+ "A leftover_missed_copy": {
+  "clean": 20
+ },
+ "B none": {
+  "clean": 20
+ },
+ "B photorec_timeout": {
+  "incomplete": 20
+ },
+ "B photorec_exit1": {
+  "clean": 20
+ },
+ "B photorec_no_report": {
+  "clean": 20
+ },
+ "B photorec_missing": {
+  "incomplete": 20
+ },
+ "B all_engines_crash": {
+  "not_performed": 20
+ },
+ "B cancel_before_engines": {
+  "not_performed": 20
+ },
+ "B cancel_during_scan": {
+  "incomplete": 20
+ },
+ "B old_reports": {
+  "clean": 20
+ },
+ "B writes_dropped": {
+  "clean": 20
+ },
+ "B copy_read_error": {
+  "clean": 20
+ },
+ "B leftover_missed": {
+  "clean": 20
+ },
+ "B leftover_missed_copy": {
+  "clean": 20
+ },
+ "C none": {
+  "clean": 20
+ },
+ "C photorec_timeout": {
+  "incomplete": 20
+ },
+ "C photorec_exit1": {
+  "incomplete": 20
+ },
+ "C photorec_no_report": {
+  "incomplete": 20
+ },
+ "C photorec_missing": {
+  "incomplete": 20
+ },
+ "C all_engines_crash": {
+  "not_performed": 20
+ },
+ "C cancel_before_engines": {
+  "not_performed": 20
+ },
+ "C cancel_during_scan": {
+  "incomplete": 20
+ },
+ "C old_reports": {
+  "data_found": 20
+ },
+ "C writes_dropped": {
+  "readback_failed": 20
+ },
+ "C copy_read_error": {
+  "not_performed": 20
+ },
+ "C leftover_missed": {
+  "clean_sampled": 20
+ },
+ "C leftover_missed_copy": {
+  "readback_failed": 20
+ },
+ "copy file_replaced_before_readback": {
+  "readback_failed": 20
+ },
+ "copy image_grows_after_selection": {
+  "not_performed": 20
+ },
+ "copy misdirected_write": {
+  "data_found": 20
+ },
+ "copy old_block_read_once": {
+  "clean": 20
+ },
+ "copy recovered_file_quarantined": {
+  "clean": 20
+ },
+ "new copy_cut_short_after_comparison": {
+  "clean": 20
+ },
+ "new file_replaced_before_readback": {
+  "clean": 19,
+  "data_found": 1
+ },
+ "new flush_refused": {
+  "clean": 20
+ },
+ "new image_grows_after_selection": {
+  "clean": 20
+ },
+ "new misdirected_write": {
+  "data_found": 20
+ },
+ "new old_block_read_once": {
+  "clean": 20
+ },
+ "new pytsk3_cannot_open_copy": {
+  "clean": 20
+ },
+ "new recovered_file_quarantined": {
+  "clean_sampled": 20
+ }
+}

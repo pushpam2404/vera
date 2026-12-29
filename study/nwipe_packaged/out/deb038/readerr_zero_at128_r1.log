@@ -1,0 +1,74 @@
+[2026/12/29 17:04:52]    info: Updated PDF_Certificate.PDF_Enable with value DISABLED in /etc/nwipe/nwipe.conf
+[2026/12/29 17:04:52]    info: nwipe 0.38
+[2026/12/29 17:04:52]    info: Linux version 6.12.118+deb13-cloud-arm64 (debian
+                               -kernel@lists.debian.org) (aarch64-linux-gnu-gc
+                               c-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Bin
+                               utils for Debian) 2.44) #1 SMP Debian 6.12.118-
+                               1 (2026-11-20)
+[2026/12/29 17:04:52] warning: Smartctl is unable to provide smart data for /dev/dm-0
+[2026/12/29 17:04:52]  notice: Found /dev/dm-0, VIRT    , Linux device-mapper (linear),  268 MB, S/N=
+[2026/12/29 17:04:52]    info: /dev/dm-0, sector(logical)/block(physical) sizes 512/512
+[2026/12/29 17:04:52]    info:  
+[2026/12/29 17:04:52]    info: bios-version = 2167.0.0.0.0
+[2026/12/29 17:04:52]    info: bios-release-date = 11/14/2026
+[2026/12/29 17:04:52]    info: system-manufacturer = Apple Inc.
+[2026/12/29 17:04:52]    info: system-product-name = Apple Virtualization Generic Platform
+[2026/12/29 17:04:52]    info: system-version = 1
+[2026/12/29 17:04:52]    info: system-serial-number = Virtualization-15604d4d-3b1b-4f55-b7c0-c3eaef76002f
+[2026/12/29 17:04:52]    info: system-uuid = 4d4d6015-1b3b-554f-b7c0-c3eaef76002f
+[2026/12/29 17:04:52]    info: chassis-manufacturer = Apple Inc.
+[2026/12/29 17:04:52]    info: chassis-type = Desktop
+[2026/12/29 17:04:52]    info: chassis-version = 1
+[2026/12/29 17:04:52]    info: chassis-serial-number = Virtualization-15604d4d-3b1b-4f55-b7c0-c3eaef76002f
+[2026/12/29 17:04:52]    info: chassis-asset-tag = Not Specified
+[2026/12/29 17:04:52]    info: processor-family = ARMv8
+[2026/12/29 17:04:52]    info: processor-manufacturer = Apple Inc.
+[2026/12/29 17:04:52]    info: processor-version = Not Specified
+[2026/12/29 17:04:52]    info: processor-frequency = Unknown
+[2026/12/29 17:04:52]  notice: Opened entropy source '/dev/urandom'.
+[2026/12/29 17:04:52] warning: hwmon: Unable to load module drivetemp, temperatures may be unavailable.
+[2026/12/29 17:04:52] warning: hwmon: It's possible the drivetemp software isn't modular but built-in
+[2026/12/29 17:04:52] warning: hwmon: to the kernel, as is the case with ShredOS.x86_64 in which case
+[2026/12/29 17:04:52] warning: hwmon: the temperatures will actually be available despite this issue.
+[2026/12/29 17:04:52]    info: Temperature limits for /dev/dm-0, critical=N/A, max=N/A, highest=N/A, lowest=N/A, min=N/A, low critical=N/A. 
+[2026/12/29 17:04:52]  notice: Program options are set as follows...
+[2026/12/29 17:04:52]  notice:   autonuke = 1 (on)
+[2026/12/29 17:04:52]  notice:   autopoweroff = 0 (off)
+[2026/12/29 17:04:52]  notice:   do not wait for a key before exiting
+[2026/12/29 17:04:52]  notice:   do not show GUI interface
+[2026/12/29 17:04:52]  notice:   banner   = nwipe 0.38
+[2026/12/29 17:04:52]  notice:   prng     = XORoshiro-256 (EXPERIMENTAL!)
+[2026/12/29 17:04:52]  notice:   method   = Fill With Zeros
+[2026/12/29 17:04:52]  notice:   quiet    = 0
+[2026/12/29 17:04:52]  notice:   rounds   = 1
+[2026/12/29 17:04:52]  notice:   sync     = 100000
+[2026/12/29 17:04:52]  notice:   verify   = 1 (last pass)
+[2026/12/29 17:04:52]  notice: /dev/dm-0, sect/blk/dev 512/4096/268435456
+[2026/12/29 17:04:52]  notice: Invoking method 'Fill With Zeros' on /dev/dm-0
+[2026/12/29 17:04:52]  notice: Starting round 1 of 1 on /dev/dm-0
+[2026/12/29 17:04:52]  notice: Starting pass 1/1, round 1/1, on /dev/dm-0
+[2026/12/29 17:04:52]  notice: 268435456 bytes written to /dev/dm-0
+[2026/12/29 17:04:52]  notice: Finished pass 1/1, round 1/1, on /dev/dm-0
+[2026/12/29 17:04:52]  notice: Finished final round 1 of 1 on /dev/dm-0
+[2026/12/29 17:04:52]  notice: Blanking device /dev/dm-0
+[2026/12/29 17:04:53]  notice: 268435456 bytes written to /dev/dm-0
+[2026/12/29 17:04:53]  notice: Verifying that /dev/dm-0 is empty.
+[2026/12/29 17:04:53]  notice: 268435456 bytes read from /dev/dm-0
+[2026/12/29 17:04:53]  notice: [SUCCESS] Verified that /dev/dm-0 is empty.
+[2026/12/29 17:04:53]  notice: [SUCCESS] Blanked device /dev/dm-0
+
+******************************** Error Summary *********************************
+!   Device | Pass Errors | Verifications Errors | Fdatasync I\O Errors
+--------------------------------------------------------------------------------
+      dm-0 |           0 |                    0 |                    0
+********************************************************************************
+
+********************************* Drive Status *********************************
+!   Device | Status | Thru-put | HH:MM:SS | Model/Serial Number
+--------------------------------------------------------------------------------
+      dm-0 | Erased |    0 B/s | 00:00:01 | Linux device-mapp/
+--------------------------------------------------------------------------------
+[2026/12/29 17:04:55] Total Throughput    0 B/s, Fill With Zeros, 1R+B+VL
+********************************************************************************
+
+[2026/12/29 17:04:55]    info: Nwipe successfully completed. See summary table for details.

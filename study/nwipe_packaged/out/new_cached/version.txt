@@ -1,0 +1,4 @@
+7.0.0-44-generic
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+MemTotal:        3989928 kB
+nwipe	0.39-1build1
