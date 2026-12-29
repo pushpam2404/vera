@@ -24,6 +24,9 @@ that are not published.
 | `nwipe_controls/` | nwipe 0.43.2 in a virtual machine, with injected faults |
 | `nwipe_old/` | nwipe just before and after its 2021 verification fix, same faults |
 | `unseen_faults/` | Eight faults the final build had not seen, plus the five no-copy ones repeated with the copy on |
+| `fault_repeats/` | Every known and unseen fault run 20 times with fresh wipe seeds |
+| `nwipe_cachedio/` | nwipe 0.43.2 with cached I/O against the same two device faults |
+| `nwipe_packaged/` | nwipe as Debian 13 and Ubuntu 26.04 package it, and 0.43.2, against the same faults; small and large devices |
 | `dc3dd_baseline/`, `timing_repeats/` | Timing |
 
 `recheck_replay/` was made before the comparison learned to ignore bytes past the end

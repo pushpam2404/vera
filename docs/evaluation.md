@@ -681,3 +681,19 @@ errors and exited 1, but listed the device as `Erased` and `[SUCCESS]`; the fixe
 `FAILED`. Without the cap both builds verified against the page cache and reported `Erased`,
 exit 0, with no error. So the 2021 fix does not cover this silent failure. Read errors gave `FAILED` in both. nwipe 0.43.2 caught both faults
 without a memory cap; its log says it used direct I/O.
+
+## Fault repeats and nwipe with cached I/O (2026-12-29)
+
+`study/fault_repeats/`: every known fault (three builds) and every unseen fault ran 20 times on 512 MiB images, each
+time with a fresh wipe seed. Every cell gave the same verdict 20 of 20 times except `file_replaced_before_readback`
+without a copy: `clean` 19, `data_found` 1, a chance PhotoRec hit in the random-looking old data. This shows how stable
+each verdict is, not how often real faults would fool the tool.
+
+`study/nwipe_cachedio/`: with `--cachedio`, nwipe 0.43.2 reported `Erased` with exit 0 after dropped writes (old data
+still there) and after read errors, on a 256 MiB device that fitted in memory, one run per cell. Less than 1% of the device was read in
+those runs. With its default direct I/O it reported `FAILED` for both.
+
+`study/nwipe_packaged/`: the nwipe packages in Debian 13 (0.38) and Ubuntu 26.04 (0.39), run with no I/O option, reported
+`Erased` with exit 0 in 20 of 20 runs with dropped writes, old data still there. On a 6 GiB device in a virtual machine with
+2 GB of memory, Ubuntu's package reported `FAILED` in 18 of 18 runs, so this needs a drive that fits in memory. Virtual
+devices only.
