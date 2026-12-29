@@ -49,7 +49,9 @@ clean (a found file instead of a failed read-back, a false alarm), or no verdict
 Repeats: 20 more runs of each fault (640 in all, repeats_summary.json). Every fault gave its first verdict again each time, except reply1
 flush_error: 19 readback_failed, 1 data_found.
 
-Repeats of faults we already had (same cause, 11 of 32):
+Repeats of faults we already had (same cause, 11 of 32). This count was made after the runs and is a judgement: computer_full_during_copy and
+copy_disk_full are close to the known copy error, tsk_io_error_swallowed to round 1's pytsk3 open error, photorec_removed_mid_scan to the
+missing PhotoRec. The number fixed before the runs is 11 false cleans of 32.
   known ones     reply1 recovery_program_missing, sector_missed_by_sample; reply2 silent_write_drop; reply3 leftover_results_folder; reply4 lost_writes
   round 1        reply1 flush_error; reply3 block_written_elsewhere, sync_restores_old_file; reply4 swapped_during_readback
   round 2        reply2 image_modified_during_scan; reply4 written_back_during_scan (both false clean, a limit we already reported)
@@ -60,6 +62,8 @@ The 11 false cleans by cause:
                                 fill_check_past_end_skip
   not visible or not checked (6) hidden_sectors, drive_names_swapped, cache_on_another_disk, image_modified_during_scan,
                                 written_back_during_scan, copy_modified_preserving_mtime
-Old data really stayed in four: hidden_sectors, drive_names_swapped, cache_on_another_disk, written_back_during_scan.
+hidden_sectors and cache_on_another_disk are stand-ins beside or after a normal wipe, so clean could not be avoided there.
+Two of the 11 (photorec_report_nested, fill_check_past_end_skip) come from repaired faults.
+Old data stayed in four: hidden_sectors, drive_names_swapped, cache_on_another_disk, written_back_during_scan.
 In photorec_report_nested the carved file is in fact a chance match in fill; the tool still says clean without having compared it.
 None of these is fixed in v1.3 (PLAN.txt: no further round of fixes for the paper).

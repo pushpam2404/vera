@@ -186,7 +186,7 @@ resized checks work on image files only. `pytsk3` lists deleted files, not live 
 enter deleted folders. With too little free space for a local copy the drive itself is scanned, and
 PhotoRec can skip sectors it cannot read there; `clean` then still needs a full read-back.
 **Wrong verdicts still in `v1.3` (`d341fd3`), found on 2026-12-30 and not fixed:** of 32 more faults written
-for that build, 11 ended in `clean` against their author's rules (21 of the 32 were new to us, and 9 of those did).
+for that build, 11 ended in `clean` against their author's rules (by our own count after the runs, 21 of the 32 were new to us, and 9 of those did).
 Five are mistakes in the code: `pytsk3` read errors taken for "no file system"; PhotoRec disappearing during the
 scan; two PhotoRec report layouts the parser does not read; and recovered bytes past the end of the drive, which are
 ignored. The other six the tool cannot see or does not check: hidden sectors, two drives that swap names before the

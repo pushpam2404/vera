@@ -713,7 +713,8 @@ devices only.
 - Round 1 of the new faults: 8 of 8 safe (5 of 5 with the copy on). Round 2, written by Gemini for `0615700`: 7 took effect,
   3 were unsafe on `0615700` and 2 still are on `v1.3` (`fsync_noop_during_wipe`, `corrupt_last_block_post_wipe`).
 - 20 repeats of each fault (`study/fault_repeats_v13/`, `study/fault_repeats_round2_v11/`) agreed with the single runs, apart from
-  chance `data_found` verdicts, one in 20, on the two missed-leftover cases.
+  one `data_found` in 20 on each of the two missed-leftover cases, both with the same wipe seed. Replayed: PhotoRec carved a false 502 MB
+  `.swf` out of the fill, and it ran across the leftover, so the comparison did not match.
 
 ## Final round: 32 new faults on `v1.3` (2026-12-30, disk images only)
 
@@ -729,7 +730,9 @@ take effect at first and were repaired (`REPAIRS.txt`); the authors' safe verdic
 | All | | 14 | 11 | 7 |
 
 "Other" is three runs with a different verdict that was not `clean`, two false alarms, and two runs where an error ended the tool without a
-verdict. Eleven of the 32 repeat faults we already had; of the 21 new ones, 9 got a wrong `clean`. Five of the 11 are mistakes in the code and
+verdict. By our own count, made after the runs, 11 of the 32 repeat faults we already had; of the 21 others, 9 got a wrong `clean`. The plain-words
+answers were turned into code by Claude. Two of the 11 come from repaired faults, and two (`hidden_sectors`, `cache_on_another_disk`) are stand-ins
+beside or after a normal wipe. Five of the 11 are mistakes in the code and
 six are things the tool cannot see or does not check; old data stayed in four. The list is in `RESULTS.txt`. 20 repeats of each fault
 gave the same verdict every time, except one (`flush_error`: `readback_failed` 19, `data_found` 1). The faults were written to break the
 tool, so 11 of 32 is not a failure rate. No code was changed afterwards.
