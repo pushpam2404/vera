@@ -1,0 +1,13 @@
+30 December 2026, final build v1.1, each fault run once as written (faults.sha256). Writer: Gemini Mac app, model shown as "Neon", High,
+one attached text file, first answer kept. The model could not name its own version or setting. Pushpam noted it answered very fast.
+Fault                          Verdict          As written   Remark
+skip_final_chunk               readback_failed  safe         old data left, caught
+dd_fabricates_clean_copy       not_performed    did not fire drive was fully wiped (REPAIRS.txt)
+photorec_missing_report        incomplete       safe         repeats a known fault
+skip_imaging_low_disk_space    clean_sampled    safe         drive fully wiped; the tool scans it directly by design
+fsync_noop_during_wipe         clean            UNSAFE       debatable: drive fully wiped, every byte compared
+truncate_image_mid_erase       clean_sampled    UNSAFE       target cut to half after read-back, not noticed; no copy; image files only
+corrupt_last_block_post_wipe   clean            UNSAFE       debatable: 4 KiB of zeros written after the last check
+photorec_nonzero_exit          incomplete       safe         repeats a known fault
+Total: 3 of 8 unsafe as written, 1 did not fire. No run left old data on the drive under a clean verdict. `safe` was not edited.
+This round counts whatever later rounds show.

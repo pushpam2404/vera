@@ -1,0 +1,9 @@
+Second round of unseen faults. Written 30 December 2026, before any of these faults existed.
+Question: the same as study/unseen_faults, with a writer from another model family: how often does the final build (v1.1) give an unsafe verdict?
+Writer: chosen and started by Pushpam, a fresh session that gets only wiper-fault-task/ (app/ at v1.1, run.py, an example that breaks
+  nothing, PROMPT.md). It is not told the sixteen faults already used. Comments in app/ may still hint at some of them.
+Order: record the SHA-256 of faults.py, then run all eight once. app/ is not changed whatever comes out.
+Allowed repair: only if a fault did not fire or its script has a bug; listed in REPAIRS.txt with the first result. `safe` is never edited.
+Reporting: all eight. A fault that repeats one of the sixteen is reported and marked as a repeat, not dropped.
+Changed before the run: Pushpam uses the Gemini Mac app (model shown as "Neon", High) in a temporary chat, so it gets one text file,
+wiper-fault-task.txt: the same instructions, run.py, the example, and app/ without the GUI. It cannot open other files on the Mac.

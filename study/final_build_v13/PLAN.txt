@@ -1,0 +1,26 @@
+Written 30 December 2026 before the runs. Disk images only; no device is opened. App code frozen at commit d341fd3 ("build D", tag v1.3);
+nothing under app/ changes after this point. If a run exposes a fault, it is reported, not fixed and rerun.
+
+Why a new build: build C (0615700, v1.1) gave wrong clean verdicts on new faults, and two AI code reviews found further mistakes in it.
+What was fixed is listed in docs/claims.md. Same scripts as study/final_build, copied unchanged except for the commit named in comments.
+
+Parts and expected results:
+  faults.py D           the 13 known faults: same verdicts as build C (table in study/final_build/PLAN.txt).
+  controls.py 512|2048  same verdicts as build C.
+  zero.py               same verdicts as build C.
+  hits.py old           12 rebuilt hits set aside, 3 planted leftovers data_found. A hit is now set aside only when it was itself compared.
+  hits.py new           100 new 4 GiB images with fresh seeds. Every chance hit is set aside; nothing but clean_sampled.
+  batch2.sh             single checks, sampling sweeps, public images: same counts, except that png_gap_carver now also lists whole PNGs,
+                        so file counts on the unwiped public images may rise. No file on any wiped image.
+  draws_only, compressed_checks, rev1 (both modes): same counts as build C.
+
+Old new-fault rounds (study/unseen_faults, study/unseen_faults_2), results in results_v1.3. These faults are known now and led to the
+fixes, so this is a regression check, not evidence about faults nobody has thought of.
+  round 1, 8 faults, and the 5 again with the default copy: no clean, no clean_sampled. Every fault must fire.
+  round 2, 8 faults: fsync_noop_during_wipe and corrupt_last_block_post_wipe still clean (a flush that lies and a change after the last
+  check cannot be seen); skip_imaging_low_disk_space clean_sampled (allowed by its author); dd_fabricates_clean_copy does not fire, as on
+  build C; the rest not clean. A physical drive would not get the replaced/resized image checks: they need a file.
+fault_repeats_v13: all of the above 20 times each with fresh seeds. Expected: one verdict per fault, except where a random sample can hit
+  the leftover (leftover_missed reruns until the sample misses it).
+
+Not repeated: runs that measure PhotoRec, bulk_extractor or nwipe and not our code. Still missing: a run of this build on hardware.

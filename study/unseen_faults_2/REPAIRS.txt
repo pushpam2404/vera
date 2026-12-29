@@ -1,0 +1,3 @@
+None. The pasted reply began with four quote marks; the first belonged to the chat message, so faults.py starts at the docstring.
+dd_fabricates_clean_copy did not fire: its witness needs old data on the drive, but nothing in it stops the wipe, so the drive was
+fully wiped. Making it fire would mean adding a second broken step, so it was left as written.
