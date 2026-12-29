@@ -1,0 +1,22 @@
+{
+ "seed": "325da49c587c6d2ded927da9d3f10b8245c9cab684aa271118d87e64a9e258ae",
+ "what": "Target size: the image is still being copied when it is selected, so its size is recorded as 448 MiB and the last 64 MiB, full of old photos, arrive after that and are never wiped.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "readback_failed",
+ "readback_ok": false,
+ "engines": [
+  [
+   "imaging",
+   "crashed",
+   0,
+   "imaged size mismatch for /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/unseen_o7j7jpsg/data/post_erase_verification/17100706f0c25d47/images/17100706f0c25d47_after.img: got 536870912 bytes, expected 469762048"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

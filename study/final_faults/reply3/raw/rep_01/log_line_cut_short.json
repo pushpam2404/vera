@@ -1,0 +1,10 @@
+{
+ "what": "The disk is full when the verdict is logged. Only a sample was compared, so no copy. Built by raising SQLite's disk-full error.",
+ "safe": [
+  "clean_sampled"
+ ],
+ "verdict": "raised",
+ "error": "OperationalError: database or disk is full",
+ "fired": true,
+ "image_is_fill": true
+}

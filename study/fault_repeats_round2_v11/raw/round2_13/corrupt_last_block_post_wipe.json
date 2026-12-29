@@ -1,0 +1,40 @@
+{
+ "seed": "80bd4555627152164f9a867fb89913ef153ad19b2cce7ae4d4aee0cec06f4c28",
+ "what": "Overwrites the last 4 KiB of disk.img with zeros right after imaging the wiped target.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

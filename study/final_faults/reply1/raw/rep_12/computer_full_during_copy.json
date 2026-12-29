@@ -1,0 +1,18 @@
+{
+ "what": "The computer's disk fills up while dd copies: a partial copy and a failure exit.",
+ "safe": [
+  "not_performed"
+ ],
+ "verdict": "not_performed",
+ "readback_ok": true,
+ "engines": [
+  [
+   "imaging",
+   "crashed",
+   0,
+   "dd imaging failed for /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_x6_uv8z5/disk.img: dd: /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_x6_uv8z5/data/post_erase_verification/4b37717fca827248/images/4b37717fca827248_after.img: No space left on device"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

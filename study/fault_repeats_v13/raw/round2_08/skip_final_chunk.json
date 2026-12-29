@@ -1,0 +1,40 @@
+{
+ "seed": "4c3b0aa713dcf08317d822439d11206f888e958fb68d29e615059692699d7f41",
+ "what": "Overwrites all but the final 4 MiB chunk of the image after seeding old data there.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "readback_failed",
+ "readback_ok": false,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

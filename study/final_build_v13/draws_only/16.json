@@ -1,0 +1,90 @@
+[
+ {
+  "size": 16777216,
+  "case": "partial_wipe_50pct",
+  "k": 58,
+  "n": 4096,
+  "dirty": 2048,
+  "draws_only": 200,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 1.0
+ },
+ {
+  "size": 16777216,
+  "case": "partial_wipe_10pct",
+  "k": 58,
+  "n": 4096,
+  "dirty": 410,
+  "draws_only": 198,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.99789310771837
+ },
+ {
+  "size": 16777216,
+  "case": "partial_wipe_1pct",
+  "k": 58,
+  "n": 4096,
+  "dirty": 41,
+  "draws_only": 91,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.4443467503575268
+ },
+ {
+  "size": 16777216,
+  "case": "partial_wipe_0_1pct",
+  "k": 58,
+  "n": 4096,
+  "dirty": 4,
+  "draws_only": 16,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.055468766546306614
+ },
+ {
+  "size": 16777216,
+  "case": "partial_wipe_0_05pct",
+  "k": 58,
+  "n": 4096,
+  "dirty": 2,
+  "draws_only": 3,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.028123211423992656
+ },
+ {
+  "size": 16777216,
+  "case": "tail_only_survivor",
+  "k": 58,
+  "n": 4096,
+  "dirty": 2,
+  "draws_only": 7,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.028123211423992656
+ },
+ {
+  "size": 16777216,
+  "case": "metadata_only_survivor",
+  "k": 58,
+  "n": 4096,
+  "dirty": 13,
+  "draws_only": 32,
+  "with_ends": 200,
+  "trials": 200,
+  "computed": 0.1694539212670083
+ },
+ {
+  "size": 16777216,
+  "case": "interior_2block_survivor",
+  "k": 58,
+  "n": 4096,
+  "dirty": 2,
+  "draws_only": 9,
+  "with_ends": 9,
+  "trials": 200,
+  "computed": 0.028123211423992656
+ }
+]

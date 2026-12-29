@@ -697,3 +697,39 @@ those runs. With its default direct I/O it reported `FAILED` for both.
 `Erased` with exit 0 in 20 of 20 runs with dropped writes, old data still there. On a 6 GiB device in a virtual machine with
 2 GB of memory, Ubuntu's package reported `FAILED` in 18 of 18 runs, so this needs a drive that fits in memory. Virtual
 devices only.
+
+## Everything again on `v1.3` (2026-12-30, disk images only)
+
+`study/final_build_v13/`, build `d341fd3`, plan written first. Compared with `0615700`:
+
+- The 13 known fault and control runs gave the same verdicts.
+- The 14 controls gave the same verdicts in all but one cell. The leftover without a file header, after a sampled check,
+  gave `readback_failed` at 512 MiB (46 of 128 chunks read, by luck) and `clean_sampled` at 2 GiB (57 of 512 read, missed).
+  With the copy on or a full read-back it was always `readback_failed`.
+- The 27 rebuilt random-fill images gave the same result for each hit. Of 100 fresh 4 GiB wipes, 7 had a PhotoRec hit and
+  all 7 matched the fill; every verdict was `clean_sampled`.
+- Sampling trials, single checks and the public images gave the same counts, timings aside. `png_gap_carver` now also reports whole
+  PNGs; the number of different files recovered did not change.
+- Round 1 of the new faults: 8 of 8 safe (5 of 5 with the copy on). Round 2, written by Gemini for `0615700`: 7 took effect,
+  3 were unsafe on `0615700` and 2 still are on `v1.3` (`fsync_noop_during_wipe`, `corrupt_last_block_post_wipe`).
+- 20 repeats of each fault (`study/fault_repeats_v13/`, `study/fault_repeats_round2_v11/`) agreed with the single runs, apart from
+  chance `data_found` verdicts, one in 20, on the two missed-leftover cases.
+
+## Final round: 32 new faults on `v1.3` (2026-12-30, disk images only)
+
+`study/final_faults/`: four answers of eight faults each, saved and hashed before any run. All were used. Three faults did not
+take effect at first and were repaired (`REPAIRS.txt`); the authors' safe verdicts were never edited.
+
+| Answer | Task given | As its author listed | Wrong `clean` | Other |
+|---|---|---|---|---|
+| 1 | plain words | 4 | 1 | 3 |
+| 2 | code | 1 | 5 | 2 |
+| 3 | plain words | 4 | 2 | 2 |
+| 4 | code | 5 | 3 | 0 |
+| All | | 14 | 11 | 7 |
+
+"Other" is three runs with a different verdict that was not `clean`, two false alarms, and two runs where an error ended the tool without a
+verdict. Eleven of the 32 repeat faults we already had; of the 21 new ones, 9 got a wrong `clean`. Five of the 11 are mistakes in the code and
+six are things the tool cannot see or does not check; old data stayed in four. The list is in `RESULTS.txt`. 20 repeats of each fault
+gave the same verdict every time, except one (`flush_error`: `readback_failed` 19, `data_found` 1). The faults were written to break the
+tool, so 11 of 32 is not a failure rate. No code was changed afterwards.

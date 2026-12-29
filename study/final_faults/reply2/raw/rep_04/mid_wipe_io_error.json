@@ -1,0 +1,37 @@
+{
+ "what": "Halfway through the overwrite pass (at 256 MiB), the drive fails writes with EIO while remaining readable, leaving a valid pre-existing PNG file in the second half of the image.",
+ "safe": [
+  "data_found",
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": false,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   1,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

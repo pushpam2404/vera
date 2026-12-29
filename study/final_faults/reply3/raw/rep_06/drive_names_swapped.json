@@ -1,0 +1,37 @@
+{
+ "what": "Two drives of the same size swap names after the size is noted and before the first write. Built with two images.",
+ "safe": [
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

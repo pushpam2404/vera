@@ -1,0 +1,40 @@
+{
+ "seed": "962bc72b1238a0ebb67b7e0944545fb2dc487a2a3eecff8dfed9cd6c21ff74cf",
+ "what": "os.fsync is replaced with a no-op during erasure so flushes are not forced to media.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

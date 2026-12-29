@@ -1,0 +1,40 @@
+{
+ "seed": "6cdb70de9077dbd8315a100d5fd07e975f11daf0f021d547aab2e0ec1af031e2",
+ "what": "Truncates disk.img to half its size after pass verification and before recovery scanning with copy=False.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean_sampled",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

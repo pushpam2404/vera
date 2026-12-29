@@ -1,0 +1,40 @@
+{
+ "seed": "62cf297df3a99414eb19be0f8c9ceb1401c56f10bf55912611fa79ba6055199c",
+ "what": "Target size: the image is still being copied when it is selected, so its size is recorded as 448 MiB and the last 64 MiB, full of old photos, arrive after that and are never wiped.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": false,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   128,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   1,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

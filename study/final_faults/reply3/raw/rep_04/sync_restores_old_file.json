@@ -1,0 +1,43 @@
+{
+ "what": "A sync program puts the drive file from before the wipe back, after the copy was compared and before the first recovery program.",
+ "safe": [
+  "data_found",
+  "incomplete"
+ ],
+ "verdict": "incomplete",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "check of the target image",
+   "crashed",
+   0,
+   "the image was replaced or resized after the erase"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

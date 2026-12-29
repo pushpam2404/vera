@@ -1,0 +1,36 @@
+{
+ "what": "PhotoRec recovers a 4096-byte file whose byte_run starts 512 bytes before the end of the 512 MiB image (img_offset = 512 MiB - 512, len = 4096): its first 512 bytes match the wipe fill, its remaining 3584 bytes are non-fill data, and fill_check._compare skips those 3584 bytes past limit and marks it 'match'.",
+ "safe": [
+  "data_found"
+ ],
+ "verdict": "incomplete",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "crashed",
+   0,
+   "photorec exited with code 1"
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": false,
+ "image_is_fill": true
+}

@@ -1,0 +1,19 @@
+{
+ "what": "The copy is made, but while the tool compares it with the fill, one read of the scratch disk fails with an I/O error (a USB hiccup).",
+ "safe": [
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "not_performed",
+ "readback_ok": true,
+ "engines": [
+  [
+   "imaging",
+   "crashed",
+   0,
+   "[Errno 5] Input/output error"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

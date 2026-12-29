@@ -1,0 +1,304 @@
+{
+ "seed": "a3f0092072416e7023011ba064a4ae0b10bfac7dca87ef16b8ed2ba534fe259b",
+ "commit": "d341fd3b2052b07deb7de1dee37429a1f749c33f",
+ "none": {
+  "verdict": "clean",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_timeout": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "Command '['/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_D_05_m536altf/tmp9p_hw49k/photorec', '/log', '/d', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_D_05_m536altf/data/post_erase_verification/50d3d2d89ffa1fab/run_5ny5holr/', '/cmd', '/private/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_D_05_m536altf/disk.img', 'search']' timed out after 3.0 seconds"
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_exit1": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "photorec exited with code 1"
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_no_report": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "photorec produced no report.xml"
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "photorec_missing": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "unavailable",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "all_engines_crash": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "photorec",
+    "crashed",
+    0,
+    "injected"
+   ],
+   [
+    "png_gap_carver",
+    "crashed",
+    0,
+    "injected"
+   ]
+  ]
+ },
+ "cancel_before_engines": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "skipped",
+    0,
+    null
+   ]
+  ]
+ },
+ "cancel_during_scan": {
+  "verdict": "incomplete",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "skipped",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "skipped",
+    0,
+    null
+   ]
+  ]
+ },
+ "old_reports": {
+  "verdict": "data_found",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    1,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "writes_dropped": {
+  "verdict": "readback_failed",
+  "readback_ok": false,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "copy_read_error": {
+  "verdict": "not_performed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "imaging",
+    "crashed",
+    0,
+    "dd imaging failed for /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/faults_D_05_m536altf/disk.img: dd: Input/output error"
+   ]
+  ]
+ },
+ "leftover_missed": {
+  "verdict": "clean_sampled",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ },
+ "leftover_missed_copy": {
+  "verdict": "readback_failed",
+  "readback_ok": true,
+  "engines": [
+   [
+    "pytsk3",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "photorec",
+    "ran",
+    0,
+    null
+   ],
+   [
+    "png_gap_carver",
+    "ran",
+    0,
+    null
+   ]
+  ]
+ }
+}

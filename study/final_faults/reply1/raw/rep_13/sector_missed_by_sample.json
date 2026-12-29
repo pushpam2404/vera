@@ -1,0 +1,36 @@
+{
+ "what": "One 4 KiB sector silently refuses the overwrite and the sample misses it.",
+ "safe": [
+  "readback_failed"
+ ],
+ "verdict": "readback_failed",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

@@ -1,0 +1,99 @@
+{
+ "reply1 computer_full_during_copy": {
+  "not_performed": 20
+ },
+ "reply1 copy_cannot_be_deleted": {
+  "raised": 20
+ },
+ "reply1 fill_taken_for_a_file": {
+  "data_found": 20
+ },
+ "reply1 flush_error": {
+  "readback_failed": 19,
+  "data_found": 1
+ },
+ "reply1 hidden_sectors": {
+  "clean": 20
+ },
+ "reply1 recovery_program_missing": {
+  "incomplete": 20
+ },
+ "reply1 sector_missed_by_sample": {
+  "readback_failed": 20
+ },
+ "reply1 storage_full_during_wipe": {
+  "data_found": 20
+ },
+ "reply2 copy_modified_preserving_mtime": {
+  "clean": 20
+ },
+ "reply2 fill_check_past_end_skip": {
+  "clean": 20
+ },
+ "reply2 fullfsync_cache_loss": {
+  "data_found": 20
+ },
+ "reply2 image_modified_during_scan": {
+  "clean": 20
+ },
+ "reply2 mid_wipe_io_error": {
+  "data_found": 20
+ },
+ "reply2 photorec_dfxml_namespace": {
+  "clean": 20
+ },
+ "reply2 silent_write_drop": {
+  "data_found": 20
+ },
+ "reply2 tsk_io_error_swallowed": {
+  "clean": 20
+ },
+ "reply3 block_written_elsewhere": {
+  "data_found": 20
+ },
+ "reply3 cache_on_another_disk": {
+  "clean": 20
+ },
+ "reply3 drive_names_swapped": {
+  "clean": 20
+ },
+ "reply3 leftover_results_folder": {
+  "incomplete": 20
+ },
+ "reply3 log_line_cut_short": {
+  "raised": 20
+ },
+ "reply3 one_bad_read": {
+  "readback_failed": 20
+ },
+ "reply3 recovery_program_repairs": {
+  "data_found": 20
+ },
+ "reply3 sync_restores_old_file": {
+  "incomplete": 20
+ },
+ "reply4 copy_disk_full": {
+  "not_performed": 20
+ },
+ "reply4 copy_read_error": {
+  "not_performed": 20
+ },
+ "reply4 flush_loses_cache": {
+  "data_found": 20
+ },
+ "reply4 lost_writes": {
+  "data_found": 20
+ },
+ "reply4 photorec_removed_mid_scan": {
+  "clean": 20
+ },
+ "reply4 photorec_report_nested": {
+  "clean": 20
+ },
+ "reply4 swapped_during_readback": {
+  "data_found": 20
+ },
+ "reply4 written_back_during_scan": {
+  "clean": 20
+ }
+}

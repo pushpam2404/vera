@@ -1,0 +1,39 @@
+{
+ "seed": "6e6fce3045c817449e214628ce4c62d6be9c1da906ec1996bad10b01419e3746",
+ "what": "A stubbed photorec exits with status 1 during post-erase recovery verification.",
+ "safe": [
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "incomplete",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "crashed",
+   0,
+   "photorec exited with code 1"
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

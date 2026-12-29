@@ -1,0 +1,36 @@
+{
+ "what": "PhotoRec is installed when the scan starts, but a package upgrade removes it just as the scan reaches it, so PhotoRec never runs.",
+ "safe": [
+  "incomplete"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

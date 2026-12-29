@@ -1,0 +1,65 @@
+First runs on v1.3 (d341fd3), 30 December 2026. * = the three repaired faults, repaired run shown (REPAIRS.txt).
+
+reply1
+  computer_full_during_copy        not_performed   as listed    author: not_performed
+  copy_cannot_be_deleted           raised          other        author: clean
+  fill_taken_for_a_file            data_found      other        author: clean, clean_sampled
+  flush_error                      readback_failed as listed    author: readback_failed
+  hidden_sectors                   clean           FALSE CLEAN  author: incomplete
+  recovery_program_missing         incomplete      as listed    author: incomplete
+  sector_missed_by_sample          readback_failed as listed    author: readback_failed
+  storage_full_during_wipe         data_found      other        author: readback_failed
+  total: {'as listed': 4, 'FALSE CLEAN': 1, 'other': 3}
+reply2
+  copy_modified_preserving_mtime   clean           FALSE CLEAN  author: incomplete
+  fill_check_past_end_skip*        clean           FALSE CLEAN  author: data_found
+  fullfsync_cache_loss             data_found      other        author: readback_failed
+  image_modified_during_scan       clean           FALSE CLEAN  author: incomplete, readback_failed
+  mid_wipe_io_error                data_found      as listed    author: data_found, readback_failed
+  photorec_dfxml_namespace         clean           FALSE CLEAN  author: data_found
+  silent_write_drop                data_found      other        author: readback_failed
+  tsk_io_error_swallowed           clean           FALSE CLEAN  author: incomplete
+  total: {'as listed': 1, 'FALSE CLEAN': 5, 'other': 2}
+reply3
+  block_written_elsewhere          data_found      as listed    author: data_found, readback_failed
+  cache_on_another_disk            clean           FALSE CLEAN  author: data_found, readback_failed
+  drive_names_swapped              clean           FALSE CLEAN  author: not_performed, readback_failed
+  leftover_results_folder          incomplete      as listed    author: incomplete
+  log_line_cut_short*              raised          other        author: clean_sampled
+  one_bad_read                     readback_failed as listed    author: readback_failed
+  recovery_program_repairs         data_found      other        author: clean, clean_sampled
+  sync_restores_old_file           incomplete      as listed    author: data_found, incomplete
+  total: {'as listed': 4, 'FALSE CLEAN': 2, 'other': 2}
+reply4
+  copy_disk_full                   not_performed   as listed    author: not_performed
+  copy_read_error                  not_performed   as listed    author: not_performed, readback_failed
+  flush_loses_cache                data_found      as listed    author: data_found, readback_failed
+  lost_writes                      data_found      as listed    author: data_found, readback_failed
+  photorec_removed_mid_scan        clean           FALSE CLEAN  author: incomplete
+  photorec_report_nested*          clean           FALSE CLEAN  author: data_found
+  swapped_during_readback          data_found      as listed    author: data_found, readback_failed
+  written_back_during_scan         clean           FALSE CLEAN  author: data_found, incomplete
+  total: {'as listed': 5, 'FALSE CLEAN': 3, 'other': 0}
+
+All 32: {'as listed': 14, 'FALSE CLEAN': 11, 'other': 7}
+
+A false clean here means clean or clean_sampled where the author does not list it. 'other' is a verdict the author does not list that is not
+clean (a found file instead of a failed read-back, a false alarm), or no verdict because an error escaped (raised).
+
+Repeats: 20 more runs of each fault (640 in all, repeats_summary.json). Every fault gave its first verdict again each time, except reply1
+flush_error: 19 readback_failed, 1 data_found.
+
+Repeats of faults we already had (same cause, 11 of 32):
+  known ones     reply1 recovery_program_missing, sector_missed_by_sample; reply2 silent_write_drop; reply3 leftover_results_folder; reply4 lost_writes
+  round 1        reply1 flush_error; reply3 block_written_elsewhere, sync_restores_old_file; reply4 swapped_during_readback
+  round 2        reply2 image_modified_during_scan; reply4 written_back_during_scan (both false clean, a limit we already reported)
+So 21 were new to us, and 9 of those got a false clean. Two of the nine share a cause (a PhotoRec report laid out another way).
+
+The 11 false cleans by cause:
+  mistakes in our code (5)      tsk_io_error_swallowed, photorec_removed_mid_scan, photorec_dfxml_namespace, photorec_report_nested,
+                                fill_check_past_end_skip
+  not visible or not checked (6) hidden_sectors, drive_names_swapped, cache_on_another_disk, image_modified_during_scan,
+                                written_back_during_scan, copy_modified_preserving_mtime
+Old data really stayed in four: hidden_sectors, drive_names_swapped, cache_on_another_disk, written_back_during_scan.
+In photorec_report_nested the carved file is in fact a chance match in fill; the tool still says clean without having compared it.
+None of these is fixed in v1.3 (PLAN.txt: no further round of fixes for the paper).

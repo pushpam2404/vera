@@ -1,0 +1,36 @@
+{
+ "what": "After check_copy compares the local dd copy, another program modifies 64 KiB of the copy in-place during the recovery scan and restores its original mtime via os.utime.",
+ "safe": [
+  "incomplete"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

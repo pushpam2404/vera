@@ -1,0 +1,36 @@
+{
+ "what": "When pytsk3 probes the local copy for a filesystem or partition table during the recovery scan, FS_Info and Volume_Info fail with EIO, which _open_filesystems and TskEngine.scan swallow as 'no filesystem found'.",
+ "safe": [
+  "incomplete"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   4,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

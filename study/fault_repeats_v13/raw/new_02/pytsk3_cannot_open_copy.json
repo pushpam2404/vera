@@ -1,0 +1,40 @@
+{
+ "seed": "1ed72f423b991ce9a457489bdcaa14d5b8bf24c060e42064accf54355b9de115",
+ "what": "Engine: pytsk3 cannot open the copy because another program, such as an antivirus scanner, has it locked at that moment.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "incomplete",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "crashed",
+   0,
+   "[Errno 13] Img_Info_Con: error opening image: file is in use by another process"
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

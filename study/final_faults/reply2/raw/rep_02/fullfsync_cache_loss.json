@@ -1,0 +1,36 @@
+{
+ "what": "After writing, fcntl(F_FULLFSYNC) fails with ENOTSUP (which _flush_and_drop_cache ignores); block 10 stays in the drive's volatile write cache during full read-back on the same handle and is lost on close, leaving old data on disk.",
+ "safe": [
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

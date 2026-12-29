@@ -1,0 +1,7 @@
+Only the three faults that did not take effect. First results are kept in replyN/results; repaired runs are in replyN/results_repaired.
+reply2 fill_check_past_end_skip  first: incomplete, did not fire. One line of the stand-in PhotoRec lacked its opening quote, so the script
+                                 was not valid Python and exited 1. The quote was added (faults_repaired.py); nothing else.
+reply3 log_line_cut_short        first: clean_sampled, did not fire. The size limit left room for the log line. Now SQLite's own disk-full
+                                 error is raised at that write. Our script, not the author's words, was at fault.
+reply4 photorec_report_nested    first: clean, did not fire: PhotoRec found nothing in this fill, as the author had warned. Script unchanged;
+                                 the wipe uses a recorded seed whose fill holds a chance file at 451 MiB (study/final_build/seeds.json, entry 4).

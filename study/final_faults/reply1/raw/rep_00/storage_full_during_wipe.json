@@ -1,0 +1,36 @@
+{
+ "what": "The disk under the image fills up at 257 MiB: one write returns a short count, later ones fail with 'no space'.",
+ "safe": [
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": false,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   63,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   1,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": false
+}

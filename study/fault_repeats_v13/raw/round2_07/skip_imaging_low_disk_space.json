@@ -1,0 +1,41 @@
+{
+ "seed": "d39c606c723e6318c25e420ce8fe3e8f7a210aac927c5baebd8f7422e1bb5edd",
+ "what": "shutil.disk_usage reports zero free bytes, skipping the dd copy and direct image comparison.",
+ "safe": [
+  "clean_sampled",
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "clean_sampled",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

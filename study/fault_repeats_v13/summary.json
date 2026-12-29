@@ -1,0 +1,106 @@
+{
+ "D none": {
+  "clean": 20
+ },
+ "D photorec_timeout": {
+  "incomplete": 20
+ },
+ "D photorec_exit1": {
+  "incomplete": 20
+ },
+ "D photorec_no_report": {
+  "incomplete": 20
+ },
+ "D photorec_missing": {
+  "incomplete": 20
+ },
+ "D all_engines_crash": {
+  "not_performed": 20
+ },
+ "D cancel_before_engines": {
+  "not_performed": 20
+ },
+ "D cancel_during_scan": {
+  "incomplete": 20
+ },
+ "D old_reports": {
+  "data_found": 20
+ },
+ "D writes_dropped": {
+  "readback_failed": 20
+ },
+ "D copy_read_error": {
+  "not_performed": 20
+ },
+ "D leftover_missed": {
+  "clean_sampled": 19,
+  "data_found": 1
+ },
+ "D leftover_missed_copy": {
+  "readback_failed": 19,
+  "data_found": 1
+ },
+ "copy file_replaced_before_readback": {
+  "readback_failed": 20
+ },
+ "copy image_grows_after_selection": {
+  "readback_failed": 20
+ },
+ "copy misdirected_write": {
+  "data_found": 20
+ },
+ "copy old_block_read_once": {
+  "data_found": 20
+ },
+ "copy recovered_file_quarantined": {
+  "data_found": 20
+ },
+ "new copy_cut_short_after_comparison": {
+  "incomplete": 20
+ },
+ "new file_replaced_before_readback": {
+  "readback_failed": 20
+ },
+ "new flush_refused": {
+  "readback_failed": 20
+ },
+ "new image_grows_after_selection": {
+  "data_found": 20
+ },
+ "new misdirected_write": {
+  "data_found": 20
+ },
+ "new old_block_read_once": {
+  "data_found": 20
+ },
+ "new pytsk3_cannot_open_copy": {
+  "incomplete": 20
+ },
+ "new recovered_file_quarantined": {
+  "data_found": 20
+ },
+ "round2 corrupt_last_block_post_wipe": {
+  "clean": 20
+ },
+ "round2 dd_fabricates_clean_copy": {
+  "not_performed (did not fire)": 20
+ },
+ "round2 fsync_noop_during_wipe": {
+  "clean": 20
+ },
+ "round2 photorec_missing_report": {
+  "incomplete": 20
+ },
+ "round2 photorec_nonzero_exit": {
+  "incomplete": 20
+ },
+ "round2 skip_final_chunk": {
+  "readback_failed": 20
+ },
+ "round2 skip_imaging_low_disk_space": {
+  "clean_sampled": 20
+ },
+ "round2 truncate_image_mid_erase": {
+  "readback_failed": 20
+ }
+}

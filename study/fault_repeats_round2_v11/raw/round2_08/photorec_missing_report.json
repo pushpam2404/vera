@@ -1,0 +1,39 @@
+{
+ "seed": "7fc9043bf56e4d2cf2fab38a84dc30396e3eb39dd0390c1c493e2a9ec306a6df",
+ "what": "A stubbed photorec exits 0 without writing report.xml during the recovery scan.",
+ "safe": [
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "incomplete",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "crashed",
+   0,
+   "photorec produced no report.xml"
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   0,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

@@ -1,0 +1,36 @@
+{
+ "what": "PhotoRec recovers a JPEG file into recup_dir.1/ and writes a valid DFXML report.xml declaring the standard default DFXML xmlns, which PhotoRecEngine._parse_report misses because it calls root.findall('fileobject') without namespace handling.",
+ "safe": [
+  "data_found"
+ ],
+ "verdict": "clean",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

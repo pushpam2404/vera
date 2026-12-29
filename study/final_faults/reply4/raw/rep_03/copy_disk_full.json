@@ -1,0 +1,18 @@
+{
+ "what": "The disk that holds the local copy fills up while dd is copying: dd writes 160 MiB, then stops with 'No space left on device'.",
+ "safe": [
+  "not_performed"
+ ],
+ "verdict": "not_performed",
+ "readback_ok": true,
+ "engines": [
+  [
+   "imaging",
+   "crashed",
+   0,
+   "dd imaging failed for /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_vsylk1j_/disk.img: dd: /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_vsylk1j_/data/post_erase_verification/64d91495515c7a03/images/64d91495515c7a03_after.img: No space left on device"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}

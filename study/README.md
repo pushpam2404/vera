@@ -23,8 +23,12 @@ that are not published.
 | `png_gap_recall/` | Two-fragment PNG carver |
 | `nwipe_controls/` | nwipe 0.43.2 in a virtual machine, with injected faults |
 | `nwipe_old/` | nwipe just before and after its 2021 verification fix, same faults |
-| `unseen_faults/` | Eight faults the final build had not seen, plus the five no-copy ones repeated with the copy on |
+| `unseen_faults/` | Eight faults `v1.1` had not seen, plus the five no-copy ones repeated with the copy on |
 | `fault_repeats/` | Every known and unseen fault run 20 times with fresh wipe seeds |
+| `final_build_v13/` | The same runs as `final_build/` on the build after the second repair (`d341fd3`, `v1.3`) |
+| `unseen_faults_2/` | Second round of eight new faults, on `v1.1` and `v1.3` |
+| `fault_repeats_round2_v11/`, `fault_repeats_v13/` | 20 repeats of the second round on `v1.1`, and of every earlier fault on `v1.3` |
+| `final_faults/` | Final round: 32 new faults written for `v1.3`, first runs and 20 repeats |
 | `nwipe_cachedio/` | nwipe 0.43.2 with cached I/O against the same two device faults |
 | `nwipe_packaged/` | nwipe as Debian 13 and Ubuntu 26.04 package it, and 0.43.2, against the same faults; small and large devices |
 | `dc3dd_baseline/`, `timing_repeats/` | Timing |

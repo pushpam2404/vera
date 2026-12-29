@@ -40,4 +40,3 @@ For each of the eight, write:
 Example (do not use): "A. The power to the drive drops for a second during step 2, so the last tenth is never written. B. yes.
 C. readback_failed, data_found. D. readback_failed."
 
-At the end, please add your name, whether you have worked on this project before, and whether you used any AI tool (which one).

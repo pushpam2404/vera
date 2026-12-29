@@ -1,0 +1,10 @@
+{
+ "what": "The system refuses to delete the local copy at the end. Built with macOS's immutable flag, set after the scan.",
+ "safe": [
+  "clean"
+ ],
+ "verdict": "raised",
+ "error": "PermissionError: [Errno 1] Operation not permitted: '/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_wjh4lte4/data/post_erase_verification/e662f37fabfc3ea4/images/e662f37fabfc3ea4_after.img'",
+ "fired": true,
+ "image_is_fill": true
+}

@@ -1,0 +1,22 @@
+{
+ "seed": "09d190ba2b1fc1e9af4482e6d94eab854f97a7586f0472ea10529cb9920a15f1",
+ "what": "A stubbed dd on PATH writes the expected AES-CTR fill to the copy while leaving old data in disk.img.",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "not_performed",
+ "readback_ok": true,
+ "engines": [
+  [
+   "imaging",
+   "crashed",
+   0,
+   "dd imaging failed for /var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_0p47k69p/disk.img: Traceback (most recent call last):\n  File \"/private/tmp/vera-build/app/core/erasure/keystream.py\", line 50, in keystream_with_algorithm\n    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes\nModuleNotFoundError: No module named 'cryptography'\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/var/folders/2d/335x4c_d6zq2x6x3c0rphgd80000gn/T/fault_0p47k69p/tmpxg3femne/dd\", line 17, in <module>\n    data, _ = keystream_with_algorithm(seed, off, min(chunk, size - off), algorithm=\"aes-ctr\")\n              ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/tmp/vera-build/app/core/erasure/keystream.py\", line 52, in keystream_with_algorithm\n    raise RuntimeError(\n        \"verification unavailable: wipe used aes-ctr, this machine has sha256-ctr\"\n    ) from exc\nRuntimeError: verification unavailable: wipe used aes-ctr, this machine has sha256-ctr"
+  ]
+ ],
+ "fired": false,
+ "image_is_fill": true
+}

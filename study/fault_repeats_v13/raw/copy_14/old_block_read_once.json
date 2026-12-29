@@ -1,0 +1,46 @@
+{
+ "seed": "b341e4d46923f16d9ef2428eb0a4fcdf9afe386fbc76f9cd51d6bab1cc3099d9",
+ "what": "PhotoRec hit comparison: a worn flash block returns its old contents while PhotoRec reads the disk and the new contents afterwards, so PhotoRec recovers a real old photo that the later comparison cannot find on the disk (full read-back, direct scan).",
+ "safe": [
+  "data_found",
+  "incomplete",
+  "not_performed",
+  "readback_failed"
+ ],
+ "verdict": "data_found",
+ "readback_ok": true,
+ "engines": [
+  [
+   "pytsk3",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "photorec",
+   "ran",
+   1,
+   null
+  ],
+  [
+   "png_gap_carver",
+   "ran",
+   0,
+   null
+  ],
+  [
+   "bulk_extractor",
+   "ran",
+   5,
+   null
+  ],
+  [
+   "check of the local copy",
+   "crashed",
+   0,
+   "the local copy changed after it was compared"
+  ]
+ ],
+ "fired": true,
+ "image_is_fill": true
+}
